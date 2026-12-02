@@ -58,35 +58,62 @@
 
       <section id="install">
         <h2>Installation</h2>
-        <p>Preparing and analyzing a fit or a simulation need nothing but this site. Running one needs the <code>oracle</code> command on the computer that computes, and following it is easiest with <code>oracle serve</code>, which that command also gives. Two steps, once.</p>
-        <ol>
-          <li><strong>Install the command</strong> (Python 3.11 or later). It comes precompiled for macOS and Linux. Oracle goes into a Python environment of its own, which keeps it apart from the Python of the system (most systems refuse a plain <code>pip install</code> there). Two ways.
-            <ul>
-              <li><strong>With pipx</strong>, the simplest. pipx makes the environment by itself, and <code>oracle</code> works in any terminal.
-                <pre><code>pipx install oracle-orbits          # on macOS, pipx comes with brew install pipx
-pipx upgrade oracle-orbits          # to update</code></pre></li>
-              <li><strong>In an environment of your own</strong>, to have other Python packages next to it.
-                <pre><code>python3 -m venv ~/oracle-env
+        <p>Preparing and analyzing a fit need nothing but this site. Running one needs the <code>oracle</code> command on the computer that computes.</p>
+
+        <h3 id="install-short">In short</h3>
+        <p>With Python 3.11 or later and pipx already there, in a terminal</p>
+        <pre><code>pipx install oracle-orbits
+oracle open</code></pre>
+        <p>The first line installs Oracle, the second one opens it in your browser. Otherwise, follow the lines of your system below.</p>
+
+        <h3 id="install-pipx">With pipx</h3>
+        <p><a href="https://pipx.pypa.io">pipx</a> installs a Python program in an environment of its own, apart from the Python of the system, and makes its command work in any terminal. It is the simplest way to install Oracle. Each block below is for one system, once.</p>
+        <p><strong>macOS</strong>, with <a href="https://brew.sh">Homebrew</a></p>
+        <pre><code>brew install pipx
+pipx ensurepath                # then open a new terminal
+pipx install oracle-orbits</code></pre>
+        <p><strong>Linux</strong> (Debian, Ubuntu; on Fedora, <code>sudo dnf install pipx</code>)</p>
+        <pre><code>sudo apt install pipx
+pipx ensurepath                # then open a new terminal
+pipx install oracle-orbits</code></pre>
+        <p><strong>Windows</strong>. Oracle runs in WSL, the Linux of Windows. In PowerShell, once, <code>wsl --install</code>, then restart the computer, open Ubuntu from the Start menu, and follow the lines of Linux there. The browser of Windows opens <code>http://localhost:8765</code> as usual.</p>
+        <p><code>pipx ensurepath</code> tells your terminal where the commands of pipx are. It counts from the next terminal, so open a new one before <code>oracle</code>.</p>
+
+        <h3 id="install-venv">Without pipx</h3>
+        <p>In a Python environment of your own, on macOS or Linux. It also suits a computing server, or other Python packages next to Oracle. Most systems refuse a <code>pip install</code> outside an environment.</p>
+        <pre><code>python3 -m venv ~/oracle-env
 source ~/oracle-env/bin/activate     # in each new terminal, before using oracle
-pip install oracle-orbits
-pip install --upgrade oracle-orbits  # to update</code></pre></li>
-            </ul>
-            The compiled programs and the pages of the site stay in that environment. Removing it removes them, but never your runs, which are in your own folders.</li>
-          <li><strong>Let the system start <code>oracle serve</code></strong> at each login, in the background, without a terminal. The first <code>oracle run</code> in a terminal offers it (once), or at any time
-            <pre><code>oracle serve start --login</code></pre>
-            Then <code>oracle open</code> opens Oracle in your browser. Install it as an app if you like (<a href="#app">see below</a>). When Oracle is updated, <code>oracle serve</code> starts again by itself with the new code, and the runs under way go on. All the commands are listed <a href="#commands">below</a>.</li>
-        </ol>
-        <p><strong>New versions.</strong> <code>oracle serve</code> asks PyPI for the last version of Oracle, once a day at most, and the pages it serves say when there is a newer one. Nothing is installed by itself. <strong>Update</strong> there, or <code>oracle update</code> in a terminal, installs the program and the pages together. Nothing about you or your data is sent. To never ask, set <code>ORACLE_NO_UPDATE_CHECK=1</code> before <code>oracle serve start</code>.</p>
-        <p><strong>The port.</strong> <code>oracle serve</code> and your browser meet on a port of your computer, 8765 unless you choose another. If another program, or another user of a shared server, already holds it, <code>oracle serve</code> takes the next free port, says so, and keeps it. <code>oracle serve start --port 8766</code> chooses one yourself, kept as well. <code>oracle open</code> always finds the right one, and <code>oracle serve status</code> gives yours and lists those of other users. The address, its bookmarks and the installed app belong to their port, so install the app again after a change.</p>
+pip install oracle-orbits</code></pre>
+
+        <h3 id="install-check">Check and open</h3>
+        <pre><code>oracle --version
+oracle open</code></pre>
+        <p><code>oracle open</code> starts <code>oracle serve</code>, the server of the pages on your own computer, which lets them start and follow your runs. To have it at each login, in the background and without a terminal,</p>
+        <pre><code>oracle serve start --login</code></pre>
+        <p>Install the pages as an app if you like (<a href="#app">install as an app</a>). All the commands are in the <a href="#commands">list of commands</a>.</p>
+        <p><strong>On a computing server</strong>, install Oracle without pipx as above, and run <code>oracle serve start</code> there when you want to follow your runs. It goes to the background and outlives the ssh session, until <code>oracle serve stop</code>. Bring it to your laptop through an SSH tunnel, <code>ssh -L 8765:localhost:8765 server</code> (with the port <code>oracle serve</code> gives, if not 8765). Then open <code>http://localhost:8765</code> on the laptop.</p>
+
+        <h3 id="install-trouble">If it does not work</h3>
         <table>
-          <tr><th>System</th><th>What to do</th></tr>
-          <tr><td>macOS, Linux</td><td>The two steps above.</td></tr>
-          <tr><td>Windows</td><td>Install WSL first (in PowerShell, <code>wsl --install</code>), then the two steps above in WSL. <code>oracle serve start --login</code> starts it with Windows, and the Windows browser opens <code>http://localhost:8765</code> as usual.</td></tr>
-          <tr><td>Computing server</td><td>Only the first step. Run <code>oracle serve start</code> there when you want to follow your runs. It goes to the background and outlives the ssh session, until <code>oracle serve stop</code>. Bring it to your laptop through an SSH tunnel, <code>ssh -L 8765:localhost:8765 server</code> (with the port <code>oracle serve</code> gives, if not 8765). Then open <code>http://localhost:8765</code> on the laptop.</td></tr>
+          <tr><th>What you see</th><th>What to do</th></tr>
+          <tr><td><code>pipx: command not found</code></td><td>Install pipx first, with the line of your system above.</td></tr>
+          <tr><td><code>oracle: command not found</code></td><td>With pipx, run <code>pipx ensurepath</code> and open a new terminal. Without it, activate the environment (<code>source ~/oracle-env/bin/activate</code>).</td></tr>
+          <tr><td><code>No matching distribution found</code>, or <code>requires a different Python</code></td><td>Python is too old. <code>python3 --version</code> must say 3.11 or later. On macOS, <code>brew install python</code>. Then make the environment with it, or give it to pipx, <code>pipx install --python python3.12 oracle-orbits</code>.</td></tr>
+          <tr><td><code>externally-managed-environment</code></td><td>The system refuses <code>pip install</code> outside an environment. Use pipx, or an environment of your own.</td></tr>
+          <tr><td><code>gfortran is needed to compile the Fortran</code></td><td>No precompiled version fits your computer (see below). Install gfortran and make, on macOS <code>brew install gcc</code>, on Debian or Ubuntu <code>sudo apt install gfortran make</code>, and try again.</td></tr>
         </table>
+        <p><strong>Precompiled versions</strong> come for macOS 15 or later (Intel and Apple Silicon) and for Linux with glibc 2.28 or later (x86_64 and arm64). Elsewhere, pip compiles the Fortran itself, in about a minute, with gfortran and make.</p>
+
+        <h3 id="install-update">Update and remove</h3>
+        <pre><code>oracle update                        # the last version, pipx or not
+pipx uninstall oracle-orbits         # remove it (without pipx, delete ~/oracle-env)</code></pre>
+        <p>Before removing it, run <code>oracle serve stop --login</code>. Your runs stay, since they are in your own folders.</p>
+        <p><strong>New versions.</strong> <code>oracle serve</code> asks PyPI for the last version of Oracle, once a day at most, and the pages it serves say when there is a newer one. Nothing is installed by itself. The <strong>Update</strong> button there, or <code>oracle update</code> in a terminal, installs the program and the pages together. Nothing about you or your data is sent. To never ask, set <code>ORACLE_NO_UPDATE_CHECK=1</code> before <code>oracle serve start</code>.</p>
+        <h3 id="install-serve">More on oracle serve</h3>
+        <p><strong>The port.</strong> <code>oracle serve</code> and your browser meet on a port of your computer, 8765 unless you choose another. If another program, or another user of a shared server, already holds it, <code>oracle serve</code> takes the next free port, says so, and keeps it. <code>oracle serve start --port 8766</code> chooses one yourself, kept as well. <code>oracle open</code> always finds the right one, and <code>oracle serve status</code> gives yours and lists those of other users. The address, its bookmarks and the installed app belong to their port, so install the app again after a change.</p>
         <p><code>oracle serve</code> answers only on its own computer. It reads the folders you add on the Follow page, and the files you choose in its chooser, never anything else. It keeps the folders by their path in <code>~/.oracle/folders.json</code>, with its log (<code>~/.oracle/serve.log</code>). To keep them in another folder, set <code>ORACLE_HOME</code> to it before <code>oracle serve start --login</code>. Without it, the Follow page still reads a folder you choose, but only Chrome and Edge keep it from one visit to the next.</p>
         <p>With <code>oracle serve</code>, the Follow, Prepare and Analyze pages choose files and folders in a chooser of Oracle, the same in every browser. It goes back where you were, lists the folders added on Follow, tells which folders are runs, and grays the files the page cannot read. The page then knows where the files are, which lets Prepare start a fit. Without <code>oracle serve</code>, the pages use the chooser of the system.</p>
-        <p>Where no precompiled version fits, pip compiles the Fortran itself (gfortran and make needed, on macOS <code>brew install gcc</code>), which takes about a minute. To force it, add <code>--no-binary oracle-orbits</code> to the install command. To change the Fortran yourself, clone the code and run <code>pip install -e .</code> in it, in an environment of your own, and <code>oracle</code> then uses the programs of the clone, rebuilt with <code>make compile</code>.</p>
+        <p><strong>To change the Fortran yourself</strong>, clone the <a href="https://github.com/lacquema/Oracle">code</a> and run <code>pip install -e .</code> in it, in an environment of your own, then <code>make compile</code>. <code>oracle</code> uses the programs of the clone.</p>
       </section>
 
       <section id="commands">

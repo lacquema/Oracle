@@ -1,6 +1,6 @@
 // Oracle site: offline support. Network first (always the latest version when online),
 // cached copy when offline. Bump VERSION to drop old caches.
-const VERSION = 'oracle-v703';
+const VERSION = 'oracle-v704';
 const SHELL = [
   './', './index.html', './prepare.html', './follow.html', './analyse.html', './docs/index.html',
   './assets/css/style.css', './assets/js/layout.js', './assets/js/scenes.js', './assets/js/prepare.js', './assets/js/quickfit.js', './assets/js/parametrisation.js', './assets/js/quickfit-worker.js', './assets/js/dataplot.js', './assets/js/toml.js', './assets/js/gaia-dr4.js', './assets/js/follow.js', './assets/js/mjd.js', './assets/js/analyse.js', './assets/js/analyse-worker.js',

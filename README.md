@@ -4,13 +4,21 @@ Oracle (Hervé Beust and Antoine Lacquement) fits the orbits of stellar and plan
 
 ## Install
 
-You need Python 3.11 or later.
+With Python 3.11 or later and [pipx](https://pipx.pypa.io):
 
 ```
+pipx install oracle-orbits
+```
+
+To get pipx, `brew install pipx` on macOS or `sudo apt install pipx` on Debian and Ubuntu, then `pipx ensurepath` and a new terminal. On Windows, do it in WSL. Without pipx, use a Python environment:
+
+```
+python3 -m venv ~/oracle-env
+source ~/oracle-env/bin/activate
 pip install oracle-orbits
 ```
 
-The package comes compiled for Linux (x86_64 and arm64) and macOS (Intel and Apple Silicon), so nothing else is needed there. On Windows, install it inside WSL (Linux). On any other platform, pip compiles the code at install, which needs a Fortran compiler (gfortran).
+It comes compiled for macOS 15 or later and for Linux (glibc 2.28 or later). Elsewhere, pip compiles it, which needs gfortran and make. The [documentation](https://lacquema.github.io/Oracle/docs/index.html#install) has the details and what to do when it does not work. `oracle update` installs a newer version.
 
 From a clone of this repository, which also needs gfortran, use `pip install -e .` and then `make compile`.
 
