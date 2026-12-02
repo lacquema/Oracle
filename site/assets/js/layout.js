@@ -4,7 +4,7 @@
 (function () {
   const root = document.documentElement.dataset.root || './';
   const page = document.body.dataset.page || '';
-  const VERSION = '0.1.0b1';                          // of Oracle, written by publier.sh version
+  const VERSION = '0.1.0b2';                          // of Oracle, written by publier.sh version
 
   // ----- Width of a classic scrollbar (0 with overlay scrollbars), so full-width pieces reach the edge exactly -----
   const setSbw = () => document.documentElement.style.setProperty('--sbw', (window.innerWidth - document.documentElement.clientWidth) + 'px');
@@ -224,7 +224,7 @@ window.Oracle = {
   },
   // Files handed to another page, in the same tab (Follow opens a run in Analyze or Prepare). send(page, items) keeps
   // light references and opens the page, which calls take() once and reads the files itself. An item is
-  // { name, url } (a file of oracle serve, fetched), a file handle (Chrome, Edge: read again), or { name, data } (the
+  // { name, url } (a file of oracle serve, fetched), { handle } (a file handle, Chrome and Edge: read again), or { name, data } (the
   // content, elsewhere: Safari does not keep a File itself).
   // Nothing big is copied into the browser. send throws if the browser cannot keep them.
   async send(page, items) {
@@ -254,8 +254,9 @@ window.Oracle = {
         if (it.path) f.path = it.path;                               // with oracle serve: where it is on the disk
         out.push(f);
       } else if (it && it.data) out.push(new File([it.data], it.name));
-      else if (it && it.getFile) out.push(await it.getFile());
+      else if (it && it.handle) out.push(await it.handle.getFile());
       else if (it) out.push(it);
+      if (it && it.dir) out[out.length - 1].dir = it.dir;            // the name of its folder
     }
     return out;
   },
@@ -292,37 +293,51 @@ Oracle.api = async function (path, opt = {}) {
   if (!r.ok) throw new Error(j.error || `oracle serve answered ${r.status}`);
   return j;
 };
-// ----- A newer Oracle (oracle serve only): said under the header, installed on a click -----
+// ----- A newer Oracle (oracle serve only): a button in the header, its panel under it, installed on a click -----
 Oracle.ready.then(async (served) => {
   if (!served) return;
   const u = await Oracle.api('api/update').catch(() => null);
   if (!u || (!u.available && u.state !== 'running')) return;
-  let hidden = null;
-  try { hidden = sessionStorage.getItem('oracle-update-hidden'); } catch (e) { /* private mode */ }
-  if (hidden === u.latest && u.state !== 'running') return;
-  const bar = document.createElement('div');
-  bar.className = 'update-bar';
-  bar.setAttribute('role', 'status');
-  bar.innerHTML = '<span class="what"></span><button class="btn primary" type="button">Update</button><button class="btn cancel" type="button">Later</button>';
-  const what = bar.querySelector('.what'), [go, later] = bar.querySelectorAll('button');
-  what.textContent = `Oracle ${u.latest} is available. You have ${u.current}.`;
-  document.querySelector('.site-header').after(bar);
-  later.addEventListener('click', () => { try { sessionStorage.setItem('oracle-update-hidden', u.latest); } catch (e) { /* private mode */ } bar.remove(); });
-  const failed = (text) => { what.textContent = text; go.textContent = 'Try again'; go.hidden = later.hidden = false; };
+  const box = document.createElement('div');
+  box.className = 'update';
+  box.innerHTML = `<button class="update-btn" type="button" aria-expanded="false" aria-controls="update-panel">Update</button>
+    <div class="update-panel" id="update-panel" role="status" hidden><h2></h2><p></p><div class="progress-bar" hidden><div class="fill"></div></div>
+    <div class="update-acts"><button class="btn primary" type="button">Update</button><button class="btn cancel" type="button">Later</button></div></div>`;
+  document.querySelector('.site-header .bar').append(box);
+  const open = box.querySelector('.update-btn'), panel = box.querySelector('.update-panel'), bar = box.querySelector('.progress-bar');
+  const fill = bar.querySelector('.fill');
+  const [title, text] = panel.querySelectorAll('h2, p'), [go, later] = box.querySelectorAll('.update-acts button');
+  const show = (on) => { panel.hidden = !on; open.setAttribute('aria-expanded', String(on)); };
+  const say = (state, h, p, act, can) => {
+    box.dataset.state = state; title.textContent = h; text.textContent = p;
+    bar.hidden = state !== 'running'; go.hidden = !act; go.textContent = act; later.hidden = !can;
+  };
+  say('new', `Oracle ${u.latest} is available`, `You have ${u.current}.`, 'Update', true);
+  if (u.clone) {                                                     // git installs it, not this page
+    say('new', `Oracle ${u.latest} is available`, '', '', true);
+    text.innerHTML = 'You have <span></span>, from a clone. Update it with <code>git pull</code>, then <code>make compile</code>.';
+    text.querySelector('span').textContent = u.current;
+  }
+  open.addEventListener('click', () => show(panel.hidden));
+  later.addEventListener('click', () => show(false));
+  document.addEventListener('pointerdown', (e) => { if (!box.contains(e.target)) show(false); });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !panel.hidden) { show(false); open.focus(); } });
+  const failed = (m) => { say('failed', `Oracle ${u.latest} is not installed`, `Error: ${m}`, 'Try again', true); show(true); };
   // oracle serve stops answering while it starts again: only its new version, a failure, or 15 min end the wait
   async function wait() {
-    go.hidden = later.hidden = true;
-    what.textContent = `Installing Oracle ${u.latest}.`;
+    say('running', `Installing Oracle ${u.latest}`, '', '', false);
     for (const t = Date.now(); Date.now() - t < 9e5;) {
-      await new Promise((r) => setTimeout(r, 2000));
+      await new Promise((r) => setTimeout(r, 400));
       const n = await Oracle.api('api/update').catch(() => null);
       if (!n) continue;
+      // the download fills the bar; before it and after it, pip does not say how far it is: the bar runs
+      const part = n.state === 'running' && n.download > 0 ? n.download : null;
+      bar.classList.toggle('part', part !== null); fill.style.width = part === null ? '' : `${100 * part}%`;
       if (n.state === 'failed') return failed(n.message);
       if (n.current !== u.current) {
-        what.textContent = `Oracle ${n.current} is installed. Reload the page once your work here is done.`;
-        go.textContent = 'Reload'; go.hidden = false;
+        say('done', `Oracle ${n.current} is installed`, 'Reload the page once your work here is done.', 'Reload', true);
         go.onclick = () => location.reload();
-        return;
+        return show(true);
       }
     }
     failed('The update takes too long.');

@@ -1,0 +1,85 @@
+{
+ "name": "fit",
+ "note": "Gaia BH3 from the DR4 pre-release, Gaia alone: 63 transits (CCDs kept by Gaia's solution, averaged per transit), star mass held at 0.76 Msun as in the ESA paper.",
+ "setup": {
+  "file": "fit.toml",
+  "method": "lm+mcmc",
+  "variables": "elliptic",
+  "orbits": 1,
+  "parametrisation": null,
+  "data": {
+   "gaia": {
+    "file": "astrometry_gaia.csv",
+    "n": 63
+   }
+  },
+  "priors": [
+   {
+    "coefficients": [
+     1,
+     0
+    ],
+    "law": "normal",
+    "mean": 0.76,
+    "sigma": 0.001,
+    "unit": "Msun"
+   }
+  ],
+  "reference_epoch": 57888.1,
+  "seed": 1768577476,
+  "threads": 4,
+  "models": 50000,
+  "unbound": null,
+  "distance": {
+   "value": 1.66,
+   "unit": "mas",
+   "law": "free",
+   "uncertainty": null
+  },
+  "ranges": {
+   "period": [
+    100,
+    100000
+   ],
+   "a": [
+    0.1,
+    1000
+   ],
+   "e": [
+    0,
+    0.99
+   ]
+  }
+ },
+ "phase": "done",
+ "started": "2026-12-02T13:39:56",
+ "updated": "2026-12-02T13:52:18",
+ "elapsed_s": 742,
+ "seed": 1768577476,
+ "lm_chi2": 62.6999397,
+ "iterations": 600001,
+ "chi2_chains": [
+  47.3837624,
+  70.9939728
+ ],
+ "models": 50000,
+ "models_max": 50000,
+ "countok": 6250,
+ "message": null,
+ "steps": {
+  "starting": "2026-12-02T13:39:56",
+  "levenberg-marquardt": "2026-12-02T13:39:57",
+  "burn-in": "2026-12-02T13:39:58",
+  "convergence": "2026-12-02T13:40:02",
+  "collection": "2026-12-02T13:40:39",
+  "writing results": "2026-12-02T13:52:18",
+  "done": "2026-12-02T13:52:18"
+ },
+ "version": {
+  "oracle": "0.1.0b1",
+  "python": "2805f0e",
+  "fortran": "2805f0e",
+  "program": "f12d03ae8146",
+  "stale": false
+ }
+}

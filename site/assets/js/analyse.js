@@ -7,8 +7,8 @@
      4. chart kit (frames, ticks, densities, filled contours, markers, tips, select / zoom / turn by drag, SVG export)
      5. one renderer per tab: summary, sky, time, hist, h2, corner, date, gaia
      6. page: file, selection bar, settings (gray defaults), dialogs, state kept in sessionStorage
-   Made for a computer: mouse drags, pinch or Ctrl + wheel to zoom, keys 1 to 8 for the tabs.
-   Conventions (Tests/model.py, checked against the former Python interface): x north, y east, z toward the observer.
+   Made for a computer: mouse drags, pinch or Ctrl + wheel to zoom (the wheel alone under Zoom), keys 1 to 8 for the tabs.
+   Conventions (tests/model.py, checked against the former Python interface): x north, y east, z toward the observer.
    ===================================================================================================================== */
 (function () {
   'use strict';
@@ -701,13 +701,11 @@
     const C = (1 - Math.abs(2 * h[2] - 1)) * h[1], H6 = ((h[0] % 360) + 360) % 360 / 60, X6 = C * (1 - Math.abs(H6 % 2 - 1)), m0 = h[2] - C / 2;
     let c = [[C, X6, 0], [X6, C, 0], [0, C, X6], [0, X6, C], [X6, 0, C], [C, 0, X6]][Math.floor(H6) % 6].map((v) => (v + m0) * 255);
     const ink = rgb('--ink'), mine = new Set(mix.map((m) => m[0]));
-    const others = [...Array.from({ length: NB }, (_, j) => `--c${j % 5 + 1}`).filter((v) => !mine.has(v)), '--best', '--lm', '--muted'].map(rgb);   // the gray of the secondary family too
+    const others = [...Array.from({ length: NB }, (_, j) => `--c${j % 5 + 1}`).filter((v) => !mine.has(v)), '--best', '--muted'].map(rgb);   // the gray of the secondary family too
     const near = (x) => others.some((o) => Math.hypot(x[0] - o[0], x[1] - o[1], x[2] - o[2]) < 60);
     for (let t = .15; near(c) && t <= 1; t += .15) c = c.map((v, i) => v + (ink[i] - v) * .15);
     return '#' + c.map((v) => Math.round(v).toString(16).padStart(2, '0')).join('');
   }
-  // a line of that colour, edged with the background so that it stands out over the other curves
-  const haloLine = (d, color, w) => `<path d="${d}" fill="none" stroke="var(--bg)" stroke-width="${w + 2.6}" stroke-opacity=".9" stroke-linecap="round" stroke-linejoin="round"/><path d="${d}" fill="none" stroke="${color}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"/>`;
   // a Gaia transit: a hexagon (no body has it), in the colour of the light Gaia sees
   const hexPath = (x, y, r) => 'M' + Array.from({ length: 6 }, (_, i) => { const a = i * Math.PI / 3; return `${r1(x + r * Math.cos(a))} ${r1(y + r * Math.sin(a))}`; }).join('L') + 'Z';
   const hexMark = (x, y, fill, r = 5.2) => `<path d="${hexPath(x, y, r)}" fill="${fill}" stroke="var(--bg)" stroke-width="1.5"/>`;
@@ -716,24 +714,26 @@
   // a body in a legend: its line with its marker on it (the star for the central body)
   const bodySw = (j) => `<svg class="swatch" viewBox="0 0 24 14" style="width:24px;height:14px"><path d="M2 7H22" stroke="${bodyColor(j)}" stroke-width="1.6"/>${marker(bodyShape(j), bodyColor(j), 12, 7, j === 0 ? 4.4 : 4)}</svg>`;
   // the photocentre in a legend: its line with a transit on it
-  const photSw = (color, w) => `<svg class="swatch" viewBox="0 0 24 14" style="width:24px;height:14px">${haloLine('M2 7H22', color, w)}${hexMark(12, 7, color, 5)}</svg>`;
+  const photSw = (color) => `<svg class="swatch" viewBox="0 0 24 14" style="width:24px;height:14px"><path d="M2 7H22" stroke="${color}" stroke-width="1.6"/>${hexMark(12, 7, color, 5)}</svg>`;
   // the star: the very one of the central body in the legends of the plots
   const STAR_SW = `<svg class="swatch" viewBox="-8 -8 16 16"><path d="${starPath(0, 0)}" fill="var(--star)"/></svg>`;
   const swatch = (shape, color) => (shape === 'star' ? STAR_SW : `<svg class="swatch" viewBox="-6 -6 12 12">${marker(shape, color, 0, 0, 4)}</svg>`);
   const lineSw = (color, dash, w = 2) => `<svg class="swatch" viewBox="0 0 18 12" style="width:18px"><path d="M1 6 H17" stroke="${color}" stroke-width="${w}" ${dash ? `stroke-dasharray="${dash}"` : ''}/></svg>`;
-  // the two reference solutions: their own colors (raspberry and violet, validated against the series), shape and dash,
-  // each on a halo of the background so that they stand out of densities and drawn orbits
+  // the two reference solutions: on the orbits, in the color of the body, best fit solid and L-M dashed; elsewhere, in
+  // raspberry, a cross and a circle. Each on a halo of the background so that they stand out of densities and drawn orbits
   const refIn = (k) => (k === 'lm' ? REF.lm.name : REF[k].name.toLowerCase());
-  const REF = { best: { color: 'var(--best)', dash: '', w: 1.2, name: 'Best fit' }, lm: { color: 'var(--lm)', dash: '6 4', w: 2, name: 'L-M solution' } };   // L-M wide and under, best thin and over: both seen when they coincide
+  const REF = { best: { color: 'var(--best)', dash: '', w: 2.6, name: 'Best fit' }, lm: { color: 'var(--best)', dash: '6 4', w: 1.5, name: 'L-M solution' } };
   const BEST_M = (x, y) => `<path d="M${x - 6} ${y}H${x + 6}M${x} ${y - 6}V${y + 6}" stroke="var(--bg)" stroke-width="5" stroke-linecap="round"/><path d="M${x - 6} ${y}H${x + 6}M${x} ${y - 6}V${y + 6}" stroke="var(--best)" stroke-width="2.4" stroke-linecap="round"/>`;
-  const LM_M = (x, y) => `<circle cx="${x}" cy="${y}" r="5" fill="none" stroke="var(--bg)" stroke-width="4.5"/><circle cx="${x}" cy="${y}" r="5" fill="none" stroke="var(--lm)" stroke-width="2"/>`;
+  const LM_M = (x, y) => `<circle cx="${x}" cy="${y}" r="5" fill="none" stroke="var(--bg)" stroke-width="4.5"/><circle cx="${x}" cy="${y}" r="5" fill="none" stroke="var(--best)" stroke-width="2"/>`;
+  // a median and its interval: violet, or the color of the family when several are compared
+  const medColor = (P, s) => (P.compare ? s.color : 'var(--med)');
   const REF_M = { best: BEST_M, lm: LM_M };
-  const refHalo = (kind, d) => `<path d="${d}" fill="none" stroke="var(--bg)" stroke-width="${REF[kind].w + 1.8}" stroke-opacity=".85" stroke-linejoin="round"/>`;
-  const refStroke = (kind, d) => `<path d="${d}" fill="none" stroke="${REF[kind].color}" stroke-width="${REF[kind].w}" ${REF[kind].dash ? `stroke-dasharray="${REF[kind].dash}"` : ''} stroke-linejoin="round"/>`;
-  const refLine = (kind, d) => refHalo(kind, d) + refStroke(kind, d);
-  // several reference lines: every halo under every line, so that one never hides the other
-  const refLines = (list) => list.map(([k, d]) => refHalo(k, d)).join('') + list.map(([k, d]) => refStroke(k, d)).join('');
-  const refSw = (kind, asLine) => (asLine ? lineSw(REF[kind].color, REF[kind].dash, REF[kind].w) : `<svg class="swatch" viewBox="-7 -7 14 14" style="width:14px;height:14px">${REF_M[kind](0, 0)}</svg>`);
+  const refHalo = (kind, d) => `<path d="${d}" fill="none" stroke="var(--bg)" stroke-width="${REF[kind].w + 4}" stroke-opacity=".95" stroke-linejoin="round"/>`;
+  const refStroke = (kind, d, color) => `<path d="${d}" fill="none" stroke="${color}" stroke-width="${REF[kind].w}" ${REF[kind].dash ? `stroke-dasharray="${REF[kind].dash}"` : ''} stroke-linejoin="round"/>`;
+  // the reference lines [kind, path, color]: every halo under every line, so that one never hides the other
+  const refLines = (list) => list.map(([k, d]) => refHalo(k, d)).join('') + list.map(([k, d, c]) => refStroke(k, d, c)).join('');
+  // in a legend: a line of the color given (the orbits), else the mark
+  const refSw = (kind, color) => (color ? lineSw(color, REF[kind].dash, REF[kind].w) : `<svg class="swatch" viewBox="-7 -7 14 14" style="width:14px;height:14px">${REF_M[kind](0, 0)}</svg>`);
 
   // a frame: scales, grid, ticks and axis titles (titles are SVG strings with symbols)
   function frame(o) {
@@ -894,8 +894,24 @@
   const bandSw = (color) => `<svg class="swatch" viewBox="0 0 30 12" style="width:30px">${[.12, .22, .34, .5].map((a, i) => `<rect x="${i * 7.5}" y="2" width="7.5" height="8" fill="${color}" fill-opacity="${a}"/>`).join('')}</svg>`;
 
   // interactions: each chart registers regions; a drag moves the view (by default), selects (brush or outline), zooms
-  // (rectangle) or turns (3D); pinch or Ctrl + wheel zooms around the pointer where zooming makes sense
-  const REG = {};
+  // (rectangle) or turns (3D); a pinch, Ctrl + wheel, or the wheel alone under Zoom, zooms in and out around the pointer
+  const REG = {}, PINCH = { id: null };
+  // the view of a chart zoomed by a factor around a point of the window, axes included (redrawn once a frame)
+  let zoomPend = null;
+  function zoomBy(id, cx, cy, f) {
+    if (zoomPend && zoomPend.id === id) { zoomPend.f *= f; zoomPend.cx = cx; zoomPend.cy = cy; return; }
+    zoomPend = { id, cx, cy, f };
+    requestAnimationFrame(() => {
+      const z = zoomPend; zoomPend = null;
+      const svg = document.getElementById(z.id), R = REG[z.id]; if (!svg || !R) return;
+      const p = svg.createSVGPoint(); p.x = z.cx; p.y = z.cy; const { x, y } = p.matrixTransform(svg.getScreenCTM().inverse());
+      const reg = R.regions.find((r) => r.zoom && x >= r.box[0] && x <= r.box[0] + r.box[2] && y >= r.box[1] && y <= r.box[1] + r.box[3]); if (!reg) return;
+      const [bx, by, bw, bh] = reg.box, at = (u, c) => c + (u - c) * z.f, s2 = (u, v) => [Math.min(u, v), Math.max(u, v)];
+      const xs = s2(reg.ix(at(bx, x)), reg.ix(at(bx + bw, x))), ys = reg.xOnly ? null : s2(reg.iy(at(by, y)), reg.iy(at(by + bh, y)));
+      if (![...xs, ...(ys || [])].every(Number.isFinite)) return;
+      (reg.pan || reg.zoom)(xs, ys);
+    });
+  }
   document.addEventListener('keydown', (e) => {                         // ⌘Z or Ctrl+Z, out of the fields: back one step; with ⇧, forward
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z' && !e.target.closest('input, textarea, select, dialog')) { e.preventDefault(); if (e.shiftKey) forward(); else back(); }
   });
@@ -1001,14 +1017,22 @@
     svg.addEventListener('pointerup', end); svg.addEventListener('pointercancel', end);
     svg.addEventListener('pointerleave', () => { if (tip) tip.hidden = true; clearPoint(); });
     svg.addEventListener('dblclick', (e) => { const p = pt(e), reg = R.regions.find((r) => inBox(p, r.box)); if (reg && reg.reset) reg.reset(); });
+    const over = (e) => { const p = pt(e); return R.regions.some((r) => r.zoom && inBox(p, r.box)); };
     svg.addEventListener('wheel', (e) => {
-      if (!e.ctrlKey && !e.metaKey) return;                            // the plain wheel scrolls the page
-      const p = pt(e), reg = R.regions.find((r) => inBox(p, r.box) && r.wheel); if (!reg) return;
-      e.preventDefault(); reg.wheel(reg.ix(p.x), reg.iy(p.y), Math.exp(e.deltaY * .01));
+      const pinch = e.ctrlKey || e.metaKey;
+      if ((!pinch && mode() !== 'zoom') || !over(e)) return;           // out of Zoom, the plain wheel scrolls the page
+      e.preventDefault(); if (drag) return;
+      const dy = e.deltaY * (e.deltaMode === 1 ? 16 : 1);              // in lines with a mouse in Firefox
+      zoomBy(id, e.clientX, e.clientY, Math.exp(Math.max(-60, Math.min(60, dy)) * (pinch ? .01 : .004)));
     }, { passive: false });
+    // Safari says a pinch by its own events, the scale counted from the start of the gesture
+    svg.addEventListener('gesturestart', (e) => { if (!over(e)) return; e.preventDefault(); PINCH.id = id; PINCH.scale = 1; PINCH.x = e.clientX; PINCH.y = e.clientY; });
+    svg.addEventListener('gesturechange', (e) => {
+      if (PINCH.id !== id) return; e.preventDefault(); if (drag || !(e.scale > 0)) return;
+      zoomBy(id, PINCH.x, PINCH.y, PINCH.scale / e.scale); PINCH.scale = e.scale;
+    });
+    svg.addEventListener('gestureend', (e) => { if (PINCH.id === id) { e.preventDefault(); PINCH.id = null; } });
   }
-  // zoom by a factor around a point, for views kept as [x0, x1, y0, y1]
-  const zoomAround = (v, x, y, f) => [x + (v[0] - x) * f, x + (v[1] - x) * f, y + (v[2] - y) * f, y + (v[3] - y) * f];
   function plotHead(title, o = {}) {
     let md = st.mode[st.tab] || o.def || 'pan'; if (md === 'rotate' && !o.turn) md = 'pan';
     const TURN = '<svg viewBox="0 0 16 16"><path d="M13 8 A5 5 0 1 1 11.5 4.4 M11.8 1.6 L11.6 4.6 L8.6 4.4"/></svg>';
@@ -1019,7 +1043,7 @@
     const POINT = '<svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="3.2"/><path d="M8 1.5 V4.8 M8 11.2 V14.5 M1.5 8 H4.8 M11.2 8 H14.5"/></svg>';
     // no title: what the plot shows is plain; the head keeps only the tools, on the left
     return `<div class="plot-head"><div class="tools">
-      <span class="seg">${o.nav === false ? (o.zoomTool ? `<button type="button" class="tool-btn${md === 'zoom' ? ' on' : ''}" data-mode="zoom" title="Drag over a panel to zoom on its quantities, the other panels follow">${ZOOM}Zoom</button>` : '') : `<button type="button" class="tool-btn${md === 'pan' ? ' on' : ''}" data-mode="pan" title="Drag to move the view">${MOVE}Move</button><button type="button" class="tool-btn${md === 'zoom' ? ' on' : ''}" data-mode="zoom" title="Drag a rectangle to zoom">${ZOOM}Zoom</button>${o.turn ? `<button type="button" class="tool-btn${md === 'rotate' ? ' on' : ''}" data-mode="rotate" title="Drag to turn the view">${TURN}Turn</button>` : ''}`}${o.select ? `<button type="button" class="tool-btn${md === 'select' ? ' on' : ''}" data-mode="select" title="Drag to keep only some orbits">${LASSO}Select</button>` : ''}${o.point === false ? '' : `<button type="button" class="tool-btn${md === 'point' ? ' on' : ''}" data-mode="point" title="Point at the plot to read the values there">${POINT}Point</button>`}</span>
+      <span class="seg">${o.nav === false ? '' : `<button type="button" class="tool-btn${md === 'pan' ? ' on' : ''}" data-mode="pan" title="Drag to move the view">${MOVE}Move</button>${o.turn ? `<button type="button" class="tool-btn${md === 'rotate' ? ' on' : ''}" data-mode="rotate" title="Drag to turn the view">${TURN}Turn</button>` : ''}<button type="button" class="tool-btn${md === 'zoom' ? ' on' : ''}" data-mode="zoom" title="Drag a rectangle to zoom, turn the wheel to zoom in or out">${ZOOM}Zoom</button>`}${o.select ? `<button type="button" class="tool-btn${md === 'select' ? ' on' : ''}" data-mode="select" title="Drag to keep only some orbits">${LASSO}Select</button>` : ''}${o.point === false ? '' : `<button type="button" class="tool-btn${md === 'point' ? ' on' : ''}" data-mode="point" title="Point at the plot to read the values there">${POINT}Point</button>`}</span>
       <span class="seg hist-btns"><button type="button" class="tool-btn icon" data-act="back" title="Back one step (⌘Z)" aria-label="Back one step"${HIST.length ? '' : ' disabled'}><svg viewBox="0 0 16 16"><path d="M5.5 3.5 L2.5 6.5 L5.5 9.5 M2.5 6.5 H10 A3.5 3.5 0 0 1 10 13.5 H7"/></svg></button><button type="button" class="tool-btn icon" data-act="fwd" title="Forward one step (⇧⌘Z)" aria-label="Forward one step"${FUT.length ? '' : ' disabled'}><svg viewBox="0 0 16 16"><path d="M10.5 3.5 L13.5 6.5 L10.5 9.5 M13.5 6.5 H6 A3.5 3.5 0 0 0 6 13.5 H9"/></svg></button><button type="button" class="tool-btn icon" data-act="unzoom" title="Reset the view" aria-label="Reset the view"${o.zoomed ? '' : ' disabled'}><svg viewBox="0 0 16 16"><path d="M3 8a5 5 0 1 0 1.5-3.5"/><path d="M3 2.5v2.7h2.7"/></svg></button></span>
       <span class="dl-btns"><button type="button" class="tool-btn" data-act="export" data-kind="svg" data-name="${esc(o.file || st.tab)}" title="Download this plot as SVG (vector), in day colors on white">${DL}SVG</button><button type="button" class="tool-btn" data-act="export" data-kind="png" data-name="${esc(o.file || st.tab)}" title="Download this plot as PNG at 4 times the screen size (about 600 dpi at the width of an article column), in day colors on white">${DL}PNG</button></span></div></div>`;
   }
@@ -1068,7 +1092,7 @@
   const famTag = (s) => `<span class="fam-tag" style="color:${s.color}">${s.label}</span>`;
   const famLegend = (P) => (P.compare ? P.list.map((s) => ['', `${famTag(s)} <span class="muted">${thousands(counts(s.w).n)}</span>`]) : []);
   const allLegend = (P, line) => (P.ghost ? [line ? lineSw('var(--ink)', '', 1.3) : grayRamp, 'All orbits'] : null);
-  const refLegend = (o, asLine) => [o.best && [refSw('best', asLine), REF.best.name], o.lm && [refSw('lm', asLine), REF.lm.name]];
+  const refLegend = (o, color) => [o.best && [refSw('best', color), REF.best.name], o.lm && [refSw('lm', color), REF.lm.name]];
 
   // ---------------------------------------------------------------------------------------------------------------
   // 5. The tools
@@ -1263,8 +1287,7 @@
     const op = Math.max(.05, Math.min(.25, 20 / n)) * (P.compare ? 1.4 : 1);
     for (const s of P.list) for (const j of bodies) for (const k of pick(s.w, P.compare ? Math.round(n / P.list.length) : n)) { const e = curve(path(k, j, 160, 4000), k); layers.push({ e, c: P.compare ? s.color : j === 'phot' ? lc : bodyColor(j), op: vague && j < NB ? op * .4 : op, w: .9 }); for (const g of e) for (const p of g) pts.push(p); }
     const refs = [];
-    for (const kind of ['lm', 'best']) if (o[kind]) for (const j of drawn) { const e = curve(path(kind, j, 400, 20000), kind); refs.push({ kind, e }); for (const g of e) for (const p of g) pts.push(p); }
-    const phot = beta ? curve(path(gref, 'phot', 400, 20000), gref) : null;
+    for (const kind of ['lm', 'best']) if (o[kind]) for (const j of bodies) { const e = curve(path(kind, j, 400, 20000), kind); refs.push({ kind, e, c: j === 'phot' ? lc : bodyColor(j) }); for (const g of e) for (const p of g) pts.push(p); }
     // the data, on the sky only. Relative positions: as measured, or around the barycenter placed on the central body of
     // the reference at their date. Gaia transits (around the barycenter): one direction each, so each sits where the
     // reference puts the photocentre at its date, moved by its residual along the scan (sin psi, cos psi) in (RA, Dec),
@@ -1317,8 +1340,7 @@
       return d;
     };
     for (const L of layers) b += `<path d="${L.e.map(polyIn).join('')}" fill="none" stroke="${L.c}" stroke-opacity="${L.op}" stroke-width="${L.w}"/>`;
-    b += refLines(refs.map((r) => [r.kind, r.e.map((g) => poly(g, X, Y)).join('')]));
-    if (phot) b += haloLine(phot.map((g) => poly(g, X, Y)).join(''), lc, 1.4);
+    b += refLines(refs.map((r) => [r.kind, r.e.map(polyIn).join(''), r.c]));
     if (view === '3d' && fr.x0 <= 0 && fr.x1 >= 0 && fr.y0 <= 0 && fr.y1 >= 0) {   // the axes: north, east, toward the observer, when their origin is in the window
       const L = (fr.x1 - fr.x0) * .12 / sc('best');
       // arrows, each name past its tip in the direction of its arrow (never on the line), kept inside the frame
@@ -1369,7 +1391,6 @@
     };
     REG['c-sky'] = { defaultMode: 'pan', regions: [{ box: fr.box, ix: fr.ix, iy: fr.iy,
       zoom: view === '3d' ? toCube : flat, pan: flat, preview: view === '3d' ? cubeEdges : null,
-      wheel: (x, y, f) => setView(zoomAround([fr.x0, fr.x1, fr.y0, fr.y1], x, y, f)),
       reset: () => { delete st.views[vk]; delete st.views[ck]; save(); drawPlot(); } }] };
     if (view === '3d') REG['c-sky'].rotate = (dx, dy, done) => {
       o.az = ((o.az ?? 35) + dx * .5) % 360; o.el = Math.max(-90, Math.min(90, (o.el ?? 22) + dy * .5));
@@ -1380,9 +1401,9 @@
     // the bodies first, from the center of the system outward (the photocentre only when it is not the central body),
     // then the families and the references
     const items = [bary ? [CROSS, 'Barycenter'] : null, bary ? [bodySw(0), `Central body${famOf(P)}`] : [STAR_SW, 'Central body'],
-      mix.length > 1 && (phot || gaiaPts.length) ? [photSw(lc, 1.4), `Photocenter of the ${mixWho(mix)}${famOf(P)}`] : null,
+      mix.length > 1 && (beta || gaiaPts.length) ? [photSw(lc), `Photocenter of the ${mixWho(mix)}${famOf(P)}`] : null,
       ...orbits.map((j) => [bodySw(j), `Orbit ${j}${famOf(P)}`]),
-      P.second ? [lineSw(FAM2, '', 1.2), P.second.label] : null, ...refLegend(o, true)];
+      P.second ? [lineSw(FAM2, '', 1.2), P.second.label] : null, ...refLegend(o, 'var(--ink)')];
     const R = refIn(gref), notes = [];
     if (bary) {
       notes.push('Around the center of mass of the system.');
@@ -1437,7 +1458,7 @@
   // the transits on a position of this body: the photocenter (the central body when no companion shines), around the barycenter
   const gaiaOn = (what, j) => POSQ(what) && DATA.gaia.length > 0 && timeFrame(what) === 'bary' && (j === 'phot' || (j === 0 && !showPhot()));
   function timeModel(what, k, j, t, unit) {
-    // a radial velocity is −dz/dt, z toward the observer (Tests/model.py, as the Fortran): the star's is −(−Σ f vz)
+    // a radial velocity is −dz/dt, z toward the observer (tests/model.py, as the Fortran): the star's is −(−Σ f vz)
     if (what === 'rv') {
       if (timeFrame(what) === 'star') return -rel(k, j, t)[3] / MPS;
       const s = starBody(k, t), vz = j === 0 ? s[3] : s[3] + rel(k, j, t)[3];
@@ -1506,7 +1527,10 @@
     const [d0, d1] = timeDefault(), T0 = o.t0 ?? d0, T1 = o.t1 ?? d1;
     const fold = o.fold && !noFold(what), Pb = fold ? val(ref, 'P' + j) * YR : 0, tpb = fold ? val(ref, 'tp' + j) : 0;
     const xOf = (t) => (fold ? ((((t - tpb) / Pb) % 1) + 1) % 1 : t);
-    const ts = fold ? Array.from({ length: 241 }, (_, i) => tpb + i / 240 * Pb) : Array.from({ length: 320 }, (_, i) => T0 + (T1 - T0) * i / 319);
+    // at least 40 points per shortest period, also once zoomed out, as long as it stays quick
+    const pMin = Math.min(...Array.from({ length: NB }, (_, q) => val(ref, 'P' + (q + 1)) * YR).filter((v) => v > 0));
+    const nt = Math.round(Math.min(Math.max(320, 40 * (T1 - T0) / pMin), Math.max(320, 300000 / n), 3000));
+    const ts = fold ? Array.from({ length: 241 }, (_, i) => tpb + i / 240 * Pb) : Array.from({ length: nt }, (_, i) => T0 + (T1 - T0) * i / (nt - 1));
     const mix = lightMix(), lc = lightColor(mix), color = j === 'phot' ? lc : bodyColor(j);
     const mark = (d, x, y) => (d.gaia ? gaiaMark(x, y, mix, lc) : marker(d.shape || bodyShape(j), j === 'phot' ? lc : bodyColor(j), x, y));
     const curves = [];
@@ -1526,7 +1550,7 @@
     const cut = (pts) => { if (!fold) return [pts]; const out = [[]]; pts.forEach((p, i) => { if (i && p[0] < pts[i - 1][0]) out.push([]); out[out.length - 1].push(p); }); return out; };
     let b = '';
     for (const L of lines) for (const seg of cut(L.pts)) b += `<path d="${poly(seg, fr.X, fr.Y)}" fill="none" stroke="${L.c.c}" stroke-opacity="${L.c.op}" stroke-width="1"/>`;
-    const rl0 = []; for (const kind of ['lm', 'best']) if (o[kind]) { const pts = ts.map((t, i) => [xOf(t), wrapPA(timeModel(what, kind, j, t, unit), refC[i])]); for (const seg of cut(pts)) rl0.push([kind, poly(seg, fr.X, fr.Y)]); }
+    const rl0 = []; for (const kind of ['lm', 'best']) if (o[kind]) { const pts = ts.map((t, i) => [xOf(t), wrapPA(timeModel(what, kind, j, t, unit), refC[i])]); for (const seg of cut(pts)) rl0.push([kind, poly(seg, fr.X, fr.Y), color]); }
     b += refLines(rl0);
     if (o.data) for (const d of data) { const x = xOf(d.t); b += errBars(x, d.y, 0, d.s, fr.X, fr.Y) + mark(d, r1(fr.X(x)), r1(fr.Y(d.y))) + hit(fr.X(x), fr.Y(d.y), `${d.gaia ? 'Gaia transit of ' : ''}${mjdDate(d.t)} (MJD ${fx(d.t, 2)})|${fx(d.y, 3)} ± ${fx(d.s, 3)} ${U}`); }
     // residuals: data minus the reference solution, with the drawn orbits minus it, which shows how far they spread
@@ -1537,15 +1561,15 @@
     const ra = Math.max(...rs.map(Math.abs), 1e-9) * 1.1;
     const fr2 = frame({ W, H: 150, x0, x1, y0: -ra, y1: ra, ylab: `Residual (${U})`, xlab: fold ? `Phase, from the periastron of the ${refIn(ref)}` : 'MJD', yt: 3 });
     rl.forEach((pts, i) => { for (const seg of cut(pts)) rb += `<path d="${poly(seg, fr2.X, fr2.Y)}" fill="none" stroke="${kept[i].c.c}" stroke-opacity="${kept[i].c.op}" stroke-width="1"/>`; });
-    rb += `<line x1="${fr2.m.l}" x2="${fr2.m.l + fr2.pw}" y1="${r1(fr2.Y(0))}" y2="${r1(fr2.Y(0))}" stroke="${REF[ref].color}" stroke-width="1.4" ${REF[ref].dash ? `stroke-dasharray="${REF[ref].dash}"` : ''}/>`;
+    rb += `<line x1="${fr2.m.l}" x2="${fr2.m.l + fr2.pw}" y1="${r1(fr2.Y(0))}" y2="${r1(fr2.Y(0))}" stroke="${color}" stroke-width="1.4" ${REF[ref].dash ? `stroke-dasharray="${REF[ref].dash}"` : ''}/>`;
     if (o.data) for (const d of data) { const x = xOf(d.t), v = d.y - d.ref; rb += errBars(x, v, 0, d.s, fr2.X, fr2.Y) + mark(d, r1(fr2.X(x)), r1(fr2.Y(v))) + hit(fr2.X(x), fr2.Y(v), `${mjdDate(d.t)}|residual ${fx(v, 3)} ${U} (${fx(Math.abs(v / d.s), 1)}σ)`); }
     const zoomT = (xr, yr) => { if (fold) return; const t = spanT(xr); if (!t) return; [o.t0, o.t1] = t; if (yr) st.views[zk] = yr; save(); renderCtl(); drawPlot(); };
     const reset = () => { o.t0 = o.t1 = null; delete st.views[zk]; save(); renderCtl(); drawPlot(); };
     REG['c-time'] = { defaultMode: 'pan', regions: [{ box: fr.box, ix: fr.ix, iy: fr.iy, zoom: zoomT, reset }] };
     REG['c-time-r'] = { defaultMode: 'pan', regions: [{ box: fr2.box, ix: fr2.ix, iy: fr2.iy, zoom: (xr) => zoomT(xr, null), reset, xOnly: true }] };
     const name = timeQ().find(([k]) => k === what)[1];
-    const items = [j === 'phot' ? [photSw(lc, 1.4), `Photocenter of the ${mixWho(mix)}${famOf(P)}`] : j > 0 ? [bodySw(j), `${what === 'rv' ? 'Companion' : 'Orbit'} ${j}${famOf(P)}`] : [bodySw(0), `Central body${famOf(P)}`],
-      P.second ? [lineSw(FAM2, '', 1.2), P.second.label] : null, ...refLegend(o, true)];
+    const items = [j === 'phot' ? [photSw(lc), `Photocenter of the ${mixWho(mix)}${famOf(P)}`] : j > 0 ? [bodySw(j), `${what === 'rv' ? 'Companion' : 'Orbit'} ${j}${famOf(P)}`] : [bodySw(0), `Central body${famOf(P)}`],
+      P.second ? [lineSw(FAM2, '', 1.2), P.second.label] : null, ...refLegend(o, color)];
     const title = `${name} of the ${bodyName(j)}${frm === 'star' ? ', relative to the central body' : ', around the barycenter'} ${fold ? 'folded on the period' : 'against time'}`;
     const placed = frm === 'bary' && what !== 'rv' && data.length ? ` Around the barycenter the data are placed on the ${refIn(ref)}${data[0].gaia ? ', each Gaia transit moved by its residual along its scan, its error bar along the scan projected here' : ''}, so they move with it.` : '';
     return `<div class="plot-box">${plotHead(title[0].toUpperCase() + title.slice(1), { nav: !fold, zoomed: o.t0 !== null || !!z, file: 'time-' + what })}${legend(items)}
@@ -1575,8 +1599,8 @@
     const tick = (t, v, h = 3) => `M${r1(fr.X(t)) - h} ${r1(fr.Y(v))}h${2 * h}`;
     let b = '';
     for (const L of last60(ticks)) b += `<path d="${DATA.gaia.map((g, i) => tick(g.t, L.v[i])).join('')}" stroke="${L.c.c}" stroke-opacity="${L.c.op}" stroke-width="1.5"/>`;
-    b += `<line x1="${fr.m.l}" x2="${fr.m.l + fr.pw}" y1="${r1(fr.Y(0))}" y2="${r1(fr.Y(0))}" stroke="${REF[ref].color}" stroke-width="1.4" ${REF[ref].dash ? `stroke-dasharray="${REF[ref].dash}"` : ''}/>`;
-    for (const L of other) b += `<path d="${DATA.gaia.map((g, i) => tick(g.t, L.v[i], 5)).join('')}" stroke="${REF[L.kind].color}" stroke-width="2.4"/>`;
+    b += `<line x1="${fr.m.l}" x2="${fr.m.l + fr.pw}" y1="${r1(fr.Y(0))}" y2="${r1(fr.Y(0))}" stroke="${lc}" stroke-width="1.4" ${REF[ref].dash ? `stroke-dasharray="${REF[ref].dash}"` : ''}/>`;
+    for (const L of other) b += `<path d="${DATA.gaia.map((g, i) => tick(g.t, L.v[i], 5)).join('')}" stroke="${lc}" stroke-width="2.4"/>`;
     if (o.data) for (const r of rows) b += errBars(r.g.t, r.res, 0, r.g.s, fr.X, fr.Y) + gaiaMark(r1(fr.X(r.g.t)), r1(fr.Y(r.res)), mix, lc) + hit(fr.X(r.g.t), fr.Y(r.res), `Transit of ${mjdDate(r.g.t)} (MJD ${fx(r.g.t, 2)})|scan angle ${fx(r.g.psi, 1)}°, residual ${fx(r.res, 3)} ± ${fx(r.g.s, 3)} mas (${fx(Math.abs(r.res / r.g.s), 1)}σ)`);
     const zoomT = (xr, yr) => { const t = spanT(xr); if (!t) return; [o.t0, o.t1] = t; if (yr) st.views[zk] = yr; save(); renderCtl(); drawPlot(); };
     const reset = () => { o.t0 = o.t1 = null; delete st.views[zk]; save(); renderCtl(); drawPlot(); };
@@ -1586,7 +1610,7 @@
     const chi = rows.reduce((a, r) => a + r.res ** 2 / (r.g.s ** 2 + jit ** 2), 0);
     const TICK = (c, w) => `<svg class="swatch" viewBox="0 0 16 12" style="width:16px"><path d="M3 6H13" stroke="${c}" stroke-width="${w}"/></svg>`;
     const items = [mix.length > 1 ? [hexSw(lc), `Photocenter of the ${mixWho(mix)}`] : [STAR_SW, 'Central body'], [TICK(lc, 1.5), `Drawn orbits${famOf(P)}`], P.second ? [TICK(FAM2, 1.5), P.second.label] : null,
-      [lineSw(REF[ref].color, REF[ref].dash || '4 4', 1.4), REF[ref].name], ...other.map((L) => [TICK(REF[L.kind].color, 2.4), REF[L.kind].name])];
+      [lineSw(lc, REF[ref].dash, 1.4), REF[ref].name], ...other.map((L) => [TICK(lc, 2.4), REF[L.kind].name])];
     const R = refIn(ref);
     return `<div class="plot-box">${plotHead('Gaia, along the scan, against time', { nav: true, zoomed: o.t0 !== null || !!z, file: 'time-gaia' })}${legend(items)}
       ${svgChart('c-time', W, 330, fr, b)}
@@ -1639,11 +1663,11 @@
     if (P.ghost) b += `<path d="${step(norm(all))}" fill="none" stroke="var(--ink)" stroke-width="1.2" stroke-linejoin="round"/>`;
     if (o.med) for (const { s } of fam) for (const t of mainOnly(modes(arr, s.w, o.level) || [{ st: stats(arr, s.w, o.level) }], o.corner).map((m) => m.st)) {
       if (!t.n) continue;
-      const col = s.color;                                            // in the color of its family, as the bars
-      for (const [v, w, dsh] of [[t.lo, 1, '2 3'], [t.med, 1.5, ''], [t.hi, 1, '2 3']]) b += `<line x1="${r1(X(v))}" x2="${r1(X(v))}" y1="${r1(Y(0))}" y2="${r1(Y(top * 1.03))}" stroke="${col}" stroke-width="${w}" ${dsh ? `stroke-dasharray="${dsh}"` : ''}/>`;
+      const col = medColor(P, s), w = REF.best.w * (o.corner ? .6 : 1);
+      for (const [v, dsh] of [[t.lo, '8 5'], [t.med, ''], [t.hi, '8 5']]) b += `<line x1="${r1(X(v))}" x2="${r1(X(v))}" y1="${r1(Y(0))}" y2="${r1(Y(top * 1.03))}" stroke="${col}" stroke-width="${w}" ${dsh ? `stroke-dasharray="${dsh}"` : ''}/>`;
     }
     const yT = r1(Y(top * 1.08));
-    for (const kind of ['best', 'lm']) if (o[kind]) { const v = Q[key].at(kind); b += `<line x1="${r1(X(v))}" x2="${r1(X(v))}" y1="${r1(Y(0))}" y2="${yT}" stroke="${REF[kind].color}" stroke-width="1.2" ${REF[kind].dash ? `stroke-dasharray="${REF[kind].dash}"` : ''} opacity=".8"/>` + REF_M[kind](r1(X(v)), yT) + hit(X(v), yT, `${REF[kind].name}|${fmtG(v)}`); }
+    for (const kind of ['best', 'lm']) if (o[kind]) { const v = Q[key].at(kind); b += `<line x1="${r1(X(v))}" x2="${r1(X(v))}" y1="${r1(Y(0))}" y2="${yT}" stroke="${REF[kind].color}" stroke-width="${REF[kind].w * (o.corner ? .6 : 1)}" ${REF[kind].dash ? `stroke-dasharray="${REF[kind].dash}"` : ''}/>` + REF_M[kind](r1(X(v)), yT) + hit(X(v), yT, `${REF[kind].name}|${fmtG(v)}`); }
     if (!o.corner) for (let i = 0; i < nb; i++) {
       const lines = fam.map(({ s, c }) => `${P.compare ? s.label + ' ' : s.w ? 'selected ' : ''}${fmtG(c[i])}`).join(', ') + (P.ghost || P.compare ? ` of ${fmtG(all[i])}` : '');
       b += `<rect x="${r1(X(ex(i)))}" y="${fr.m.t}" width="${Math.max(.5, r1(X(ex(i + 1)) - X(ex(i))))}" height="${fr.ph}" fill="transparent" data-tip="${esc(`${qTxt(key)} ${fmtG(ex(i))} – ${fmtG(ex(i + 1))}|${lines} orbits${P.list.some((x) => x.f >= 0 && famSoft(x.f)) ? ' (weighted)' : ''}`)}"/>`;
@@ -1659,7 +1683,7 @@
     let out = '';
     P.list.forEach((s, f) => {
       const md0 = modes(arr, s.w, level), md = md0 && !one ? md0 : null, list = mainOnly(md0 || [{ st: stats(arr, s.w, level) }], one);
-      const yb = yb0 - rowH * (P.list.length - 1 - f), fill = `;fill:${s.color}`;   // in the color of its family
+      const yb = yb0 - rowH * (P.list.length - 1 - f), fill = `;fill:${medColor(P, s)}`
       for (const m of list) {
         const t = m.st; if (!t.n) continue;
         const d = dec(Math.min(t.hi - t.med, t.med - t.lo)), v = fx(t.med, d), hi = '+' + fx(t.hi - t.med, d), lo = '−' + fx(t.med - t.lo, d);
@@ -1690,7 +1714,7 @@
       select: (a, b) => addRange(key, a, b),
       zoom: (xr) => { o.x0 = +xr[0].toPrecision(6); o.x1 = +xr[1].toPrecision(6); save(); renderCtl(); drawPlot(); },
       reset: () => { o.x0 = o.x1 = null; save(); renderCtl(); drawPlot(); } }] };
-    const items = [...famLegend(P), !P.compare ? [P.ghost ? lineSw(P.list[0].color, '', 1.8) : swatch('square', P.list[0].color), P.list[0].w ? 'Selected orbits' : 'All orbits'] : null, allLegend(P, true), o.med && [lineSw(P.compare ? 'var(--ink-soft)' : P.list[0].color, '', 1.5), `Median and ${L}%`], ...refLegend(o, false)];
+    const items = [...famLegend(P), !P.compare ? [P.ghost ? lineSw(P.list[0].color, '', 1.8) : swatch('square', P.list[0].color), P.list[0].w ? 'Selected orbits' : 'All orbits'] : null, allLegend(P, true), o.med && [lineSw(P.compare ? 'var(--ink-soft)' : 'var(--med)', '', REF.best.w), `Median and ${L}%`], ...refLegend(o)];
     return `<div class="plot-box">${plotHead(`${qHtml(key)} <span class="muted">${esc(Q[key].name)}</span>`, { select: true, zoomed: o.x0 !== null, file: 'hist-' + key })}${legend(items)}
       ${svgChart('c-hist', 760, 340, fr, body, meds)}
       </div>`;
@@ -1751,14 +1775,13 @@
     const { fr, body } = panel2({ kx, ky, P, W: 760, H: 540, x0: o.x0 ?? sx0, x1: o.x1 ?? sx1, y0: o.y0 ?? sy0, y1: o.y1 ?? sy1, nb, style: o.style, contours: o.contours, best: o.best, lm: o.lm, equal: o.equal });
     const zoomTo = (xr, yr) => { o.x0 = +xr[0].toPrecision(6); o.x1 = +xr[1].toPrecision(6); if (yr) { o.y0 = +yr[0].toPrecision(6); o.y1 = +yr[1].toPrecision(6); } save(); renderCtl(); drawPlot(); };
     REG['c-h2'] = { defaultMode: 'pan', regions: [{ box: fr.box, ix: fr.ix, iy: fr.iy, lasso: (pts) => addLasso(kx, ky, pts), zoom: zoomTo,
-      wheel: (x, y, f) => { const v = zoomAround([fr.x0, fr.x1, fr.y0, fr.y1], x, y, f); zoomTo([v[0], v[1]], [v[2], v[3]]); },
       reset: () => { o.x0 = o.x1 = o.y0 = o.y1 = null; save(); renderCtl(); drawPlot(); } }] };
     const reads = P.list.map((s) => `<span>${P.compare ? famTag(s) : ''}</span><span>Correlation coefficient</span><span class="v">${fx(corr(Q[kx].arr, Q[ky].arr, s.w), 2)}</span>`).join('');
     const sel_ = P.ghost || P.compare, cont = o.contours || o.style === 'contours';
     const items = [...famLegend(P), !sel_ && o.style === 'density' ? [ramp('lg-q'), 'Density of the orbits'] : null,
       !sel_ && cont ? [lineSw('var(--ink)', '', 1.4), '1σ'] : null, !sel_ && cont ? [lineSw('var(--ink)', '4 3', 1.1), '2σ'] : null,
       sel_ && !P.compare && o.style !== 'points' ? [bandSw(P.list[0].color), 'Selected orbits: 0.5, 1, 1.5, 2σ'] : null,
-      P.ghost && o.style !== 'points' ? [grayRamp, 'All orbits'] : null, ...refLegend(o, false)];
+      P.ghost && o.style !== 'points' ? [grayRamp, 'All orbits'] : null, ...refLegend(o)];
     return `<div class="plot-box">${plotHead(`${qHtml(ky)} against ${qHtml(kx)}`, { select: true, zoomed: o.x0 !== null || o.y0 !== null, file: `hist2d-${kx}-${ky}` })}${legend(items)}
       ${svgChart('c-h2', 760, 540, fr, body)}<div class="an-read corr">${reads}</div></div>`;
   }
@@ -1810,11 +1833,11 @@
       if (firstCol && r === 0) out += `<text transform="translate(13 ${y + cs / 2}) rotate(-90)" text-anchor="middle" class="ax" style="font-size:10px">Normalized</text>`;
       out += `<rect x="${x}" y="${y}" width="${cs}" height="${cs}" fill="none" stroke="var(--border)"/>`;
     }
-    REG['c-corner'] = { defaultMode: 'select', regions: regs };
+    REG['c-corner'] = { defaultMode: 'pan', regions: regs };
     const sel_ = P.ghost || P.compare;
     const items = [...famLegend(P), !sel_ && o.density ? [ramp('lg-qc'), 'Density'] : null, !sel_ && o.contours ? [lineSw('var(--ink)', '', 1.4), '1σ'] : null, !sel_ && o.contours ? [lineSw('var(--ink)', '4 3', 1.1), '2σ'] : null,
-      sel_ && !P.compare ? [bandSw(P.list[0].color), 'Selected orbits: 0.5 to 2σ'] : null, P.ghost ? [grayRamp, 'All orbits'] : null, o.titles ? [lineSw(P.compare ? 'var(--ink-soft)' : P.list[0].color, '', 1.5), 'Median and 68%'] : null, ...refLegend(o, false)];
-    return `<div class="plot-box">${plotHead('', { nav: false, zoomTool: true, select: true, def: 'select', zoomed: Object.keys(o.zoom || {}).length > 0, file: 'corner' })}${legend(items)}${svgChart('c-corner', W, Math.round(H), null, out)}
+      sel_ && !P.compare ? [bandSw(P.list[0].color), 'Selected orbits: 0.5 to 2σ'] : null, P.ghost ? [grayRamp, 'All orbits'] : null, o.titles ? [lineSw(P.compare ? 'var(--ink-soft)' : 'var(--med)', '', REF.best.w), 'Median and 68%'] : null, ...refLegend(o)];
+    return `<div class="plot-box">${plotHead('', { select: true, zoomed: Object.keys(o.zoom || {}).length > 0, file: 'corner' })}${legend(items)}${svgChart('c-corner', W, Math.round(H), null, out)}
       </div>`;
   }
   function ctlCorner() {
@@ -1862,7 +1885,7 @@
     if (o.orbitLine && o.best) {                                     // in PA, cut where the angle wraps
       const f = f0('best'), pts = (skyPath('best', j, 1440, 20000) || ellipse('best', j, 1440)).map((p) => toXY(p[1] * f, p[0] * f));
       let d = '', prev = null; for (const q of pts) { d += (prev && Math.abs(q[0] - prev[0]) < 180 ? 'L' : 'M') + r1(X(q[0])) + ' ' + r1(Y(q[1])); prev = q; }
-      b += `<path d="${d}" fill="none" stroke="var(--best)" stroke-opacity=".45" stroke-width="1"/>`;
+      b += `<path d="${d}" fill="none" stroke="${bodyColor(j)}" stroke-opacity=".6" stroke-width="1"/>`;
     }
     for (const s of P.list) {
       if (empty(s.w)) continue;
@@ -1882,7 +1905,7 @@
     for (const kind of ['best', 'lm']) if (o[kind]) { const r = rel(kind, j, t), f = f0(kind), [x, y] = toXY(r[1] * f, r[0] * f); b += REF_M[kind](r1(X(x)), r1(Y(y))) + hit(X(x), Y(y), `${REF[kind].name}|${polar ? `PA ${fx((x % 360 + 360) % 360, 2)}°, separation ${fx(y, 2)} ${U}` : `δRA ${fx(x, 2)}, δDec ${fx(y, 2)} ${U}`}`); }
     if (!polar) b += `<path d="${starPath(r1(X(0)), r1(Y(0)))}" fill="var(--star)" stroke="var(--bg)" stroke-width="1"/>`;
     const setView = (v) => { st.views[vk] = v; save(); drawPlot(); };
-    REG['c-date'] = { defaultMode: 'pan', regions: [{ box: fr.box, ix: fr.ix, iy: fr.iy, zoom: (xr2, yr) => setView([xr2[0], xr2[1], ...(yr || [fr.y0, fr.y1])]), wheel: (x, y, f) => setView(zoomAround([fr.x0, fr.x1, fr.y0, fr.y1], x, y, f)), reset: () => { delete st.views[vk]; save(); drawPlot(); } }] };
+    REG['c-date'] = { defaultMode: 'pan', regions: [{ box: fr.box, ix: fr.ix, iy: fr.iy, zoom: (xr2, yr) => setView([xr2[0], xr2[1], ...(yr || [fr.y0, fr.y1])]), reset: () => { delete st.views[vk]; save(); drawPlot(); } }] };
     // the predicted values of the two axes, in a table under the plot, as the table of the medians
     const qs = polar ? [['PA', 'Position angle', paW, '°', true], ['Sep', 'Separation', sep, U]] : [['δRA', 'Offset in right ascension', ra, U], ['δDec', 'Offset in declination', de, U]];
     // the best fit and the L-M solution at that date, in the coordinates of the table, when shown on the plot
@@ -1895,7 +1918,7 @@
       return `<tr><td class="p"><span class="sym">${sym}</span> <span class="u">(${esc(u)})</span><span class="nm">${name}</span></td><td class="v">${per.map(val).join('')}</td><td class="e">${per.map(err).join('')}</td>${Object.values(refAt).map((v) => `<td class="c">${fx(v[row], d)}</td>`).join('')}</tr>`;
     }).join('');
     const table = `<div class="sum-wrap flush"><table class="sumtab small-tab"><tr><th>Parameter</th><th colspan="2">Median and 68%</th>${Object.keys(refAt).map((k) => `<th><span class="ref-key">${refSw(k)}</span>${k === 'best' ? 'Best fit' : 'L-M'}</th>`).join('')}</tr>${trs}</table></div>`;
-    const items = [...famLegend(P), !P.compare ? [ramp('lg-qd'), `Orbit ${j} at that date`] : null, !P.compare ? [lineSw('var(--ink)', '', 1.4), '1σ'] : null, !P.compare ? [lineSw('var(--ink)', '4 3', 1.1), '2σ'] : null, ...refLegend(o, false)];
+    const items = [...famLegend(P), !P.compare ? [ramp('lg-qd'), `Orbit ${j} at that date`] : null, !P.compare ? [lineSw('var(--ink)', '', 1.4), '1σ'] : null, !P.compare ? [lineSw('var(--ink)', '4 3', 1.1), '2σ'] : null, ...refLegend(o)];
     const compass = polar ? '' : `<text x="${fr.m.l + fr.pw - 4}" y="${fr.m.t + fr.ph - 6}" text-anchor="end" class="ax">N ↑  E ←</text>`;
     return `<div class="plot-box">${plotHead('', { zoomed: !!z, file: `position-${mjdDate(t)}` })}${legend(items)}${svgChart('c-date', W, H, fr, b, compass)}${table}</div>`;
   }
@@ -2034,7 +2057,7 @@
     const n0 = S.n0, both = I.foldAngles && st.branch === 'both';
     const sum = (n0 >= I.NbOrbits ? `Uses all <b>${thousands(I.NbOrbits)}</b> orbits` : `Uses <b>${thousands(n0)}</b> of ${thousands(I.NbOrbits)} orbits, drawn at random`)
       + (I.foldAngles ? `, ${both ? 'each on both branches of (Ω, ω)' : st.branch === 'other' ? 'with (Ω + 180°, ω + 180°)' : 'with (Ω, ω)'}` : '');
-    $('file').innerHTML = `<div class="file-name"><span class="nm">${DOC}${esc(S.fileName)}</span>
+    $('file').innerHTML = `<div class="file-name"><span class="nm">${DOC}<span${S.filePath ? ` title="${esc(S.filePath)}"` : ''}>${esc(S.dir ? `${S.dir}/${S.fileName}` : S.fileName)}</span></span>
         <span class="types" title="${types.map((t) => `${t[1]}: ${t[2]}`).join(', ')}">${types.map((t) => ICON(t[0])).join('')}</span></div>
       <div class="file-body"><div class="an-stats">${rows.join('')}</div>${
         // the provisional results of a run under way (results_partial.dat.gz, M017), opened from Follow with Analyze so far
@@ -2321,12 +2344,15 @@
   // ---------------------------------------------------------------------------------------------------------------
   // Loading
   // ---------------------------------------------------------------------------------------------------------------
-  let worker = null, pendingInfo = null, fileName = '';
+  let worker = null, pendingInfo = null, fileName = '', filePath = '', fileDir = '';
   function setStep(id, state, v) { const el = $(id); el.className = 'step-row ' + state; if (v !== undefined) el.querySelector('.val').textContent = v; }
   const showError = (m) => { $('err').hidden = false; $('err').innerHTML = `${ICON('invalide')}<span>${esc(m)}</span>`; document.querySelectorAll('#progress .step-row.active').forEach((el) => { el.className = 'step-row failed'; }); };
   function requestSample(n) { if (worker) { setStep('st-analyse', 'active', `${thousands(Math.min(n, pendingInfo.NbOrbits))} orbits`); $('progress').hidden = false; worker.postMessage({ sample: n }); } }
   // The file open is kept for the session (as the form of Prepare): its path when oracle serve read it, else a copy in
   // IndexedDB, and opened again when the page is reloaded. A new session starts without it.
+  // the system and the run the file belongs to, its two folders: from its path (oracle serve), else as Follow gave
+  // them; a browser does not tell them for a file dropped or chosen alone
+  const dirOf = (file) => file.dir || String(file.path || '').split('/').slice(0, -1).filter(Boolean).slice(-2).join('/');
   const OPEN_KEY = 'oracle-analyse-open';
   const idb = (mode, f) => new Promise((ok, ko) => {
     const rq = indexedDB.open('oracle-analyse', 1);
@@ -2337,7 +2363,7 @@
   function remember(file) {
     try {
       if (file.path) { sessionStorage.setItem(OPEN_KEY, JSON.stringify({ path: file.path })); return; }
-      sessionStorage.setItem(OPEN_KEY, JSON.stringify({ idb: true, name: file.name }));
+      sessionStorage.setItem(OPEN_KEY, JSON.stringify({ idb: true, name: file.name, dir: dirOf(file) }));
       // the bytes, not the File: WebKit does not store a File in IndexedDB
       file.arrayBuffer().then((buf) => idb('readwrite', (os) => os.put(buf, 'last'))).catch(() => { try { sessionStorage.removeItem(OPEN_KEY); } catch (e) { /* */ } });
     } catch (e) { /* private mode: not kept */ }
@@ -2349,7 +2375,7 @@
       if (m.path) { await Oracle.ready; if (!Oracle.served) return false; openResults(await Oracle.readPath(m.path), true, false); return true; }
       const buf = await idb('readonly', (os) => os.get('last'));
       if (!buf) return false;
-      openResults(new File([buf], m.name), false, false); return true;
+      openResults(Object.assign(new File([buf], m.name), { dir: m.dir }), false, false); return true;
     } catch (e) { return false; }
   }
   // another file starts from fresh settings, without families nor zooms; the added formulas are kept, they are the
@@ -2364,7 +2390,7 @@
     if (worker) worker.terminate();
     if (fresh) freshFor(file);
     if (keep) remember(file);
-    S = null; fileName = file.name;
+    S = null; fileName = file.name; filePath = file.path || ''; fileDir = dirOf(file);
     $('out').hidden = true; $('progress').hidden = false; $('err').hidden = true; $('start').hidden = true; $('open-other').hidden = false;
     $('bar').style.width = '0%';
     setStep('st-read', 'active', `0% of ${Oracle.formatBytes(file.size)}`); setStep('st-analyse', 'wait', '');
@@ -2412,7 +2438,7 @@
         cols = all; nn = G * n;
       }
     }
-    S = { info, cols, best: info.best, lm: info.lm, fileName, flat, n0: n };
+    S = { info, cols, best: info.best, lm: info.lm, fileName, filePath, dir: fileDir, flat, n0: n };
     N = nn; NB = info.NbBodies; MSUN = info.massUnit === 'Msun' ? 1 : 1 / 1047.348644; HAS_HEAD = !!info.header;
     DATA = info.data || { rel: [], rv: [], rvp: [], gaia: [] };
     // the distance means something only when the data use it (relative astrometry, Gaia, or a fitted parallax): with
@@ -2468,7 +2494,7 @@
   if (hm) {
     const p = decodeURIComponent(hm[1]);
     Oracle.ready.then(() => (Oracle.served && p.startsWith('/') ? Oracle.readPath(p)
-      : fetch(p).then((r) => { if (!r.ok) throw new Error(`${p} could not be read.`); return r.blob(); }).then((b) => new File([b], p.split('/').pop()))))
+      : fetch(p).then((r) => { if (!r.ok) throw new Error(`${p} could not be read.`); return r.blob(); }).then((b) => Object.assign(new File([b], p.split('/').pop()), { dir: p.split('/').slice(0, -1).filter((x) => x && x !== '..').slice(-2).join('/') }))))
       .then((f) => openResults(f, true, false)).catch((e) => { $('start').hidden = true; $('progress').hidden = false; showError(e.message); });
   }
   const ht = /tab=(\w+)/.exec(location.hash); if (ht) st.tab = ht[1];

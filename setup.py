@@ -1,8 +1,8 @@
 """Installation with pip: `pip install .` (or `pip install git+<url of the repository>`) compiles the Fortran (gfortran and make needed) and puts the four programs
 in the package (oracle/bin), so that `oracle run` works from any folder, without the clone.
 
-The compilation runs in a temporary copy of Code/mcmc and of the Makefile, so the clone is left as it is.
-With `pip install -e .` nothing is compiled: `oracle run` then takes Code/bin of the clone (`make compile`).
+The compilation runs in a temporary copy of code/mcmc and of the Makefile, so the clone is left as it is.
+With `pip install -e .` nothing is compiled: `oracle run` then takes code/bin of the clone (`make compile`).
 """
 import os
 import shutil
@@ -32,27 +32,28 @@ class build_with_fortran(build_py):
                             ignore=shutil.ignore_patterns("charte", "zz_*", ".*", "README.md"))
         for tool in ("gfortran", "make"):
             if not shutil.which(tool):
-                raise SystemExit(f"oracle: {tool} is needed to compile the Fortran (on macOS: brew install gcc).")
+                raise SystemExit(f"oracle: {tool} is needed to compile the Fortran. Install gfortran and make, on macOS with "
+                                 "`brew install gcc`, on Debian or Ubuntu with `sudo apt install gfortran make`.")
         out = os.path.join(self.build_lib, "oracle", "bin")
         os.makedirs(out, exist_ok=True)
         with tempfile.TemporaryDirectory() as tmp:
             shutil.copy(os.path.join(here, "Makefile"), tmp)
-            shutil.copytree(os.path.join(here, "Code", "mcmc"), os.path.join(tmp, "Code", "mcmc"),
+            shutil.copytree(os.path.join(here, "code", "mcmc"), os.path.join(tmp, "code", "mcmc"),
                             ignore=shutil.ignore_patterns("*.o", "*.mod"))
             for d in ("lib", "bin"):
-                os.makedirs(os.path.join(tmp, "Code", d))
+                os.makedirs(os.path.join(tmp, "code", d))
             print("oracle: compiling the Fortran (about a minute)")
             done = subprocess.run(["make", "compile"], cwd=tmp, capture_output=True, text=True)
             if done.returncode:
                 raise SystemExit("oracle: the Fortran did not compile.\n" + done.stdout[-3000:] + done.stderr[-3000:])
             for p in PROGRAMS:
-                shutil.copy2(os.path.join(tmp, "Code", "bin", p), out)
+                shutil.copy2(os.path.join(tmp, "code", "bin", p), out)
         # the version, read by oracle run for status.json: the commit of the sources if known, -modified if the
         # Fortran or the Python were changed since
         try:
             git = lambda *a: subprocess.run(["git", "-C", here, *a], capture_output=True, text=True).stdout.strip()
             commit = git("rev-parse", "--short", "HEAD")
-            if commit and git("status", "--porcelain", "--", "Code", "oracle"):
+            if commit and git("status", "--porcelain", "--", "code", "oracle"):
                 commit += "-modified"
         except OSError:
             commit = ""

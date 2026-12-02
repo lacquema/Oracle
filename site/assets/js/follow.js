@@ -517,14 +517,14 @@
   // ---------- Buttons ----------
   const cont = $('cont-dialog'), logd = $('log-dialog'), stopd = $('stop-dialog'), trashd = $('trash-dialog');
   // open a run in another page of the site, in this tab: references to its files (an address, a handle), or the files
-  async function hand(page, list) {
+  async function hand(page, list, dir) {
     try {
       const items = [];
       // a File itself is refused by Safari's storage: its content goes instead (an ArrayBuffer, which every browser keeps)
       for (const x of list) {
-        if (x.url) items.push({ name: x.path.split('/').pop(), url: x.url, path: x.full });
-        else if (x.handle) items.push(x.handle);
-        else { const file = await x.file(); items.push({ name: file.name, data: await file.arrayBuffer() }); }
+        if (x.url) items.push({ name: x.path.split('/').pop(), url: x.url, path: x.full, dir });
+        else if (x.handle) items.push({ handle: x.handle, dir });
+        else { const file = await x.file(); items.push({ name: file.name, data: await file.arrayBuffer(), dir }); }
       }
       await Oracle.send(page, items);
     } catch (e) {
@@ -579,9 +579,9 @@
       trashd.dataset.folder = f.serveId; trashd.dataset.run = r.dir;
       trashd.showModal();
     } else if (act === 'analyze') {
-      hand('analyse.html', [r.has('results.dat.gz')]);
+      hand('analyse.html', [r.has('results.dat.gz')], [f.name, r.dir].filter(Boolean).join('/').split('/').slice(-2).join('/'));
     } else if (act === 'analyze-partial') {
-      hand('analyse.html', [r.has(PARTIAL)]);
+      hand('analyse.html', [r.has(PARTIAL)], [f.name, r.dir].filter(Boolean).join('/').split('/').slice(-2).join('/'));
     } else if (act === 'prepare') {
       // the parameter file of the run, and the data files it names: in the folder of the run (a run since 2026-11-17
       // holds a copy of them), else in the folder of its system (the runs made before)
@@ -692,6 +692,26 @@
   }, true);
 
   // the folders of the last visits (Chrome, Edge), as they were left; one the browser no longer allows waits for a click
+  // oracle serve does not start at each login: a button does it (oracle serve start --login). The server stops, and
+  // the system starts it again at once.
+  async function atLogin() {
+    const ask = () => api('api/login').catch(() => null), l = await ask();
+    if (!l || l.login || !l.can) return;
+    const note = $('serve-note').querySelector('span'), b = document.createElement('button');
+    b.type = 'button'; b.className = 'linkish'; b.textContent = 'Start it at each login';
+    note.append(' ', b);
+    b.addEventListener('click', async () => {
+      const end = (text) => { const s = document.createElement('span'); s.textContent = text; b.replaceWith(s); };
+      b.disabled = true; b.textContent = 'Starting...';
+      try { await api('api/login', { method: 'POST', body: '{}' }); } catch (e) { return end(`Error: ${e.message}`); }
+      for (const t = Date.now(); Date.now() - t < 25000;) {
+        await new Promise((r) => setTimeout(r, 700));
+        const n = await ask();
+        if (n && n.login && Date.now() - t > 4000) return end('It now starts at each login.');
+      }
+      end('Error: the system did not start it. Run oracle serve start --login in a terminal to see why.');
+    });
+  }
   (async () => {
     try {
       const c = new AbortController(); setTimeout(() => c.abort(), 1500);
@@ -702,6 +722,7 @@
       ? `${ICON('valide')}<span>Read by <code>oracle serve</code> on ${esc(serve.host)}. The folders are kept by their path on that computer.</span>`
       : `${ICON('info')}<span>To follow the runs live and keep the folders, start <code>oracle serve</code> in a terminal and open the page it gives.</span>`;
     $('serve-note').hidden = false;
+    if (serve) atLogin();
     if (!serve && location.port !== '8765') {
       // oracle serve may run on this computer while this page comes from elsewhere: then say where it is. A request
       // without CORS only says that something answers there, which is all that is needed.

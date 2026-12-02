@@ -40,7 +40,7 @@
   --bubble: #fffdf8;          /* the raised bubble of tabs and menu */
   --c1: #3a6cb0; --c2: #c0532e; --c3: #1d8f74; --c4: #8a5aa8; --c5: #7d8a1e;   /* chart series, in this order */
   --q1: #94afd8; --q2: #6a90c8; --q3: #4a73b2; --q4: #2f548e; --q5: #1d3664;   /* density ramp, light to dark */
-  --best: #b8186a; --lm: #8f55f0;   /* best fit (raspberry) and L-M solution (violet), apart from the series (dataviz validator, 2026-11-18) */
+  --best: #b8186a; --med: #8f55f0;   /* on the histograms, best fit and L-M solution (raspberry), median and interval (violet), apart from the series (dataviz validator, 2026-11-18) */
   --shadow: 0 1px 2px rgba(60, 45, 20, .06), 0 4px 16px rgba(60, 45, 20, .07);
   --radius: 6px;
   --display: "Cinzel", "Trajan Pro", "Iowan Old Style", Georgia, serif;
@@ -72,7 +72,7 @@
     --bubble: #232c52;
     --c1: #5a8fdc; --c2: #d9714a; --c3: #2fa185; --c4: #a77fd6; --c5: #98a632;
     --q1: #30528a; --q2: #4370b0; --q3: #5f93dc; --q4: #8fb7ec; --q5: #c6ddf8;
-    --best: #ff79b0; --lm: #c4a6ff;
+    --best: #ff79b0; --med: #c4a6ff;
     --shadow: 0 1px 2px rgba(0, 0, 0, .3), 0 4px 16px rgba(0, 0, 0, .25);
     color-scheme: dark;
   }
@@ -98,7 +98,7 @@
   --bubble: #232c52;
   --c1: #5a8fdc; --c2: #d9714a; --c3: #2fa185; --c4: #a77fd6; --c5: #98a632;
   --q1: #30528a; --q2: #4370b0; --q3: #5f93dc; --q4: #8fb7ec; --q5: #c6ddf8;
-  --best: #ff79b0; --lm: #c4a6ff;
+  --best: #ff79b0; --med: #c4a6ff;
   --shadow: 0 1px 2px rgba(0, 0, 0, .3), 0 4px 16px rgba(0, 0, 0, .25);
   color-scheme: dark;
 }
@@ -679,6 +679,7 @@ main:has(.scene-hero) { padding-top: 0; }
 /* ---------- Follow: the runs of a system, read from the status.json of each run folder ---------- */
 .drop[hidden] { display: none; }
 .serve-note { margin: 0 0 14px; font-size: .88rem; }
+.serve-note .linkish { font-size: inherit; white-space: nowrap; }
 /* one zone per folder added, which opens and closes; closed, it still says what its runs do */
 .zones { display: grid; gap: 14px; margin-top: 18px; }
 .fzone { border: 1px solid var(--border); border-radius: 12px; background: var(--surface); min-width: 0; }
@@ -891,7 +892,7 @@ details.sys[open] > summary.system .chev { transform: rotate(90deg); }
 
 /* ---------- Analyze (2026-11-18) ----------
    The file read, a selection always in view, the tools in bubble tabs, a plot and its settings side by side. */
-.an-file { margin: 0; background: var(--surface); border-radius: 12px; }   /* as a data file of Prepare, its name on top */
+.an-file { margin: 18px 0 0; background: var(--surface); border-radius: 12px; }   /* as a data file of Prepare, its name on top */
 .an-file .file-name { justify-content: space-between; padding: 6px 14px; border-radius: 12px 12px 0 0; }
 .an-file .file-name .nm { display: flex; align-items: center; gap: 8px; min-width: 0; overflow-wrap: anywhere; font-size: .95rem; }
 .an-file .file-name svg { width: 16px; height: 16px; }
@@ -1169,8 +1170,29 @@ details.weigh[open] > summary .chev { transform: rotate(90deg); }
 .sumtab td.p { padding-right: 16px; max-width: 320px; }
 .sumtab td.p .nm, .formula-cell { overflow-wrap: anywhere; }
 
-/* a newer Oracle, under the header (layout.js) */
-.update-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; max-width: calc(33.333vw + 720px); margin: 10px auto 0; padding: 8px 16px; border-left: 2px solid var(--accent); background: var(--surface-2); font-size: .92rem; }
-.update-bar .what { flex: 1; }
-.update-bar .btn { padding: 4px 12px; font-size: .88rem; border-radius: 7px; }
-.update-bar .btn[hidden] { display: none; }
+/* a newer Oracle: a button in the header, its panel under it (layout.js) */
+.update { position: relative; flex: none; }
+.update-btn { display: inline-flex; align-items: center; gap: 8px; height: 34px; padding: 0 14px; font: inherit; font-size: .88rem; color: var(--ink); background: var(--surface); border: 1px solid var(--accent); border-radius: 999px; cursor: pointer; }
+.update-btn::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 22%, transparent); }
+.update-btn:hover { color: var(--accent); }
+.update-btn:focus-visible { outline: 0; box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 25%, transparent); }
+.update[data-state="failed"] .update-btn { border-color: color-mix(in srgb, var(--err) 55%, transparent); }
+.update[data-state="failed"] .update-btn::before { background: var(--err); box-shadow: 0 0 0 4px color-mix(in srgb, var(--err) 22%, transparent); }
+.update[data-state="running"] .update-btn::before { animation: update-pulse 1.4s ease-in-out infinite; }
+.update-panel { position: absolute; right: 0; top: calc(100% + 12px); width: max-content; min-width: 250px; max-width: min(400px, calc(100vw - 32px)); padding: 16px 18px; overflow-wrap: anywhere; background: var(--surface); border: 1px solid var(--border); border-radius: 14px; box-shadow: var(--shadow), 0 10px 30px rgb(0 0 0 / .16); z-index: 60; }
+.update-panel[hidden] { display: none; }
+.update-panel h2 { margin: 0 0 4px; padding: 0; border: 0; font-size: 1.08rem; }
+.update-panel p { margin: 0; color: var(--muted); font-size: .88rem; }
+.update-panel p:empty { display: none; }
+.update-panel code { white-space: nowrap; }
+.update[data-state="failed"] .update-panel p { color: var(--err); }
+.update-panel .progress-bar { margin: 12px 0 4px; }
+.update-panel .progress-bar[hidden] { display: none; }
+.update-panel .fill { width: 35%; border-radius: 999px; background: var(--accent); transition: none; animation: update-run 1.6s ease-in-out infinite; }
+.update-panel .part .fill { animation: none; transition: width .3s linear; }   /* the download */
+.update-acts { display: flex; gap: 8px; margin-top: 12px; }
+.update-acts .btn { padding: 5px 14px; font-size: .88rem; border-radius: 999px; }
+.update[data-state="running"] .update-acts { display: none; }
+@keyframes update-run { from { transform: translateX(-100%); } to { transform: translateX(290%); } }
+@keyframes update-pulse { 50% { opacity: .35; } }
+@media (prefers-reduced-motion: reduce) { .update-panel .fill { animation-duration: 6s; } .update[data-state="running"] .update-btn::before { animation: none; } }

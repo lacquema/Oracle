@@ -160,6 +160,9 @@ C
      &                  DIRC(NPAR,NPAR), ! Directions
      &                  DMOY(NPAR),! Mean of chains
      &                  DP(NPAR) ! Departure from model
+c>>> [MOD M070] B41 : position repliee
+        REAL*8 ::       PF(NPAR)     ! Position, mirror removed
+c<<< [MOD M070]
         REAL*8 :: CHCMOY(NPAR),CHCBETA(NPAR),CHCP(NPAR) ! Current partial chain
         REAL*8 :: CHCCOV(NPAR,NPAR),CHCCHI2
 c>>> [MOD M015] B12 : chauffe faite ou non
@@ -195,6 +198,9 @@ c<<< [MOD M015]
 !$omp& default(shared)
 !$omp& private(i,k,iu,ju,acc,dirc,dmoy,llc,dp)
 !$omp& private(chcmoy,chcbeta,chcp,chccov,chcchi2)
+c>>> [MOD M070] B41 : position repliee
+!$omp& private(pf)
+c<<< [MOD M070]
               DO C = 1,NCH
                  CHCMOY = 0.d0
                  CHCCOV = 0.d0
@@ -211,7 +217,12 @@ c                 write(sd,*)'ps ',sngl(chn(c)%p)
                        CALL METRO_STEP(CHCP,DIRC(1:NPAR,I),
      &                      CHCCHI2,CHCBETA(I),ACC)       
                     END DO
-                    DP = CHCP-CHCMOY
+c>>> [MOD M070] B41 : moyennes et covariances (Gelman-Rubin, directions)
+c    sur la position repliee ; la chaine elle-meme n'est pas touchee
+c    AVANT :                    DP = CHCP-CHCMOY
+                    CALL MIRROR_FOLD(CHCP,CH0%P,PF)
+                    DP = PF-CHCMOY
+c<<< [MOD M070]
                     CHCMOY = CHCMOY+DP/K
                     IF (K.GT.1) THEN
                        DO IU=1,NPAR 
@@ -256,7 +267,13 @@ c    AVANT :   CALL GELMAN_RUBIN(PROBINFER,CHN,NMOD,LONG,INFER,OK,FILES)
 c...  M024 : directions recomputed at the end of burn-in
                  CALL CHANGE_DIRS(LONG,CHN,DIRS)
                  DO C = 1,NCH
-                    CHN(C)%MOY = CHN(C)%P
+c<<< [MOD M015]
+c>>> [MOD M070] B41 : idem
+c    AVANT :                    CHN(C)%MOY = CHN(C)%P
+                    CALL MIRROR_FOLD(CHN(C)%P,CH0%P,PF)
+                    CHN(C)%MOY = PF
+c<<< [MOD M070]
+c>>> [MOD M015] (suite)
                     CHN(C)%COV = 0.d0
                  END DO
                  WRITE(SD,*)'Burn-in over after ',long,' sweeps'
@@ -1469,6 +1486,11 @@ C
      &                  TAU,         ! Integrated autocorrelation time
      &                  ESS,         ! ESS of one parameter
      &                  ESSM         ! Minimum ESS over parameters
+c<<< [MOD M019]
+c>>> [MOD M070] B41 : position repliee
+        REAL*8 ::       PF(NPAR)     ! Model, mirror removed
+c<<< [MOD M070]
+c>>> [MOD M019] (suite)
 
 c...  Slot (J-1)*NCH+C holds the J-th model kept from chain C (refill
 c...  done in order). ESS = sum over chains of N/TAU, TAU = NB*VBM/S2.
@@ -1482,7 +1504,14 @@ c...  A chain that does not move counts for 1.
            ESS = 0.d0
            DO C = 1,NCH
               DO J = 1,N
-                 X(J) = PSAV(IU,(J-1)*NCH+C)
+c<<< [MOD M019]
+c>>> [MOD M070] B41 : ESS sur les modeles replies, comme Gelman-Rubin
+c    AVANT :                 X(J) = PSAV(IU,(J-1)*NCH+C)
+                 CALL MIRROR_FOLD(PSAV(1:NPAR,(J-1)*NCH+C),
+     &                            PSTART(1:NPAR),PF)
+                 X(J) = PF(IU)
+c<<< [MOD M070]
+c>>> [MOD M019] (suite)
               END DO
               XM = SUM(X(1:N))/N
               S2 = SUM((X(1:N)-XM)**2)/(N-1)
@@ -1523,3 +1552,44 @@ c...  warning if already at PESSMIN (chains that hardly move).
 
         END
 c<<< [MOD M019]
+c>>> [MOD M070] B41 : nouvelle routine
+C
+C -----------------------------------------------------------------------------
+C       Mirror of the cartesian orbits without radial velocities :
+C       (z,vz) -> (-z,-vz), i.e. (Omega,omega)+180 deg, changes neither
+C       the model nor the prior. PF = image of P on the side of PREF, for
+C       the statistics only (folding the chain itself would break the
+C       detailed balance, the directions are not mirrored). Side : sign
+C       of z*z0+tau^2*vz*vz0, tau = r0/v0 of the orbit in PREF.
+C -----------------------------------------------------------------------------
+C
+        SUBROUTINE MIRROR_FOLD(P,PREF,PF)
+
+        USE DATA
+
+        IMPLICIT NONE
+
+        INTEGER*4 ::    I,           ! Orbit index
+     &                  K            ! Shift in the parameters
+        REAL*8 ::       P(NPAR),     ! Parameters
+     &                  PREF(NPAR),  ! Reference parameters (start)
+     &                  PF(NPAR),    ! Parameters, mirror removed
+     &                  TAU2,        ! (r0/v0)^2
+     &                  S            ! Side with respect to PREF
+
+        PF = P
+        IF (RADVEL) RETURN
+        DO I = 1,NPLA
+           IF ((PTYP(I).EQ.40).OR.(PTYP(I).EQ.50)) THEN
+              K = NEL*(I-1)
+              TAU2 = SUM(PREF(K+1:K+3)**2)/SUM(PREF(K+4:K+6)**2)
+              S = P(K+3)*PREF(K+3)+TAU2*P(K+6)*PREF(K+6)
+              IF (S.LT.0.d0) THEN
+                 PF(K+3) = -P(K+3)
+                 PF(K+6) = -P(K+6)
+              END IF
+           END IF
+        END DO
+
+        END
+c<<< [MOD M070]

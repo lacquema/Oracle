@@ -40,6 +40,9 @@ def newest(releases, current):
 
 def editable():
     """Installed from a clone (pip install -e), or run from one: updated with git, not from here."""
+    # the sources beside this package. Not the metadata alone: from the folder of the clone, Python reads its egg-info
+    if os.path.exists(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "pyproject.toml")):
+        return True
     try:
         text = importlib.metadata.distribution(PACKAGE).read_text("direct_url.json") or "{}"
         return bool(json.loads(text).get("dir_info", {}).get("editable"))
@@ -68,9 +71,10 @@ def write(path, d):
 
 
 def check(force=False):
-    """{current, latest, available}: from PyPI, or from what it said less than a day ago. Offline: nothing new."""
-    out = dict(current=__version__, latest=None, available=False)
-    if editable() or (not force and os.environ.get("ORACLE_NO_UPDATE_CHECK")):
+    """{current, latest, available, clone}: from PyPI, or from what it said less than a day ago. Offline: nothing new.
+    From a clone, a newer version is only said: git installs it."""
+    out = dict(current=__version__, latest=None, available=False, clone=editable())
+    if not force and os.environ.get("ORACLE_NO_UPDATE_CHECK"):
         return out
     known = read(KNOWN)
     age = time.time() - (known.get("t") or 0)
@@ -107,11 +111,42 @@ def command(version):
     """The command that installs this version in this environment, or None."""
     spec = f"{PACKAGE}=={version}"                       # the version said to the user, betas included
     extra = os.environ.get("ORACLE_PIP_ARGS", "").split()                          # for tests
-    if not subprocess.run([sys.executable, "-m", "pip", "--version"], capture_output=True).returncode:
-        return [sys.executable, "-m", "pip", "install", "--disable-pip-version-check", *extra, spec]
+    pip = subprocess.run([sys.executable, "-m", "pip", "--version"], capture_output=True, text=True)
+    if not pip.returncode:
+        n = re.match(r"pip (\d+)\.(\d+)", pip.stdout)     # since 24.1, it can say how far the download is
+        raw = ["--progress-bar", "raw"] if n and (int(n[1]), int(n[2])) >= (24, 1) else []
+        return [sys.executable, "-m", "pip", "install", "--disable-pip-version-check", *raw, *extra, spec]
     if shutil.which("uv"):                               # an environment made by uv has no pip
         return ["uv", "pip", "install", "--python", sys.executable, *extra, spec]
     return None
+
+
+def install(cmd):
+    """Runs the command, its output shown as it comes. None, or why it failed: its own last error, for the page."""
+    p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace")
+    lines, said = [], 0
+    for line in p.stdout:
+        n = re.match(r"Progress (\d+) of (\d+)\s*$", line)
+        if n:                                                # the download, for the bar of the page
+            done = int(n[1]) / max(1, int(n[2]))
+            if time.time() - said > .2 or done >= 1:
+                said = time.time()
+                write(STATE, dict(state="running", pid=os.getpid(), download=round(done, 3) if done < 1 else None))
+            continue
+        print(line, end="", flush=True)
+        if line.strip():
+            lines.append(line.strip())
+    if not p.wait():
+        return None
+    # pip: the lines "ERROR: ..." (the last says the most); uv and the compilation of Oracle: "error: ...", "oracle: ..."
+    if any(re.search(r"connection (broken|error)|failed to establish|name resolution|network is unreachable", x, re.I) for x in lines):
+        own = ["PyPI cannot be reached."]                 # pip only says that it found no version
+    else:
+        own = [x for x in lines if x.startswith("oracle: ")]
+    errors = own or [x for x in lines if x.lower().startswith("error")] or lines
+    why = re.sub(r"^(error|oracle):\s*", "", errors[-1], flags=re.I) if errors else "no message"
+    more = "" if sys.stdout.isatty() else f" Details in {LOG.replace(os.path.expanduser('~'), '~')}."   # in a terminal, they are above
+    return why[:300].rstrip(".") + "." + more
 
 
 def alive(pid):
@@ -135,6 +170,8 @@ def start():
     if state().get("state") == "running":
         return dict(started=True)
     c = check()
+    if c["clone"]:
+        raise ValueError("This Oracle comes from a clone. Update it with git pull, then make compile.")
     if not c["available"]:
         raise ValueError("Oracle is up to date.")
     if runs_under_way():
@@ -173,12 +210,11 @@ def update():
         message = None
         print(f"oracle: {__version__} -> {c['latest']}", flush=True)
         write(STATE, dict(state="running", pid=os.getpid()))
-        if subprocess.run(cmd).returncode:
-            message = f"The installation failed. Run oracle update in a terminal to see why."
+        message = install(cmd)
     if message:
         write(STATE, dict(state="failed", message=message))
         print(f"oracle: {message}")
         return 1
     write(STATE, dict(state="done"))
-    print(f"oracle: {c['latest']} is installed. oracle serve starts again by itself.")
+    print(f"oracle: {c['latest']} is installed. If oracle serve runs, it starts again by itself.")
     return 0

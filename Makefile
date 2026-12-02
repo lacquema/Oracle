@@ -26,7 +26,10 @@ endif
 endif
 
 # Induced directories
-CODE_DIR = $(DIR)/Code
+# >>> [MOD M071] Repertoire renomme en minuscules
+# AVANT : CODE_DIR = $(DIR)/Code
+CODE_DIR = $(DIR)/code
+# <<< [MOD M071]
 
 LIB_DIR = $(CODE_DIR)/lib
 BIN_DIR = $(CODE_DIR)/bin
@@ -81,8 +84,10 @@ endif
 	ar -rcsv $(LIB_DIR)/lib$(LIB).a *.o
 	rm *.o
 
-library_py:
-	$(PYTHON3) -m pip install -r $(DIR)/requirements.txt
+# >>> [MOD M072] Cible de l'ancienne interface retiree
+# AVANT : library_py:
+# AVANT : 	$(PYTHON3) -m pip install -r $(DIR)/requirements.txt
+# <<< [MOD M072]
 
 # Algorithms avec ou sans _par
 # astrom_mcmco:
@@ -113,18 +118,21 @@ compile:
 	make astrom_univ_mcmco UNIV=YES
 	make astrom_univ_mcmco UNIV=YES PAR=YES
 
-all: 
-	make compile
-	make library_py
-
-# >>> [MOD M002] Tests de verification, voir Tests/README.md
+# >>> [MOD M072] Cible retiree : compile suffit
+# AVANT : all: 
+# AVANT : 	make compile
+# AVANT : 	make library_py
+# <<< [MOD M072]
+# >>> [MOD M002] Tests de verification, voir tests/README.md
 test:
-	$(PYTHON3) $(DIR)/Tests/run_tests.py
+	$(PYTHON3) $(DIR)/tests/run_tests.py
 
 # <<< [MOD M002]
-clean:
-	rm *.o
-
-cleanall: 
-	clean
-	rm *.a
+# >>> [MOD M072] Cibles retirees (make compile efface ses .o ; cleanall ne marchait pas)
+# AVANT : clean:
+# AVANT : 	rm *.o
+#
+# AVANT : cleanall: 
+# AVANT : 	clean
+# AVANT : 	rm *.a
+# <<< [MOD M072]

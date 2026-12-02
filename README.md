@@ -20,7 +20,11 @@ pip install oracle-orbits
 
 It comes compiled for macOS 15 or later and for Linux (glibc 2.28 or later). Elsewhere, pip compiles it, which needs gfortran and make. The [documentation](https://lacquema.github.io/Oracle/docs/index.html#install) has the details and what to do when it does not work. `oracle update` installs a newer version.
 
-From a clone of this repository, which also needs gfortran, use `pip install -e .` and then `make compile`.
+To change Oracle, clone this repository and, in a Python environment, use `pip install -e .` (a link to the clone, not a copy) and then `make compile`, which needs gfortran and make.
+
+## Examples
+
+Five systems with their data and a finished run, simulated or from the Gaia DR4 pre-release, are in [examples](examples).
 
 ## Use
 

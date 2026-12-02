@@ -1,6 +1,6 @@
 // Oracle site: quick fit of all the data in the browser, to start the L-M of oracle run from a good first guess.
 // It is not the Oracle fit: Keplerian orbits in Jacobi coordinates, no jitter, no priors, no correlations.
-// The model follows Tests/model.py, itself checked against the Fortran (positions: x toward north, y toward east;
+// The model follows tests/model.py, itself checked against the Fortran (positions: x toward north, y toward east;
 // z toward the observer; masses in the units of the code).
 //
 // 1. For each companion with its own data (relative astrometry, relative radial velocities), a grid on (P, e, tp):

@@ -1,0 +1,89 @@
+{
+ "name": "fit",
+ "note": "Example with two companions: a brown dwarf and a planet, with relative astrometry, radial velocities and Gaia.",
+ "setup": {
+  "file": "fit.toml",
+  "method": "lm+mcmc",
+  "variables": "universal",
+  "orbits": 2,
+  "parametrisation": "automatic",
+  "data": {
+   "relative_astrometry": {
+    "file": "astrometry_rel.csv",
+    "n": 17
+   },
+   "absolute_rv": {
+    "file": "rv.csv",
+    "n": 40
+   },
+   "relative_rv": {
+    "file": "rv_rel.csv",
+    "n": 3
+   },
+   "gaia": {
+    "file": "astrometry_gaia.csv",
+    "n": 70
+   }
+  },
+  "priors": [],
+  "reference_epoch": 57936.375,
+  "seed": 12345,
+  "threads": 3,
+  "models": 5000,
+  "unbound": {
+   "rate": 0.0001,
+   "dispersion": 2.0
+  },
+  "distance": {
+   "value": 20,
+   "unit": "mas",
+   "law": "free",
+   "uncertainty": null
+  },
+  "ranges": {
+   "q": [
+    0.01,
+    10000
+   ],
+   "e": [
+    0,
+    1.5
+   ]
+  }
+ },
+ "phase": "done",
+ "started": "2026-11-30T17:40:42",
+ "updated": "2026-11-30T18:03:48",
+ "elapsed_s": 1385,
+ "seed": 12345,
+ "lm_chi2": 106.217194,
+ "iterations": 400001,
+ "chi2_chains": [
+  180.095596,
+  218.902542
+ ],
+ "models": 5000,
+ "models_max": 5000,
+ "countok": 2247,
+ "message": null,
+ "steps": {
+  "starting": "2026-11-30T17:40:42",
+  "levenberg-marquardt": "2026-11-30T17:40:42",
+  "burn-in": "2026-11-30T17:40:45",
+  "convergence": "2026-11-30T17:41:00",
+  "collection": "2026-11-30T17:42:10",
+  "writing results": "2026-11-30T18:03:48",
+  "done": "2026-11-30T18:03:48"
+ },
+ "version": {
+  "oracle": "0.1.0",
+  "python": "0807667-modified",
+  "fortran": "0807667",
+  "program": "7edd936e38f7",
+  "stale": false
+ },
+ "ptyp": [
+  20,
+  50
+ ]
+}

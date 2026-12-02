@@ -1,6 +1,6 @@
 """From a parameter file (TOML) and its CSV data files to what the Fortran reads.
 
-The Fortran asks its questions on the standard input, in a fixed order (Code/mcmc/sub/io.f, INIT_SIMU and
+The Fortran asks its questions on the standard input, in a fixed order (code/mcmc/sub/io.f, INIT_SIMU and
 ENTER_PRIOR, then kepellip.f or kepu.f, INIT_DATA), and reads one data file in its own format (io.f,
 READ_DATAFILE). This module checks the parameter file, then writes both. Nothing else is done to the Fortran.
 """

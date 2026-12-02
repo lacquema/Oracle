@@ -18,6 +18,8 @@ API (JSON):
     GET  /api/hello                       the version of Oracle, the computer, whether it has a desktop (to open a folder)
     GET  /api/update                      the last version of Oracle on PyPI, whether it is newer, the update under way
     POST /api/update                      install it (oracle update), in the background
+    GET  /api/login                       whether the system starts oracle serve at each login, or could
+    POST /api/login                       start it at each login (oracle serve start --login)
     GET  /api/folders                     the folders kept: id, path, name, open, ok (it exists)
     POST /api/folders        {path}       add a folder (~ allowed) that holds runs
     POST /api/folders/<id>   {open, closed}  remember whether its zone is open, and which systems are folded
@@ -575,6 +577,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(dict(oracle=__version__, host=socket.gethostname(), desktop=desktop(), user=me()))
         if u.path == "/api/update":                                   # a newer Oracle, and the update under way
             return self.reply(dict(update.check(), **update.state()))
+        if u.path == "/api/login":
+            return self.reply(dict(login=installed(), can=can_login()))
         if u.path == "/api/formulas":
             return self.reply(load_formulas() or dict(version=1, t=0, seeded=False, formulas=[], none=True))
         if u.path == "/api/folders":
@@ -650,6 +654,8 @@ class Handler(BaseHTTPRequestHandler):
                                             data.get("data") or [], data.get("files") or []))
             if u.path == "/api/update":
                 return self.reply(update.start())
+            if u.path == "/api/login":
+                return self.reply(login_later())
             if u.path == "/api/formulas":
                 return self.reply(save_formulas(data))
             if u.path == "/api/mkdir":
@@ -804,6 +810,7 @@ def install():
             f.write(plist)
         done = subprocess.run(["launchctl", "bootstrap", f"gui/{uid}", AGENT], capture_output=True, text=True)
         if done.returncode:
+            os.remove(AGENT)                              # refused: not to be taken as installed
             print(f"oracle: the system did not start it ({done.stderr.strip()}).")
             return 1
     elif sys.platform.startswith("linux") and in_wsl():
@@ -841,6 +848,8 @@ WantedBy=default.target
 """)
         for c in (["daemon-reload"], ["enable", "--now", "oracle-serve.service"]):
             if subprocess.run(["systemctl", "--user", *c]).returncode:
+                if os.path.exists(UNIT):
+                    os.remove(UNIT)                       # refused: not to be taken as installed
                 print("oracle: systemd did not start it.")
                 return 1
     else:
@@ -863,24 +872,48 @@ def installed():
     return os.path.exists(UNIT)
 
 
-def offer():
-    """Once, at the first oracle run in a terminal: offer to start oracle serve at each login. Never in a batch job
-    (no terminal), never again after an answer (~/.oracle/asked)."""
+def can_login():
+    """Whether the Follow page offers it: on a computer with a screen (not a server of computation), which can do it."""
+    if not desktop():
+        return False
+    return sys.platform == "darwin" or in_wsl() or os.path.isdir(f"/run/user/{os.getuid()}/systemd")
+
+
+def login_later():
+    """From the page: oracle serve start --login, in its own session since it stops this server to start it again by
+    the system. If the system refuses, oracle serve is started again as it was."""
+    if installed():
+        return dict(started=True)
+    if not can_login():
+        raise ValueError("This computer cannot start oracle serve at each login.")
+    py = shlex.quote(sys.executable)
+    pkg = os.path.dirname(HERE)
+    env = dict(os.environ, PYTHONPATH=os.pathsep.join(x for x in (pkg, os.environ.get("PYTHONPATH")) if x))
+    os.makedirs(HOME, exist_ok=True)
+    with open(LOG, "a") as log:
+        p = subprocess.Popen(["sh", "-c", f"sleep 1; {py} -m oracle serve start --login || exec {py} -m oracle serve start --foreground"],
+                             env=env, cwd=os.path.expanduser("~"), stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
+    threading.Thread(target=p.wait, daemon=True).start()
+    return dict(started=True)
+
+
+def offer(question="follow your runs from the browser? oracle serve would start at each login, in the background"):
+    """Once, at the first oracle run or oracle open in a terminal: offer to start oracle serve at each login. Never in a
+    batch job (no terminal), never again after an answer (~/.oracle/asked). True if it was just started so."""
     asked = os.path.join(HOME, "asked")
     if not (sys.stdin.isatty() and sys.stdout.isatty()) or os.path.exists(asked) or installed():
         return
     if not (sys.platform == "darwin" or sys.platform.startswith("linux")):
         return
     try:
-        answer = input("oracle: follow your runs from the browser? oracle serve would start at each login, in the "
-                       "background [Y/n] ").strip().lower()
+        answer = input(f"oracle: {question} [Y/n] ").strip().lower()
     except EOFError:
         return
     os.makedirs(HOME, exist_ok=True)
     with open(asked, "w") as f:
         f.write(answer or "y")
     if answer in ("", "y", "yes", "o", "oui"):
-        install()
+        return install() == 0
     else:
         print("oracle: as you like. oracle serve start --login does it later.")
 
@@ -1011,8 +1044,14 @@ def running_port():
 
 def open_app():
     """oracle open: the home page of Oracle in the default browser, as the installed app opens. Starts oracle serve
-    in the background if none runs."""
+    in the background if none runs, and offers once to have it at each login."""
+    started = can_login() and offer("start oracle serve at each login, in the background? The pages and the app then "
+                                    "always find your runs")
     port = running_port()
+    t = time.time()
+    while started and port is None and time.time() - t < 10:         # the system is starting it
+        time.sleep(0.3)
+        port = running_port()
     if port is None:
         code = detach(["serve", "start"])
         t = time.time()

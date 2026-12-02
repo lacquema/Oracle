@@ -8,25 +8,28 @@ __pycache__/
 # Fortran : tout est reconstruit par `make compile`
 *.o
 *.mod
-Code/bin/*
-!Code/bin/.gitkeep
-Code/lib/*
-!Code/lib/.gitkeep
+code/bin/*
+!code/bin/.gitkeep
+code/lib/*
+!code/lib/.gitkeep
 
 # Compilation des tests
-Tests/build/
-Tests/build_synthetic/
+tests/build/
+tests/build_synthetic/
 
 # Copies de sauvegarde
 ~*
 *~
 *~.*
 
-# Notes de travail locales
-CLAUDE.md
 
 # Installation par pip
 build/
 *.egg-info/
 oracle/bin/
 
+# Exemples : seuls data/ et le run de reference fit/ sont suivis ; les autres runs et les sauvegardes des chaines restent sur le disque
+examples/*/*
+!examples/*/data/
+!examples/*/fit/
+examples/**/dump.dat

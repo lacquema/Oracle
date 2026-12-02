@@ -1,0 +1,87 @@
+{
+ "name": "fit",
+ "note": "HD 114762 from the DR4 pre-release, Gaia alone, CCDs kept by Gaia's solution, averaged per transit.",
+ "setup": {
+  "file": "fit.toml",
+  "method": "lm+mcmc",
+  "variables": "universal",
+  "orbits": 1,
+  "parametrisation": "automatic",
+  "data": {
+   "gaia": {
+    "file": "astrometry_gaia.csv",
+    "n": 63
+   }
+  },
+  "priors": [
+   {
+    "coefficients": [
+     1,
+     0
+    ],
+    "law": "normal",
+    "mean": 0.83,
+    "sigma": 0.05,
+    "unit": "Msun"
+   }
+  ],
+  "reference_epoch": 57936.375,
+  "seed": 20261130,
+  "threads": 4,
+  "models": 5000,
+  "unbound": {
+   "rate": 0.0001,
+   "dispersion": 2.0
+  },
+  "distance": {
+   "value": 25.31,
+   "unit": "mas",
+   "law": "free",
+   "uncertainty": null
+  },
+  "ranges": {
+   "q": [
+    0.001,
+    10000
+   ],
+   "e": [
+    0,
+    0.99
+   ]
+  }
+ },
+ "phase": "done",
+ "started": "2026-11-30T17:39:14",
+ "updated": "2026-11-30T17:52:40",
+ "elapsed_s": 805,
+ "seed": 20261130,
+ "lm_chi2": 64.2357635,
+ "iterations": 1600001,
+ "chi2_chains": [
+  92.9236145,
+  127.697739
+ ],
+ "models": 5000,
+ "models_max": 5000,
+ "countok": 5977,
+ "message": null,
+ "steps": {
+  "starting": "2026-11-30T17:39:14",
+  "levenberg-marquardt": "2026-11-30T17:39:14",
+  "burn-in": "2026-11-30T17:39:15",
+  "convergence": "2026-11-30T17:39:19",
+  "collection": "2026-11-30T17:42:04",
+  "writing results": "2026-11-30T17:52:40",
+  "done": "2026-11-30T17:52:40"
+ },
+ "version": {
+  "oracle": "0.1.0",
+  "python": "0807667-modified",
+  "fortran": "0807667",
+  "program": "7edd936e38f7",
+  "stale": false
+ },
+ "ptyp": [
+  11
+ ]
+}

@@ -149,10 +149,10 @@ def background_here(folder):
 
 def binary(universal):
     """The Fortran program (parallel version): in ORACLE_BIN if given, else the one installed by pip with the package
-    (oracle/bin), else Code/bin of the clone (an editable install, `pip install -e .`, after `make compile`)."""
+    (oracle/bin), else code/bin of the clone (an editable install, `pip install -e .`, after `make compile`)."""
     name = "astrom_univ_mcmco_par" if universal else "astrom_mcmco_par"
     places = [os.environ["ORACLE_BIN"]] if os.environ.get("ORACLE_BIN") else \
-        [os.path.join(os.path.dirname(os.path.abspath(__file__)), "bin"), os.path.join(ROOT, "Code", "bin")]
+        [os.path.join(os.path.dirname(os.path.abspath(__file__)), "bin"), os.path.join(ROOT, "code", "bin")]
     for d in places:
         path = os.path.join(d, name)
         if os.access(path, os.X_OK):
@@ -184,8 +184,8 @@ def versions(program):
         v["fortran"] = open(build).read().strip()
         v["python"] = v["python"] or v["fortran"]               # same sources, built together
     else:
-        v["fortran"] = git_commit("Code")
-        sources = [os.path.join(d, f) for d, _, fs in os.walk(os.path.join(ROOT, "Code", "mcmc")) for f in fs
+        v["fortran"] = git_commit("code")
+        sources = [os.path.join(d, f) for d, _, fs in os.walk(os.path.join(ROOT, "code", "mcmc")) for f in fs
                    if f.endswith((".f", ".f90"))]
         try:
             v["stale"] = bool(sources) and max(map(os.path.getmtime, sources)) > os.path.getmtime(program)
@@ -363,7 +363,7 @@ def launch(folder, answers, universal, threads, seed, verbose, run=None):
     program = binary(universal)
     status = Status(os.curdir, run, program, name=os.path.basename(folder))
     if status.s["version"]["stale"]:
-        print(f"oracle: warning, {program} is older than the Fortran sources in Code/. Run `make compile` in the "
+        print(f"oracle: warning, {program} is older than the Fortran sources in code/. Run `make compile` in the "
               "clone to run the current code.", file=sys.stderr)
     phase = None
     # a scheduler (or kill) stops a job with SIGTERM: treat it as Ctrl-C, so the run is left ready to continue

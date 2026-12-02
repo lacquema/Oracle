@@ -1,0 +1,73 @@
+{
+ "name": "fit",
+ "note": "Example with one companion: a planet of 10 Mjup seen by imaging over two thirds of its orbit.",
+ "setup": {
+  "file": "fit.toml",
+  "method": "lm+mcmc",
+  "variables": "universal",
+  "orbits": 1,
+  "parametrisation": "automatic",
+  "data": {
+   "relative_astrometry": {
+    "file": "astrometry_rel.csv",
+    "n": 20
+   }
+  },
+  "priors": [],
+  "reference_epoch": 56650,
+  "seed": 12345,
+  "threads": 3,
+  "models": 5000,
+  "unbound": {
+   "rate": 0.0001,
+   "dispersion": 2.0
+  },
+  "distance": {
+   "value": 30,
+   "unit": "pc",
+   "law": "fixed",
+   "uncertainty": null
+  },
+  "ranges": {
+   "q": [
+    0.01,
+    10000
+   ],
+   "e": [
+    0,
+    1.5
+   ]
+  }
+ },
+ "phase": "done",
+ "started": "2026-12-02T13:39:56",
+ "updated": "2026-12-02T13:40:28",
+ "elapsed_s": 32,
+ "seed": 12345,
+ "lm_chi2": 30.2340755,
+ "iterations": null,
+ "chi2_chains": null,
+ "models": 5000,
+ "models_max": 5000,
+ "countok": 623,
+ "message": null,
+ "steps": {
+  "starting": "2026-12-02T13:39:56",
+  "levenberg-marquardt": "2026-12-02T13:39:56",
+  "burn-in": "2026-12-02T13:39:56",
+  "convergence": "2026-12-02T13:39:58",
+  "collection": "2026-12-02T13:39:59",
+  "writing results": "2026-12-02T13:40:28",
+  "done": "2026-12-02T13:40:28"
+ },
+ "version": {
+  "oracle": "0.1.0b1",
+  "python": "2805f0e",
+  "fortran": "2805f0e",
+  "program": "b70e01f2dc54",
+  "stale": false
+ },
+ "ptyp": [
+  50
+ ]
+}

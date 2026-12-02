@@ -1,5 +1,5 @@
 // Oracle site: Gaia DR4 epoch astrometry -> the Gaia data file of Oracle (astrometry_gaia.csv), in the browser.
-// A translation of Code/gaia/dr4_vers_oracle.py (checked against it on Gaia BH3).
+// A translation of dr4_vers_oracle.py (a script of the authors, checked against it on Gaia BH3).
 // The raw file has one line per transit, the values of its CCDs written "(a, b, ...)". Two selections:
 //  - 'esa': the CCDs used by the astrometric solution of Gaia (used_by_agis_al), as the ESA notebook for Gaia BH3;
 //  - 'binarys': the cleaning of Binarys (getGaiaFullEpochAstroBinarysInput, team of C. Babusiaux): detection CCD

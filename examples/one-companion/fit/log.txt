@@ -1,0 +1,722 @@
+ Choice :
+   1 = Continuation of an interruped computation
+   2 = New MCMC with starting least squares
+   3 = New MCMC without starting least squares
+   4 = Least square only with no MCMC
+   5 = Generate simulated data
+ Give types of data present (1=present, 0=absent, ex: 1 1 0 0):
+   Number #1 => relative astrometric data
+   Number #2 => stellar radial velocity data
+   Number #3 => relative radial velocity data
+   Number #4 => absolute stellar astrometric data
+ Number of planets :
+ Name of data file ?
+ Precision ?
+ Choose data format options :
+ DDMMYR/JD (1/2), (DEC,RA)/(SEP,PA) (1/2), corr. coefs (1/0)
+ Chosen HCI data (type 1 data) line format :
+ #Planet ipl JD(-offset) Sep(mas) PA(deg) dSep(mas) dPA(deg)
+ Distance of system (pc) or parallax (mas) (specify unit) ?
+ Preceded by its type on its own line :
+    0 = Free, no prior : value + unit
+    1 = Gaussian prior : mean, std + unit
+    2 = Fixed : value + unit
+ (without type : fixed, fitted with Gaia)
+ Mass of central body (Msun) (Initial guess) ?
+ Name of output file ?
+ Name of dump file ?
+ Dump frequency ?
+ Models kept (ORACLE_NMODELS) =         5000
+ Number of mass priors
+ Random seed (ORACLE_SEED) =        12345
+ Unbound orbits (ORACLE_FLYBY) : eps =    1.0000000000000000E-004 , sigma (km/s) =    2.0000000000000000     
+ Give reference time for data (JD) : 
+Enter initial orbital guess for each planet under the form
+ mass unit: ms ou mj (solar or jupiter mass)
+ m unit a/q e i Omega omega tp, where
+   m = Mass
+   unit = ms ou mj (Solar or Jupiter mass)
+   a/q = Semi major axis / Periastron (au)
+   e = Eccentricity
+   i = Inclination (deg)
+   Omega = Long. of periastron (deg, relative to North)
+   omega = Argument of periastron (deg)
+   tp = Time for periastron (JD-offset)
+ Give input for planet #           1
+ Range of periastra : (au)
+ Range of eccentricities : 
+ Initial chi2 =    335.13046861016312     
+         ---->    70.2265167      <----   9.99999975E-05
+         ---->    69.8635254      <----   9.99999975E-06
+         ---->    69.8634109      <----   9.99999997E-07
+         ---->    69.8634109      <----   1.00000001E-07
+ End of Levenberg-Marquardt
+ Chi2+Fmap =   69.8634109     Chi2 =   30.2340755     Fmap =   39.6293373    
+ Orbit           1  : parametrisation Cart-g (type          50 )
+ chi2init =    30.234075045277958      map =   -34.931706478868158     
+ q   6.01245928    
+ exc  0.399985909    
+ i   49.7845497    
+ tp   58501.1406    
+ M*   1.21866262    
+ init_mcmc
+ beta initiation successful ! 
+ beta values =    1.07929613E-02   8.57084058E-03   5.74850570E-03   2.53632174E-06   4.13063617E-06   6.72358647E-06   8.97970633E-04
+ Starting MCMC...
+   30.2340755       102.639091       81.1626205       829.847412       58.2754326       126.289162       683.928772       44.6272163    
+ ******************************************
+ Changing directions :
+beta ok..  1  2  3  4  5  6  7  8  
+ ******************************************
+ Burn-in over after                  1001  sweeps
+ ******************************************
+ Changing directions :
+beta ok..  1  2  3  4  5  6  7  8  
+ ******************************************
+Dump file created... ok
+ Inference now, sampling probability =    25.998336106489184     
+ Convergence reached, models refilled, sampling probability =    32.877432930036825     
+ countok =            1
+ countok =            1
+ countok =            2
+ countok =            3
+ countok =            4
+ countok =            5
+ countok =            6
+ countok =            7
+ countok =            8
+ countok =            9
+ countok =           10
+ countok =           11
+ countok =           12
+ countok =           13
+ countok =           14
+ countok =           15
+ countok =           16
+ countok =           17
+ countok =           18
+ countok =           19
+ countok =           20
+ countok =           21
+ countok =           22
+ countok =           23
+ countok =           24
+ countok =           25
+ countok =           26
+ countok =           27
+ countok =           28
+ countok =           29
+ countok =           30
+ countok =           31
+ countok =           32
+ countok =           33
+ countok =           34
+ countok =           35
+ countok =           36
+ countok =           37
+ countok =           38
+ countok =           39
+ countok =           40
+ countok =           41
+ countok =           42
+ countok =           43
+ countok =           44
+ countok =           45
+ countok =           46
+ countok =           47
+ countok =           48
+ countok =           49
+ countok =           50
+ countok =           51
+ countok =           52
+ countok =           53
+ countok =           54
+ countok =           55
+ countok =           56
+ countok =           57
+ countok =           58
+ countok =           59
+ countok =           60
+ countok =           61
+ countok =           62
+ countok =           63
+ countok =           64
+ countok =           65
+ countok =           66
+ countok =           67
+ countok =           68
+ countok =           69
+ countok =           70
+ countok =           71
+ countok =           72
+ countok =           73
+ countok =           74
+ countok =           75
+ countok =           76
+ countok =           77
+ countok =           78
+ countok =           79
+ countok =           80
+ ******************************************
+ Changing directions :
+beta ok..  1  2  3  4  5  6  7  8  
+ ******************************************
+ countok =           81
+ countok =           82
+ countok =           83
+ countok =           84
+ countok =           85
+ countok =           86
+ countok =           87
+ countok =           88
+ countok =           89
+ countok =           90
+ countok =           91
+ countok =           92
+ countok =           93
+ countok =           94
+ countok =           95
+ countok =           96
+ countok =           97
+ countok =           98
+ countok =           99
+ countok =          100
+ countok =          101
+ countok =          102
+ countok =          103
+ countok =          104
+ countok =          105
+ countok =          106
+ countok =          107
+ countok =          108
+ countok =          109
+ countok =          110
+ countok =          111
+ countok =          112
+ countok =          113
+ countok =          114
+ countok =          115
+ countok =          116
+ countok =          117
+ countok =          118
+ countok =          119
+ countok =          120
+ countok =          121
+ countok =          122
+ modele         1000
+ countok =          123
+ countok =          124
+ countok =          125
+ countok =          126
+ countok =          127
+ countok =          128
+ countok =          129
+ countok =          130
+ countok =          131
+ countok =          132
+ countok =          133
+ countok =          134
+ countok =          135
+ countok =          136
+ countok =          137
+ countok =          138
+ countok =          139
+ countok =          140
+ countok =          141
+ countok =          142
+ countok =          143
+ countok =          144
+ countok =          145
+ countok =          146
+ countok =          147
+ countok =          148
+ countok =          149
+ countok =          150
+ countok =          151
+ countok =          152
+ countok =          153
+ countok =          154
+ countok =          155
+ countok =          156
+ countok =          157
+ countok =          158
+ countok =          159
+ countok =          160
+ countok =          161
+ countok =          162
+ countok =          163
+ countok =          164
+ countok =          165
+ countok =          166
+ countok =          167
+ countok =          168
+ countok =          169
+ countok =          170
+ countok =          171
+ countok =          172
+ countok =          173
+ countok =          174
+ countok =          175
+ countok =          176
+ countok =          177
+ countok =          178
+ countok =          179
+ countok =          180
+ countok =          181
+ countok =          182
+ countok =          183
+ countok =          184
+ countok =          185
+ countok =          186
+ countok =          187
+ countok =          188
+ countok =          189
+ countok =          190
+ countok =          191
+ countok =          192
+ countok =          193
+ countok =          194
+ countok =          195
+ countok =          196
+ countok =          197
+ countok =          198
+ countok =          199
+ countok =          200
+ countok =          201
+ countok =          202
+ countok =          203
+ countok =          204
+ countok =          205
+ countok =          206
+ countok =          207
+ countok =          208
+ countok =          209
+ countok =          210
+ countok =          211
+ countok =          212
+ countok =          213
+ countok =          214
+ countok =          215
+ countok =          216
+ countok =          217
+ countok =          218
+ countok =          219
+ countok =          220
+ countok =          221
+ countok =          222
+ countok =          223
+ countok =          224
+ countok =          225
+ countok =          226
+ countok =          227
+ countok =          228
+ countok =          229
+ countok =          230
+ countok =          231
+ countok =          232
+ countok =          233
+ countok =          234
+ countok =          235
+ countok =          236
+ countok =          237
+ countok =          238
+ countok =          239
+ countok =          240
+ countok =          241
+ countok =          242
+ countok =          243
+ countok =          244
+ countok =          245
+ countok =          246
+ countok =          247
+ modele         2000
+ countok =          248
+ countok =          249
+ countok =          250
+ countok =          251
+ countok =          252
+ countok =          253
+ countok =          254
+ countok =          255
+ countok =          256
+ countok =          257
+ countok =          258
+ countok =          259
+ countok =          260
+ countok =          261
+ countok =          262
+ countok =          263
+ countok =          264
+ countok =          265
+ countok =          266
+ countok =          267
+ countok =          268
+ countok =          269
+ countok =          270
+ countok =          271
+ countok =          272
+ countok =          273
+ countok =          274
+ countok =          275
+ countok =          276
+ countok =          277
+ countok =          278
+ countok =          279
+ countok =          280
+ countok =          281
+ countok =          282
+ countok =          283
+ countok =          284
+ countok =          285
+ countok =          286
+ countok =          287
+ countok =          288
+ countok =          289
+ countok =          290
+ countok =          291
+ countok =          292
+ countok =          293
+ countok =          294
+ countok =          295
+ countok =          296
+ countok =          297
+ countok =          298
+ countok =          299
+ countok =          300
+ countok =          301
+ countok =          302
+ countok =          303
+ countok =          304
+ countok =          305
+ countok =          306
+ countok =          307
+ countok =          308
+ countok =          309
+ countok =          310
+ countok =          311
+ countok =          312
+ countok =          313
+ countok =          314
+ countok =          315
+ countok =          316
+ countok =          317
+ countok =          318
+ countok =          319
+ countok =          320
+ countok =          321
+ countok =          322
+ countok =          323
+ countok =          324
+ countok =          325
+ countok =          326
+ countok =          327
+ countok =          328
+ countok =          329
+ countok =          330
+ countok =          331
+ countok =          332
+ countok =          333
+ countok =          334
+ countok =          335
+ countok =          336
+ countok =          337
+ countok =          338
+ countok =          339
+ countok =          340
+ countok =          341
+ countok =          342
+ countok =          343
+ countok =          344
+ countok =          345
+ countok =          346
+ countok =          347
+ countok =          348
+ countok =          349
+ countok =          350
+ countok =          351
+ countok =          352
+ countok =          353
+ countok =          354
+ countok =          355
+ countok =          356
+ countok =          357
+ countok =          358
+ countok =          359
+ countok =          360
+ countok =          361
+ countok =          362
+ countok =          363
+ countok =          364
+ countok =          365
+ countok =          366
+ countok =          367
+ countok =          368
+ countok =          369
+ countok =          370
+ countok =          371
+ countok =          372
+ modele         3000
+ countok =          373
+ countok =          374
+ countok =          375
+ countok =          376
+ countok =          377
+ countok =          378
+ countok =          379
+ countok =          380
+ countok =          381
+ countok =          382
+ countok =          383
+ countok =          384
+ countok =          385
+ countok =          386
+ countok =          387
+ countok =          388
+ countok =          389
+ countok =          390
+ countok =          391
+ countok =          392
+ countok =          393
+ countok =          394
+ countok =          395
+ countok =          396
+ countok =          397
+ countok =          398
+ countok =          399
+ countok =          400
+ countok =          401
+ countok =          402
+ countok =          403
+ countok =          404
+ countok =          405
+ countok =          406
+ countok =          407
+ countok =          408
+ countok =          409
+ countok =          410
+ countok =          411
+ countok =          412
+ countok =          413
+ countok =          414
+ countok =          415
+ countok =          416
+ countok =          417
+ countok =          418
+ countok =          419
+ countok =          420
+ countok =          421
+ countok =          422
+ countok =          423
+ countok =          424
+ countok =          425
+ countok =          426
+ countok =          427
+ countok =          428
+ countok =          429
+ countok =          430
+ countok =          431
+ countok =          432
+ countok =          433
+ countok =          434
+ countok =          435
+ countok =          436
+ countok =          437
+ countok =          438
+ countok =          439
+ countok =          440
+ countok =          441
+ countok =          442
+ countok =          443
+ countok =          444
+ countok =          445
+ countok =          446
+ countok =          447
+ countok =          448
+ countok =          449
+ countok =          450
+ countok =          451
+ countok =          452
+ countok =          453
+ countok =          454
+ countok =          455
+ countok =          456
+ countok =          457
+ countok =          458
+ countok =          459
+ countok =          460
+ countok =          461
+ countok =          462
+ countok =          463
+ countok =          464
+ countok =          465
+ countok =          466
+ countok =          467
+ countok =          468
+ countok =          469
+ countok =          470
+ countok =          471
+ countok =          472
+ countok =          473
+ countok =          474
+ countok =          475
+ countok =          476
+ countok =          477
+ countok =          478
+ countok =          479
+ countok =          480
+ countok =          481
+ countok =          482
+ countok =          483
+ countok =          484
+ countok =          485
+ countok =          486
+ countok =          487
+ countok =          488
+ countok =          489
+ countok =          490
+ countok =          491
+ countok =          492
+ countok =          493
+ countok =          494
+ countok =          495
+ countok =          496
+ countok =          497
+ modele         4000
+ countok =          498
+ countok =          499
+ countok =          500
+ countok =          501
+ countok =          502
+ countok =          503
+ countok =          504
+ countok =          505
+ countok =          506
+ countok =          507
+ countok =          508
+ countok =          509
+ countok =          510
+ countok =          511
+ countok =          512
+ countok =          513
+ countok =          514
+ countok =          515
+ countok =          516
+ countok =          517
+ countok =          518
+ countok =          519
+ countok =          520
+ countok =          521
+ countok =          522
+ countok =          523
+ countok =          524
+ countok =          525
+ countok =          526
+ countok =          527
+ countok =          528
+ countok =          529
+ countok =          530
+ countok =          531
+ countok =          532
+ countok =          533
+ countok =          534
+ countok =          535
+ countok =          536
+ countok =          537
+ countok =          538
+ countok =          539
+ countok =          540
+ countok =          541
+ countok =          542
+ countok =          543
+ countok =          544
+ countok =          545
+ countok =          546
+ countok =          547
+ countok =          548
+ countok =          549
+ countok =          550
+ countok =          551
+ countok =          552
+ countok =          553
+ countok =          554
+ countok =          555
+ countok =          556
+ countok =          557
+ countok =          558
+ countok =          559
+ countok =          560
+ countok =          561
+ countok =          562
+ countok =          563
+ countok =          564
+ countok =          565
+ countok =          566
+ countok =          567
+ countok =          568
+ countok =          569
+ countok =          570
+ countok =          571
+ countok =          572
+ countok =          573
+ countok =          574
+ countok =          575
+ countok =          576
+ countok =          577
+ countok =          578
+ countok =          579
+ countok =          580
+ countok =          581
+ countok =          582
+ countok =          583
+ countok =          584
+ countok =          585
+ countok =          586
+ countok =          587
+ countok =          588
+ countok =          589
+ countok =          590
+ countok =          591
+ countok =          592
+ countok =          593
+ countok =          594
+ countok =          595
+ countok =          596
+ countok =          597
+ countok =          598
+ countok =          599
+ countok =          600
+ countok =          601
+ countok =          602
+ countok =          603
+ countok =          604
+ countok =          605
+ countok =          606
+ countok =          607
+ countok =          608
+ countok =          609
+ countok =          610
+ countok =          611
+ countok =          612
+ countok =          613
+ countok =          614
+ countok =          615
+ countok =          616
+ countok =          617
+ countok =          618
+ countok =          619
+ countok =          620
+ countok =          621
+ countok =          622
+ modele         5000
+           1 ess   4999.84033    
+           2 ess   4715.32373    
+           3 ess   4878.29736    
+           4 ess   4401.48389    
+           5 ess   4731.51611    
+           6 ess   4868.50928    
+           7 ess   4667.78174    
+ Effective sample size ok :    4401.48389    
+ countok =          623
+ --------------------
+ Computation finished
+ --------------------
