@@ -275,7 +275,12 @@ c------------------------------------------------------------
           Z(IP) = 0.D0
         END DO
       END DO
-      STOP 'too many iterations in Jacobi'
+c>>> [MOD M056] C2 : arret en erreur (code 1) ; STOP 'texte' rend 0
+c    AVANT :       STOP 'too many iterations in Jacobi'
+      WRITE(6,*)'Error : too many iterations in Jacobi (covariance ',
+     &          'of the chains with NaN ?)'
+      STOP 1
+c<<< [MOD M056]
       RETURN
       END
  
@@ -367,10 +372,18 @@ C
 
         INTEGER*4 ::   MM,YY    ! Month, Year
         REAL*8 ::      JJ,JD    ! Day, date
-        INTEGER*4 :: A,B,C,D,I,E,F,G
-
-        I = INT(JD)
-        F = JD-I
+c>>> [MOD M048] JD_TO_DATE : jour entier (I) et fraction (FR) comptes
+c    depuis midi, comme dans l'algorithme (JD + 0,5) ; fraction reelle.
+c    Avant, F entier perdait la fraction et le demi-jour manquait :
+c    jusqu'a 1,4 jour d'ecart sur l'aller-retour avec DATE_TO_JD.
+c    AVANT :        INTEGER*4 :: A,B,C,D,I,E,F,G
+c    AVANT :        I = INT(JD)
+c    AVANT :        F = JD-I
+        INTEGER*4 :: A,B,C,D,I,E,G
+        REAL*8 ::    F
+        I = INT(JD+0.5d0)
+        F = JD+0.5d0-I
+c<<< [MOD M048]
         A = FLOOR((DBLE(I)-1867216.25d0)/36524.25d0)
 
         IF (I.GT.2299160) THEN
@@ -435,3 +448,81 @@ C
         END IF
 
         END
+c>>> [MOD M029] B14 : graine du generateur aleatoire tiree au hasard (ou
+c    donnee par la variable d'environnement ORACLE_SEED), puis ecrite a
+c    l'ecran et dans le journal, pour pouvoir refaire un run a l'identique
+C
+C -----------------------------------------------------------------------------
+C       Random seed : ORACLE_SEED (environment variable) if given, else
+C       drawn at random ; written on screen and in the log file
+C -----------------------------------------------------------------------------
+C
+        SUBROUTINE INIT_SEED()
+
+        USE DATA
+
+        IMPLICIT NONE
+
+        INTEGER*4 ::    NS,             ! Size of the seed array
+     &                  I,              ! Index
+     &                  ST,             ! Status
+     &                  SEED            ! Seed (given or drawn)
+        INTEGER*4, DIMENSION(:), ALLOCATABLE :: PUT ! Seed array
+        REAL*8 ::       R               ! Random number
+        CHARACTER*32 :: VAL             ! Value of ORACLE_SEED
+
+        CALL GET_ENVIRONMENT_VARIABLE('ORACLE_SEED',VAL,STATUS=ST)
+        IF (ST.EQ.0) READ(VAL,*,IOSTAT=ST)SEED
+        IF (ST.NE.0) THEN
+c...  No seed given : drawn from the default (random) generator state
+           CALL RANDOM_SEED()
+           CALL RANDOM_NUMBER(R)
+           SEED = 1+INT(R*2.d9)
+        END IF
+        CALL RANDOM_SEED(SIZE=NS)
+        ALLOCATE(PUT(NS))
+        DO I = 1,NS
+           PUT(I) = SEED+37*(I-1)
+        END DO
+        CALL RANDOM_SEED(PUT=PUT)
+        DEALLOCATE(PUT)
+        WRITE(SD,*)'Random seed (ORACLE_SEED) = ',SEED
+        WRITE(SDL,*)'Random seed (ORACLE_SEED) = ',SEED
+
+        END
+c<<< [MOD M029]
+c>>> [MOD M064] Nombre de modeles gardes : ORACLE_NMODELS
+C
+C -----------------------------------------------------------------------------
+C       Number of models kept after convergence : ORACLE_NMODELS
+C       (environment variable) if given, else 50 000 ; rounded up to a
+C       multiple of the number of chains, at least 100 per chain
+C -----------------------------------------------------------------------------
+C
+        SUBROUTINE INIT_NMODELS()
+
+        USE DATA
+
+        IMPLICIT NONE
+
+        INTEGER*4 ::    ST,             ! Status
+     &                  N               ! Number asked
+        CHARACTER*32 :: VAL             ! Value of ORACLE_NMODELS
+
+        N = 50000
+        CALL GET_ENVIRONMENT_VARIABLE('ORACLE_NMODELS',VAL,STATUS=ST)
+        IF (ST.EQ.0) THEN
+           READ(VAL,*,IOSTAT=ST)N
+           IF (ST.NE.0) THEN
+              WRITE(SD,*)'Warning : ORACLE_NMODELS is not a number,',
+     &             ' 50000 models kept'
+              N = 50000
+           END IF
+        END IF
+        NINFER = MAX((N+NCH-1)/NCH,100)
+        NMAX = NINFER*NCH
+        WRITE(SD,*)'Models kept (ORACLE_NMODELS) = ',NMAX
+        WRITE(SDL,*)'Models kept (ORACLE_NMODELS) = ',NMAX
+
+        END
+c<<< [MOD M064]

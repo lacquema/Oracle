@@ -4,14 +4,29 @@ C...  To be included into the module 'DATA' in every version
 
         INTEGER*4, PARAMETER :: NDATATYP = 4 ! # of data types
         INTEGER*4, PARAMETER :: NCH = 8 ! Nombre de chaines
-        INTEGER*4, PARAMETER :: NINFER = 50000
-        INTEGER*4, PARAMETER :: NMAX = NINFER*NCH
+c>>> [MOD M064] Nombre de modeles gardes reglable (ORACLE_NMODELS, lu
+c    par INIT_NMODELS ; relu dans le dump) ; 50 000 par defaut
+c    AVANT :        INTEGER*4, PARAMETER :: NINFER = 50000
+c    AVANT :        INTEGER*4, PARAMETER :: NMAX = NINFER*NCH
+        INTEGER*4 :: NINFER = 6250      ! Models kept per chain
+        INTEGER*4 :: NMAX = 6250*NCH    ! Models kept (reserve)
+c<<< [MOD M064]
         INTEGER*8, PARAMETER :: NDIAG = 500000_8
+c>>> [MOD M024] Directions recalculees tot apres la chauffe
+        INTEGER*8, PARAMETER :: NDIAG1 = 10001_8  ! 1st early recompute
+        INTEGER*8, PARAMETER :: NDIAG2 = 100001_8 ! 2nd early recompute
+c<<< [MOD M024]
         INTEGER*8, PARAMETER :: SD0 = 6
         INTEGER*8, PARAMETER :: SDL = 35
         INTEGER*4, PARAMETER :: SD = SD0   ! ou SD0
         INTEGER*8, PARAMETER :: VERBFREQ = 100000_8  ! ou 1000_8
         INTEGER*8, PARAMETER :: WRITFREQ = 10000000_8
+c>>> [MOD M017] F3 : fichier provisoire pour suivre le run
+        INTEGER*4, PARAMETER :: NPARTIAL = 1000 ! Recent positions/chain
+        REAL*8, PARAMETER :: TPARTIAL = 300.d0  ! Writing period (s)
+        REAL*8, PARAMETER :: FPARTIAL = 0.05d0  ! Renewed fraction
+        INTEGER*8 :: NHARV = 0_8 ! # of models harvested since start
+c<<< [MOD M017]
         REAL*8, PARAMETER :: BETAMAX = 1.d10
         REAL*8, PARAMETER :: PI = 3.14159265358979323846d0     
         REAL*8, parameter :: AU = 1.495978707d8  ! (km)      
@@ -35,6 +50,62 @@ c...  (Velocity unit)^(-1) = 1 km/s expressed in AU per DAY
         REAL*8, PARAMETER :: RINF = 1.1d0
         REAL*8, PARAMETER :: TSINF = 1d2
         REAL*8, PARAMETER :: MINPROB = 1.d-1
+c>>> [MOD M015] B12 : chauffe, dispersion des departs des chaines, et
+c    reserve remplie a nouveau une fois la convergence atteinte
+        INTEGER*8, PARAMETER :: NBURN = 1000_8 ! Burn-in (sweeps), no G-R
+        REAL*8, PARAMETER :: KDISP = 2.d0 ! Start offsets, in units of BETA
+        REAL*8, PARAMETER :: KREFILL = 1.d0 ! Refill time / time to conv.
+        LOGICAL :: REFILL = .FALSE. ! True once refill has started
+c<<< [MOD M015]
+c>>> [MOD M019] arret sur l'ESS de la reserve au lieu de TS (TSCONV
+c    n'est plus utilise). Seuil : Vehtari et al. 2021, Bayesian Anal.
+c    16, 667 (R < 1,01 et ESS > 400). Moyennes de lots de taille
+c    sqrt(n) : Flegal & Jones 2010, Ann. Stat. 38, 1034.
+        REAL*8, PARAMETER :: ESSMIN = 400.d0 ! Min. effective sample size
+        REAL*8, PARAMETER :: PESSMIN = 1.d-2 ! Min. prob. for ESS refill
+c<<< [MOD M019]
+c>>> [MOD G002] Gaia : parametres P(NPAR-NGAIA:NPAR-1), juste avant la masse
+        INTEGER*4 :: NGAIA = 5 ! dRA*,dDec,muRA*,muDec,plx[,dnu][,lnj]
+        REAL*8, PARAMETER :: YJUL = 365.25d0 ! Julian year (days)
+c<<< [MOD G002]
+c>>> [MOD G005] Gaia : jitter et terme de couleur en option
+        INTEGER*4 :: JITWNUM = 0 ! 1 = Gaia jitter (last Gaia param.)
+        INTEGER*4 :: COLNUM = 0  ! 1 = colour term (after plx)
+        REAL*8 :: SIGJW = 0.d0   ! Initial Gaia jitter (mas)
+        REAL*8, PARAMETER :: SIGJW0 = 0.01d0 ! Gaia jitter norm (mas)
+        LOGICAL :: FREEJW = .TRUE. ! False : Gaia jitter frozen in L-M
+c<<< [MOD G005]
+c>>> [MOD G012] Gaia : fraction du flux (bande G) de chaque compagnon,
+c    pour le photocentre (0 = compagnon sombre)
+        REAL*8, DIMENSION(:), ALLOCATABLE :: GBETA ! F(i)/F(total)
+c<<< [MOD G012]
+c>>> [MOD P001] Parametrisation du MCMC, orbite par orbite. 0 = celle
+c    d'avant la serie P (seule ecrite pour l'instant) ; les autres types
+c    arrivent avec P003 et P004
+        INTEGER*4, DIMENSION(:), ALLOCATABLE :: PTYP ! Type per orbit
+c<<< [MOD P001]
+c>>> [MOD P002] Parametres lineaires integres dans le MCMC (V0, les 5 ou
+c    6 parametres lineaires de Gaia) : drapeaux par parametre (LIN_INIT)
+        LOGICAL :: LININT = .FALSE. ! True : linear parameters integrated
+        LOGICAL, DIMENSION(:), ALLOCATABLE :: PLIN ! True if integrated
+c<<< [MOD P002]
+c>>> [MOD G018] Parallaxe libre sans Gaia : loi a priori gaussienne,
+c    moyenne STAR%PARX, ecart-type SIGPLX (mas) ; parametre juste avant
+c    la masse (dernier sans MULTIPLA), indice IPLX (plx.f)
+        REAL*8 :: SIGPLX = 0.d0     ! Prior std of the parallax (mas)
+        LOGICAL :: PLXLIB = .FALSE. ! True : free parallax without Gaia
+c<<< [MOD G018]
+c>>> [MOD G020] SIGPLX > 0 : loi a priori gaussienne, aussi sur la
+c    parallaxe de Gaia ; SIGPLX < 0 : libre sans loi a priori (sans
+c    Gaia, PLXLIB vrai) ; 0 : fixee, ou seulement mesuree par Gaia.
+c    Fixee avec Gaia : loi a priori de largeur relative 1e-6
+c<<< [MOD G020]
+c>>> [MOD M068] Loi a priori des orbites non liees (flyby.f, lue par
+c    INIT_FLYBY dans ORACLE_FLYBY_EPS et ORACLE_FLYBY_SIGMA)
+        LOGICAL :: FLYON = .TRUE.   ! True : unbound orbits weighted
+        REAL*8 :: FLYLNE = -9.210340371976184d0 ! ln(eps), eps = 1e-4
+        REAL*8 :: FLYSIG = 1.1550966547198d-3 ! sigma (au/day), 2 km/s
+c<<< [MOD M068]
         REAL*8, PARAMETER :: SIGV0 = 0.1d0*MPS ! Jitter norm = 0.1 km/s
         CHARACTER*80, PARAMETER :: LOGFILE = 'logfile.dat'
         INTEGER*4 :: FREQDUMP     ! Saving frequency
@@ -82,9 +153,17 @@ c...  (Velocity unit)^(-1) = 1 km/s expressed in AU per DAY
 
         TYPE STARDATA
           INTEGER*4 :: NDATAS,NDATVR ! # of data of each kind 
-          REAL*8, DIMENSION(:), ALLOCATABLE :: X,Y,TAS ! Abs. Astrometric data
-          REAL*8, DIMENSION(:), ALLOCATABLE :: SIGX,SIGY,SIGXM2,SIGYM2,
-     &                     SIGXM1,SIGYM1,RHOXY,UFAC ! Errors in ast. data
+c>>> [MOD G001] Gaia : mesures 1D le long du balayage (type 4)
+c    AVANT :           REAL*8, DIMENSION(:), ALLOCATABLE :: X,Y,TAS ! Abs. Astrometric data
+c    AVANT :           REAL*8, DIMENSION(:), ALLOCATABLE :: SIGX,SIGY,SIGXM2,SIGYM2,
+c    AVANT :      &                     SIGXM1,SIGYM1,RHOXY,UFAC ! Errors in ast. data
+          REAL*8, DIMENSION(:), ALLOCATABLE ::
+     &                      TAS,           ! Gaia data : dates
+     &                      W,SIGW,SIGWM2, ! along-scan pos. & error (mas)
+     &                      SPSI,CPSI,     ! sin,cos(scan angle)
+     &                      FPLX,          ! along-scan parallax factor
+     &                      COLW           ! colour factor
+c<<< [MOD G001]
           REAL*8, DIMENSION(:), ALLOCATABLE ::
      &                      TVR,V,SIGV,SIGV2,SIGVM2   ! Stel. RV data
           REAL*8 ::  MASS,DMASS,    ! Mass & error

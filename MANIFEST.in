@@ -1,0 +1,6 @@
+# what `pip install .` needs to compile the Fortran
+include Makefile
+recursive-include Code/mcmc *.f
+# the pages of the site, served by oracle serve
+recursive-include site *
+prune site/charte

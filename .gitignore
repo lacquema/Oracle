@@ -1,0 +1,32 @@
+# macOS
+.DS_Store
+
+# Python
+__pycache__/
+*.pyc
+
+# Fortran : tout est reconstruit par `make compile`
+*.o
+*.mod
+Code/bin/*
+!Code/bin/.gitkeep
+Code/lib/*
+!Code/lib/.gitkeep
+
+# Compilation des tests
+Tests/build/
+Tests/build_synthetic/
+
+# Copies de sauvegarde
+~*
+*~
+*~.*
+
+# Notes de travail locales
+CLAUDE.md
+
+# Installation par pip
+build/
+*.egg-info/
+oracle/bin/
+

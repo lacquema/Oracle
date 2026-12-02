@@ -52,7 +52,10 @@ mod:
 	$(COMPILF) $(ADD_FLAGS) -c $(MAIN_DIR)/astrom_mcmco.f -J$(SUB_DIR)
 	test ! -f $(MAIN_DIR)/data.mod || rm $(MAIN_DIR)/data.mod
 	$(COMPILF) $(ADD_FLAGS) -c $(MAIN_DIR)/astrom_mcmco.f -J$(MAIN_DIR)
-	test ! -f $(MAIN_DIR)/data.mod || rm $(DIR)/data.mod
+# >>> [MOD M001] Le test portait sur $(MAIN_DIR)/data.mod : echec sur un clone neuf
+# AVANT : test ! -f $(MAIN_DIR)/data.mod || rm $(DIR)/data.mod
+	test ! -f $(DIR)/data.mod || rm $(DIR)/data.mod
+# <<< [MOD M001]
 	$(COMPILF) $(ADD_FLAGS) -c $(MAIN_DIR)/astrom_mcmco.f -J$(DIR)
 
 library_for:
@@ -61,6 +64,15 @@ library_for:
 	$(COMPILF) $(LIB_FLAGS) $(ADD_FLAGS) $(SUB_DIR)/mcmc.f 
 	$(COMPILF) $(LIB_FLAGS) $(ADD_FLAGS) $(SUB_DIR)/mrqfit.f 
 	$(COMPILF) $(LIB_FLAGS) $(ADD_FLAGS) $(SUB_DIR)/io.f 
+# >>> [MOD G002] Gaia : routines communes aux deux versions
+	$(COMPILF) $(LIB_FLAGS) $(ADD_FLAGS) $(SUB_DIR)/gaia.f
+# <<< [MOD G002]
+# >>> [MOD G018] Parallaxe libre sans Gaia : routines communes
+	$(COMPILF) $(LIB_FLAGS) $(ADD_FLAGS) $(SUB_DIR)/plx.f
+# <<< [MOD G018]
+# >>> [MOD M068] Loi a priori des orbites non liees
+	$(COMPILF) $(LIB_FLAGS) $(ADD_FLAGS) $(SUB_DIR)/flyby.f
+# <<< [MOD M068]
 ifeq ($(UNIV),YES)
 	$(COMPILF) $(LIB_FLAGS) $(ADD_FLAGS) $(SUB_DIR)/kepu.f
 else
@@ -105,6 +117,11 @@ all:
 	make compile
 	make library_py
 
+# >>> [MOD M002] Tests de verification, voir Tests/README.md
+test:
+	$(PYTHON3) $(DIR)/Tests/run_tests.py
+
+# <<< [MOD M002]
 clean:
 	rm *.o
 

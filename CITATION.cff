@@ -1,0 +1,24 @@
+cff-version: 1.2.0
+message: "If you use Oracle, please cite the article below."
+title: "Oracle"
+type: software
+authors:
+  - {family-names: Beust, given-names: Hervé}
+  - {family-names: Lacquement, given-names: Antoine}
+license: BSD-3-Clause
+repository-code: "https://github.com/lacquema/Oracle"
+preferred-citation:
+  type: article
+  title: "A self-consistent orbital architecture for GG Tau A. I. Simultaneous orbital fitting of the hierarchical triple"
+  authors:
+    - {family-names: Lacquement, given-names: A.}
+    - {family-names: Beust, given-names: H.}
+    - {family-names: Duchêne, given-names: G.}
+    - {family-names: Lawlor, given-names: C.}
+    - {family-names: Ginski, given-names: C.}
+    - {family-names: Di Folco, given-names: E.}
+    - {family-names: Dutrey, given-names: A.}
+  journal: "Astronomy & Astrophysics"
+  year: 2026
+  identifiers:
+    - {type: other, value: "arXiv:2609.17322"}

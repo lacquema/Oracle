@@ -1,0 +1,64 @@
+# Precompiled versions of oracle-orbits for PyPI: one wheel per platform (the Fortran compiled, the gfortran libraries
+# bundled by delocate on macOS and auditwheel on Linux), plus the sources for the others (`pip` compiles them).
+#
+#   by hand (Actions > Publish > Run workflow): build everything and send it to TestPyPI, to check
+#   on a GitHub release:                         build everything and send it to PyPI
+#
+# No password: PyPI trusts this workflow ("trusted publishing", set once on pypi.org and test.pypi.org,
+# project oracle-orbits, workflow publish.yml, environments pypi and testpypi).
+name: Publish
+
+on:
+  workflow_dispatch:
+  release:
+    types: [published]
+
+jobs:
+  wheels:
+    name: Wheel for ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-24.04-arm, macos-15-intel, macos-15]   # Linux x86_64 and arm64, macOS Intel and Apple Silicon
+    steps:
+      - uses: actions/checkout@v4
+      - name: gfortran on macOS
+        if: runner.os == 'macOS'
+        run: brew install gcc make || true
+      - uses: pypa/cibuildwheel@v2.23.3
+        env:
+          CIBW_BUILD: cp312-*                       # the wheel holds no Python extension: one build serves every Python 3
+          CIBW_SKIP: "*-musllinux_*"
+          CIBW_BEFORE_ALL_LINUX: dnf install -y gcc-gfortran
+          CIBW_ENVIRONMENT_MACOS: MACOSX_DEPLOYMENT_TARGET=15.0
+          CIBW_TEST_COMMAND: oracle --version
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wheel-${{ matrix.os }}
+          path: wheelhouse/*.whl
+
+  sources:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: pipx run build --sdist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sources
+          path: dist/*.tar.gz
+
+  publish:
+    needs: [wheels, sources]
+    runs-on: ubuntu-24.04
+    environment: ${{ github.event_name == 'release' && 'pypi' || 'testpypi' }}
+    permissions:
+      id-token: write                               # trusted publishing
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          repository-url: ${{ github.event_name == 'release' && 'https://upload.pypi.org/legacy/' || 'https://test.pypi.org/legacy/' }}

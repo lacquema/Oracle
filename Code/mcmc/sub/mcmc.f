@@ -14,6 +14,9 @@ C
         IMPLICIT NONE
      
         CHARACTER*(*),DIMENSION(NFIL) :: FILES
+c>>> [MOD M049] Statut du dump (WRITE_DUMP)
+        LOGICAL ::      OKD          ! True if the dump was written
+c<<< [MOD M049]
 
         TYPE(CHAIN), DIMENSION(NCH) :: CHN
         TYPE(CHAIN) ::  CH0,CHC      ! Starting & current chain  
@@ -93,9 +96,13 @@ c......... Resume current status => dump file
 
           IF (MOD(LONG,FREQDUMP).LE.1) THEN
             WRITE(SD,'(a)',ADVANCE='NO')'Dump file created...'
+c>>> [MOD M049] ok ecrit seulement si le dump l'est (M041)
+c    AVANT :     &         PROBINFER,CHN,DIRS,CH0%BETA,FILES)
+c    AVANT :            WRITE(SD,*)'ok'
             CALL  WRITE_DUMP(NMOD,COUNTOK,LONG,NGEL,INFER,
-     &         PROBINFER,CHN,DIRS,CH0%BETA,FILES)
-            WRITE(SD,*)'ok'
+     &         PROBINFER,CHN,DIRS,CH0%BETA,FILES,OKD)
+            IF (OKD) WRITE(SD,*)'ok'
+c<<< [MOD M049]
           END IF
 
         END DO
@@ -155,10 +162,29 @@ C
      &                  DP(NPAR) ! Departure from model
         REAL*8 :: CHCMOY(NPAR),CHCBETA(NPAR),CHCP(NPAR) ! Current partial chain
         REAL*8 :: CHCCOV(NPAR,NPAR),CHCCHI2
+c>>> [MOD M015] B12 : chauffe faite ou non
+        LOGICAL ::      BURNT        ! True once burn-in is over
+c<<< [MOD M015]
+c>>> [MOD M039] Arret demande par le fichier stop.flag
+        LOGICAL ::      STOPREQ      ! True if a stop is requested
+c<<< [MOD M039]
+c>>> [MOD M049] Statut du dump (WRITE_DUMP)
+        LOGICAL ::      OKD          ! True if the dump was written
+c<<< [MOD M049]
 
         CALL INIT_MCMC(PROBINFER,CHN,CH0,DIRS,
      &              NMOD,COUNTOK,LONG,NGEL,INFER,NEW)
-        NGROUP = NGEL
+c>>> [MOD M047] A4 : taille des groupes fixe. Elle venait de NGEL, lu
+c    dans le dump a la reprise : un dump d'avant M016 (NGEL = 0) donnait
+c    une division par zero, NGEL > 200 un debordement de LL(NPAR,200).
+c    Le code ecrit toujours NGEL = 100 : sans effet sur un run normal.
+c    AVANT :        NGROUP = NGEL
+        NGROUP = 100_8
+        IF (NGEL.NE.NGROUP) NGEL = NGROUP
+c<<< [MOD M047]
+c>>> [MOD M015] B12 : une reprise (dump) a deja fait sa chauffe
+        BURNT = .NOT.NEW
+c<<< [MOD M015]
         DO WHILE ((COUNTOK.LT.5).OR.(NMOD.LT.NMAX))
            JGROUP = NGEL/NGROUP
            DO J = 1,JGROUP
@@ -217,7 +243,31 @@ c                 write(sd,*)'ps ',sngl(chn(c)%p)
 
 c....  Gelman-Rubin statistics
 
-           CALL GELMAN_RUBIN(PROBINFER,CHN,NMOD,LONG,INFER,OK,FILES)
+c>>> [MOD M015] B12 : pendant la chauffe (NBURN balayages), ni Gelman-Rubin
+c    ni solution gardee. A la fin, moyennes et covariances cumulees sont
+c    remises a zero et LONG repart de 1 : le critere ne porte plus que sur
+c    la suite, une fois les chaines detachees de leurs points de depart.
+c    AVANT :   CALL GELMAN_RUBIN(PROBINFER,CHN,NMOD,LONG,INFER,OK,FILES)
+           IF (BURNT) THEN
+              CALL GELMAN_RUBIN(PROBINFER,CHN,NMOD,LONG,INFER,OK,FILES)
+           ELSE
+              OK = .FALSE.
+              IF (LONG.GE.NBURN) THEN
+c...  M024 : directions recomputed at the end of burn-in
+                 CALL CHANGE_DIRS(LONG,CHN,DIRS)
+                 DO C = 1,NCH
+                    CHN(C)%MOY = CHN(C)%P
+                    CHN(C)%COV = 0.d0
+                 END DO
+                 WRITE(SD,*)'Burn-in over after ',long,' sweeps'
+                 LONG = 1_8
+                 BURNT = .TRUE.
+              END IF
+           END IF
+c<<< [MOD M015]
+c>>> [MOD M017] F3 : fichier provisoire pour suivre le run
+           CALL WRITE_PARTIAL(CHN,NMOD,LONG,INFER,FILES,.FALSE.)
+c<<< [MOD M017]
 
 c.......
            IF (.NOT.OK) THEN
@@ -227,7 +277,12 @@ c.......
 c              IF (COUNTOK.LT.10) THEN
 c                 NGEL = NINT(LONG*1d-2/NGROUP,KIND=8)*NGROUP
 c              ELSE
-                 NGEL = MIN(NGROUP,NINT(LONG*1d-2/NGROUP,KIND=8)*NGROUP)
+c>>> [MOD M016] B15 : pour LONG < 5000, l'ancienne formule donnait NGEL = 0,
+c    donc aucun pas entre deux controles : les memes 8 positions etaient
+c    gardees a chaque controle jusqu'a remplir la reserve.
+c    AVANT :                  NGEL = MIN(NGROUP,NINT(LONG*1d-2/NGROUP,KIND=8)*NGROUP)
+                 NGEL = NGROUP
+c<<< [MOD M016]
 c              END IF
               COUNTOK = COUNTOK+1
               WRITE(SD,*)'countok = ',countok
@@ -235,7 +290,14 @@ c              END IF
 
 c...  Compute new directions
 
-           IF ((NDIAG.GT.0).AND.(MOD(LONG,NDIAG).LT.10)) THEN
+c>>> [MOD M024] Directions recalculees aussi a 10 000 et 100 000
+c    balayages apres la chauffe (et en fin de chauffe, bloc M015)
+c    AVANT :            IF ((NDIAG.GT.0).AND.(MOD(LONG,NDIAG).LT.10)) THEN
+           IF (((NDIAG.GT.0).AND.(MOD(LONG,NDIAG).LT.10)).OR.
+     &         (BURNT.AND.(LONG.GE.NDIAG1).AND.(LONG-NGROUP.LT.NDIAG1))
+     &    .OR.(BURNT.AND.(LONG.GE.NDIAG2).AND.(LONG-NGROUP.LT.NDIAG2)))
+     &         THEN
+c<<< [MOD M024]
              CALL CHANGE_DIRS(LONG,CHN,DIRS)
            END IF
 
@@ -243,12 +305,50 @@ c......... Resume current status => dump file
 
           IF (MOD(LONG,FREQDUMP).LT.10) THEN
             WRITE(SD,'(a)',ADVANCE='NO')'Dump file created...'
+c>>> [MOD M049] ok ecrit seulement si le dump l'est (M041)
+c    AVANT :     &           PROBINFER,CHN,DIRS,CH0%BETA,FILES)
+c    AVANT :            WRITE(SD,*)'ok'
             CALL  WRITE_DUMP(NMOD,COUNTOK,LONG,NGEL,INFER,
-     &           PROBINFER,CHN,DIRS,CH0%BETA,FILES)
-            WRITE(SD,*)'ok'
+     &           PROBINFER,CHN,DIRS,CH0%BETA,FILES,OKD)
+            IF (OKD) WRITE(SD,*)'ok'
+c<<< [MOD M049]
           END IF
 
+c>>> [MOD M039] Arret demande : un fichier stop.flag dans le dossier
+c    du run (cree par oracle run, ou a la main). Apres la chauffe, le
+c    dump est ecrit, le fichier retire, puis arret : la reprise part
+c    de cet etat, sans rien refaire. Pendant la chauffe, il attend.
+          IF (BURNT) THEN
+            INQUIRE(FILE='stop.flag',EXIST=STOPREQ)
+            IF (STOPREQ) THEN
+              WRITE(SD,'(a)',ADVANCE='NO')'Dump file created...'
+c<<< [MOD M039]
+c>>> [MOD M049] Dump non ecrit (M041) : on le dit et on s'arrete en
+c    erreur ; oracle run ne voit pas sa phrase de succes et annonce un
+c    arret sans sauvegarde (reprise depuis le dump precedent).
+c    AVANT :     &             PROBINFER,CHN,DIRS,CH0%BETA,FILES)
+c    AVANT :              WRITE(SD,*)'ok'
+              CALL  WRITE_DUMP(NMOD,COUNTOK,LONG,NGEL,INFER,
+     &             PROBINFER,CHN,DIRS,CH0%BETA,FILES,OKD)
+              OPEN(19,FILE='stop.flag',STATUS='OLD')
+              CLOSE(19,STATUS='DELETE')
+              IF (.NOT.OKD) THEN
+                 WRITE(SD,*)'Stopped on request, dump file could not',
+     &                      ' be written : previous dump kept'
+                 STOP 1
+              END IF
+              WRITE(SD,*)'ok'
+c<<< [MOD M049]
+c>>> [MOD M039] (suite)
+              WRITE(SD,*)'Stopped on request, dump file written'
+              STOP
+            END IF
+          END IF
+c<<< [MOD M039]
         END DO
+c>>> [MOD M017] F3 : le fichier provisoire est retire a la fin
+        CALL WRITE_PARTIAL(CHN,NMOD,LONG,INFER,FILES,.TRUE.)
+c<<< [MOD M017]
 
         DO C = 1,NCH
            DEALLOCATE(CHN(C)%P)
@@ -287,8 +387,23 @@ C
      &                  NEW          ! True if new simulation
         REAl*8 ::       PROBINFER,   ! Probability of retaining a model
      &                  DIRS(NPAR,NPAR)  ! Directions
+c>>> [MOD M015] B12 : variables des departs disperses
+        REAL*8 ::       PTRY(NPAR),  ! Trial start
+     &                  R,RAPQ       ! Gaussian number, prior ratio
+        INTEGER*4 ::    NTRY         ! Number of trials
+        LOGICAL ::      OKSTART,BAD  ! Valid start, unreal solution
+c<<< [MOD M015]
+c>>> [MOD M035] B23 : depart hors des bornes
+        LOGICAL ::      OUT          ! Start out of bounds (MRQCHECK)
+c<<< [MOD M035]
+c>>> [MOD M055] C1 : nombre d'echecs de la recherche des pas
+        INTEGER*4 ::    NFAIL        ! Failed step searches
+c<<< [MOD M055]
 
         write(sd,*)'init_mcmc'
+c>>> [MOD P002] Parametres lineaires integres (drapeaux PLIN, LININT)
+        CALL LIN_INIT()
+c<<< [MOD P002]
         DO C = 1,NCH
            ALLOCATE(CHN(C)%P(NPAR))
            ALLOCATE(CHN(C)%MOY(NPAR))
@@ -302,6 +417,9 @@ C
         
         IF (NEW) THEN
            FAIL = .TRUE.
+c>>> [MOD M055] C1 : compteur des echecs
+           NFAIL = 0
+c<<< [MOD M055]
            DO WHILE(FAIL)
               DIRS = 0.d0
               DO I=1,NPAR
@@ -311,17 +429,99 @@ C
               CH0%P = PSTART(1:NPAR)
               CH0%MOY = PSTART(1:NPAR)
               CH0%COV = 0.d0
-              CALL CHI2SEUL(CH0%P,CH0%CHI2)
+c>>> [MOD P002] -2 ln L integree sur les parametres lineaires, tires
+c    ensuite dans P (CHI2MARG ; CHI2SEUL si aucun n'est integre)
+c    AVANT :               CALL CHI2SEUL(CH0%P,CH0%CHI2)
+              CALL CHI2MARG(CH0%P,CH0%CHI2)
+c<<< [MOD P002]
 c              print*,'chi2seul',ch0%chi2
+c>>> [MOD M035] B23 : un depart hors des bornes (elements, masses,
+c    prior plat) n'accepte aucun pas : SEARCH_BETA bouclait sans fin,
+c    sans message. Arret explique.
+c<<< [MOD M035]
+c>>> [MOD M036] B26 : controle fait par RATIO_PRIORS, dans les
+c    parametres du MCMC. MRQCHECK lit ceux du L-M, differents en
+c    variables universelles (P6, P7) : masses fausses, refus a tort
+c    avec un prior plat sur une masse dynamique.
+c    AVANT :              CALL MRQCHECK(NPAR,CH0%P,OUT)
+              BAD = .FALSE.
+              CALL RATIO_PRIORS(CH0%P,CH0%P,RAPQ,BAD)
+              OUT = (BAD.OR.(.NOT.(RAPQ.GT.0.d0)))
+c<<< [MOD M036]
+c>>> [MOD M035] B23 (suite) : arret explique
+              IF (OUT) THEN
+                 WRITE(SD,*)'Error : the starting point of the MCMC is'
+                 WRITE(SD,*)'outside the bounds (P, a, e, masses or a'
+                 WRITE(SD,*)'Linear mass prior). Check the starting'
+                 WRITE(SD,*)'orbit, the bounds and the priors.'
+                 WRITE(SD,*)'Parameters :',SNGL(CH0%P(1:NPAR))
+                 STOP 1
+              END IF
+c<<< [MOD M035]
               CALL SEARCH_BETA(CH0%P,DIRS(1:NPAR,1:NPAR),CH0%BETA,FAIL)
+c>>> [MOD M055] C1 : un pas qui depasse BETAMAX a chaque essai signale
+c    un parametre que ni les donnees ni les priors ne limitent ; la
+c    boucle recommencait sans fin (7 millions de lignes en 45 min).
+c    Arret explique apres 20 essais.
+              IF (FAIL) NFAIL = NFAIL+1
+              IF (NFAIL.GE.20) THEN
+                 WRITE(SD,*)'Error : no step size found for the MCMC'
+                 WRITE(SD,*)'(20 tries). Parameters with an unbounded'
+                 WRITE(SD,*)'step (not constrained by the data nor the'
+                 WRITE(SD,*)'priors) :'
+                 DO I = 1,NPAR
+                    IF (ABS(CH0%BETA(I)).GT.BETAMAX) WRITE(SD,*)I
+                 END DO
+                 STOP 1
+              END IF
+c<<< [MOD M055]
            END DO
            WRITE(SD,*)'beta initiation successful ! '
            WRITE(SD,*)'beta values = ',sngl(ch0%beta)
+c>>> [MOD M015] B12 : departs disperses. La chaine 1 reste au point du L-M,
+c    les autres en sont decalees de KDISP*BETA*N(0,1) le long de chaque
+c    direction. Un depart impossible (BAD ou prior nul) est retire (au plus
+c    100 essais, sinon la chaine part du point du L-M). Gelman-Rubin
+c    suppose des departs plus disperses que la distribution cherchee.
+c    AVANT :      DO C=1,NCH
+c    AVANT :         CHN(C) = CH0             
+c    AVANT :      END DO
            DO C=1,NCH
-              CHN(C) = CH0             
+              CHN(C) = CH0
+              IF (C.GT.1) THEN
+                 OKSTART = .FALSE.
+                 NTRY = 0
+                 DO WHILE ((.NOT.OKSTART).AND.(NTRY.LT.100))
+                    NTRY = NTRY+1
+                    PTRY = CH0%P
+                    DO I = 1,NPAR
+                       CALL GASDEV(R)
+                       PTRY = PTRY+KDISP*CH0%BETA(I)*R*DIRS(1:NPAR,I)
+                    END DO
+                    BAD = .FALSE.
+                    CALL RATIO_PRIORS(CH0%P,PTRY,RAPQ,BAD)
+                    OKSTART = ((.NOT.BAD).AND.(RAPQ.GT.0.d0))
+                 END DO
+                 IF (OKSTART) THEN
+                    CHN(C)%P = PTRY
+                    CHN(C)%MOY = PTRY
+c<<< [MOD M015]
+c>>> [MOD P002]
+c    AVANT :                     CALL CHI2SEUL(CHN(C)%P,CHN(C)%CHI2)
+                    CALL CHI2MARG(CHN(C)%P,CHN(C)%CHI2)
+c<<< [MOD P002]
+c>>> [MOD M015] (suite)
+                 END IF
+              END IF
            END DO
+c<<< [MOD M015]
            LONG = 1_8
            INFER = .FALSE.
+c>>> [MOD M034] B25 : PROBINFER recoit une valeur des le depart. Il
+c    n'etait fixe qu'a la convergence (GELMAN_RUBIN), mais ecrit dans
+c    dump.dat avant. Il ne sert qu'une fois INFER vrai.
+           PROBINFER = 0.d0
+c<<< [MOD M034]
            NGEL = 100_8
            COUNTOK = 0
            NMOD = 0
@@ -333,7 +533,16 @@ c              print*,'chi2seul',ch0%chi2
            CH0%P = PSTART(1:NPAR)
            CH0%MOY = PSTART(1:NPAR)
            CH0%COV = 0.d0
-           CALL CHI2SEUL(CH0%P,CH0%CHI2)
+c>>> [MOD P002] Reprise : le chi2 des chaines lu dans le dump est
+c    remplace par -2 ln L integree (un dump d'avant P002 garde le chi2)
+c    AVANT :            CALL CHI2SEUL(CH0%P,CH0%CHI2)
+           CALL CHI2MARG(CH0%P,CH0%CHI2)
+           IF (LININT) THEN
+              DO C = 1,NCH
+                 CALL CHI2MARG(CHN(C)%P,CHN(C)%CHI2)
+              END DO
+           END IF
+c<<< [MOD P002]
            WRITE(SD,*)"Here we go again, folks !"
         END IF
 
@@ -365,8 +574,17 @@ C
      &                  R,W,B,VARP,TS,     ! TEsts for Gelman-Rubin
      &                  RR,RS,          ! Random number
      &                  MOYY(NPAR)         ! Global mean over chains
+c>>> [MOD M019] reserve remplie a ce controle
+        LOGICAL ::      FULL         ! True if refill just completed
+c<<< [MOD M019]
+c>>> [MOD P002] Chi2 du modele garde
+        REAL*8 ::       CHI2V        ! Chi2 of the retained model
+c<<< [MOD P002]
       
         OK = .TRUE.
+c>>> [MOD M019]
+        FULL = .FALSE.
+c<<< [MOD M019]
         VERBOSE = (MOD(LONG,VERBFREQ).LT.2)
         INFCRIT = .TRUE.
         DO IU = 1,NPAR
@@ -387,7 +605,13 @@ C
            R = SQRT(VARP/W)  ! Gelman-Rubin Criterion
            TS = LONG*NCH*MIN(VARP/B,1.d0)
            IF (VERBOSE) WRITE(SD,*)iu,'r',sngl(r),'ts',sngl(ts)
-           OK = OK.AND.((R.LT.RCONV).AND.(TS.GT.TSCONV))
+c>>> [MOD M019] convergence sur R seul (Gelman & Rubin 1992, Stat. Sci.
+c    7, 457). TS (Ford 2006, ApJ 642, 505) vaut environ NCH/(R**2-1) :
+c    TS > 1000 revenait a R < 1,004 sans mesurer l'echantillon garde.
+c    La qualite de l'echantillon est controlee par ESS_RESERVE.
+c    AVANT :           OK = OK.AND.((R.LT.RCONV).AND.(TS.GT.TSCONV))
+           OK = OK.AND.(R.LT.RCONV)
+c<<< [MOD M019]
            INFCRIT = INFCRIT.AND.((R.LT.RINF).AND.(TS.GT.TSINF))
         END DO
         IF (VERBOSE) THEN
@@ -405,6 +629,19 @@ c     &      (sngl(sqrt(chn(i)%p(9)**2+chn(i)%p(10)**2)),i=1,nch)
            WRITE(SD,*)
      &          'Inference now, sampling probability = ',probinfer
         END IF
+c>>> [MOD M015] B12 : au premier passage a la convergence, la reserve est
+c    remplie a nouveau dans l'ordre (NMOD = 0), en un temps KREFILL fois
+c    celui mis pour converger. A l'arret, toutes les solutions gardees
+c    datent d'apres la convergence. Celles d'avant restent visibles dans
+c    les cases pas encore reecrites (fichier provisoire, F3).
+        IF (OK.AND.INFER.AND.(.NOT.REFILL)) THEN
+           REFILL = .TRUE.
+           NMOD = 0
+           PROBINFER = MAX(NINFER*100.d0/(KREFILL*LONG),MINPROB)
+           WRITE(SD,*)'Convergence reached, models refilled, ',
+     &          'sampling probability = ',probinfer
+        END IF
+c<<< [MOD M015]
         
 c...  Inférence quand le critère est atteint
 
@@ -417,14 +654,30 @@ c...  Inférence quand le critère est atteint
                     I = NMOD
                     if (mod(nmod,1000).eq.0)
      &                    WRITE(SD,*)'modele ',nmod
+c>>> [MOD M019] reserve pleine a la fin du second remplissage
+                    FULL = (REFILL.AND.(NMOD.EQ.NMAX))
+c<<< [MOD M019]
                  ELSE
                     CALL RANDOM_NUMBER(RS)
                     I = FLOOR(RS*NINFER)*NCH+C
                  END IF
                  PSAV(1:NPAR,I) = CHN(C)%P
-                 PSAV(NPAR+1,I) = CHN(C)%CHI2
-                 PSAV(NPAR+2,I) = COMPUTE_MAP(CHN(C)%P,CHN(C)%CHI2)
+c>>> [MOD P002] Chi2 et MAP du modele garde, parametres lineaires tires :
+c    le chi2 de la chaine est -2 ln L integree (CHI2MARG)
+c    AVANT :                  PSAV(NPAR+1,I) = CHN(C)%CHI2
+c    AVANT :                  PSAV(NPAR+2,I) = COMPUTE_MAP(CHN(C)%P,CHN(C)%CHI2)
+                 CHI2V = CHN(C)%CHI2
+                 IF (LININT) CALL CHI2SEUL(CHN(C)%P,CHI2V)
+                 PSAV(NPAR+1,I) = CHI2V
+                 PSAV(NPAR+2,I) = COMPUTE_MAP(CHN(C)%P,CHI2V)
+c<<< [MOD P002]
+c>>> [MOD M017] F3 : nombre de solutions gardees, pour le fichier provisoire
+                 NHARV = NHARV+1_8
+c<<< [MOD M017]
               END DO
+c>>> [MOD M019] ESS de la reserve ; si trop faible, nouveau remplissage
+              IF (FULL) CALL ESS_RESERVE(PROBINFER,NMOD)
+c<<< [MOD M019]
            END IF
            IF ((MOD(LONG,WRITFREQ).LT.10).AND.(NMOD.EQ.NMAX)) THEN
               WRITE(SD,*)'Creating an output file...'
@@ -458,6 +711,10 @@ C
      &                  VP(NPAR),        ! Eigenvalues
      &                  DIRS(NPAR,NPAR) ! Directions
         LOGICAL ::      FAIL            ! True if search beta failed
+c>>> [MOD M042] Pas d'avant et nombre d'essais
+        REAL*8 ::       BSAV(NPAR)      ! Steps before the search
+        INTEGER*4 ::    NTRY            ! Number of tries
+c<<< [MOD M042]
         
 c...  Computing averaged covariances
 
@@ -484,6 +741,19 @@ c
               COVP(JU,IU) = COVP(IU,JU)
            END DO
         END DO
+c>>> [MOD P002] Parametres lineaires integres : directions dans le seul
+c    sous-espace des autres (lignes et colonnes des lineaires nulles ;
+c    JACOBI garde alors les deux blocs separes, lineaires = vecteurs
+c    unite, sans effet dans METRO_STEP)
+        IF (LININT) THEN
+           DO IU = 1,NPAR
+              IF (PLIN(IU)) THEN
+                 COVP(IU,1:NPAR) = 0.d0
+                 COVP(1:NPAR,IU) = 0.d0
+              END IF
+           END DO
+        END IF
+c<<< [MOD P002]
               
 c...    Computing eigenvectors of COVP matrix => new directions
 
@@ -492,7 +762,25 @@ c...    Computing eigenvectors of COVP matrix => new directions
         CALL JACOBI(COVP,NPAR,NPAR,VP,DIRS,NROT)
         WRITE(SD,'(a)',ADVANCE='NO')'beta ok..'
         DO C = 1,NCH
-           CALL SEARCH_BETA(CHN(C)%P,DIRS,CHN(C)%BETA,FAIL)    
+c>>> [MOD M042] A3 (suite) : l'echec de SEARCH_BETA (un pas au-dela
+c    de BETAMAX) etait ignore, la chaine gardait ce pas. Nouvel essai
+c    depuis les pas d'avant, comme au depart (INIT_MCMC), au plus 10
+c    fois ; sinon les pas d'avant sont gardes, avec un avertissement.
+c    AVANT :           CALL SEARCH_BETA(CHN(C)%P,DIRS,CHN(C)%BETA,FAIL)
+           BSAV(1:NPAR) = CHN(C)%BETA(1:NPAR)
+           FAIL = .TRUE.
+           NTRY = 0
+           DO WHILE (FAIL.AND.(NTRY.LT.10))
+              CHN(C)%BETA(1:NPAR) = BSAV(1:NPAR)
+              CALL SEARCH_BETA(CHN(C)%P,DIRS,CHN(C)%BETA,FAIL)
+              NTRY = NTRY+1
+           END DO
+           IF (FAIL) THEN
+              CHN(C)%BETA(1:NPAR) = BSAV(1:NPAR)
+              WRITE(SD,*)'Warning : step search failed for chain',C,
+     &                   ', previous steps kept'
+           END IF
+c<<< [MOD M042]
            WRITE(SD,'(I3)',ADVANCE='NO')C
         END DO
         WRITE(SD,*)' '
@@ -524,6 +812,9 @@ C
      &                  RAPQ,        ! q(x|x')/q(x'|q) (eq.42 Ford 06)
      &                  CHI2,        ! Chi^2
      &                  CHI2TRY      ! Trial CHi2    
+c>>> [MOD P002] Direction purement lineaire (fonction)
+        LOGICAL ::      DIR_LIN
+c<<< [MOD P002]
 
 c...   alpha = min(p(d|orb')/p(d|orb)*q(orb|orb')/q(orb'|orb), 1)     
 c...        p(d|orb')|p(d|orb) = Product((j^2+s_i^2)/(j'^2+s_i^2))^(1/2)
@@ -533,19 +824,48 @@ c...      RAPQ = (Jacobian / Prior) / (Jacobian' / Prior')
 c...      alpha = MAP(orbit')/MAP(orbit)*Jacobian/Jacobian'             
 c...
         
+c>>> [MOD P002] Parametres lineaires integres : une direction qui ne
+c    touche qu'eux ne fait rien (ils sont tires par CHI2MARG a chaque pas
+c    accepte) ; dans les autres, le pas ne les change pas
+        ACC = .FALSE.
+        IF (DIR_LIN(DIR)) RETURN
+c<<< [MOD P002]
 C     PTRY(1:NPAR) = P(1:NPAR)
         CALL GASDEV(R)
         PTRY(1:NPAR) = P(1:NPAR)+BETA*R*DIR(1:NPAR)
 C        DO IU = 1,NPAR
 C          PTRY(IU) = PTRY(IU)+BETA*R*DIR(IU)
 C        END DO
+c>>> [MOD P002]
+        IF (LININT) WHERE (PLIN(1:NPAR)) PTRY(1:NPAR) = P(1:NPAR)
+c<<< [MOD P002]
         BAD = .FALSE.
         CALL RATIO_PRIORS(P,PTRY,RAPQ,BAD)
         IF (BAD) THEN
           ALPHA = 0.d0
         ELSE
-           CALL CHI2SEUL(PTRY,CHI2TRY)
-           ALPHA = MIN(EXP(-0.5d0*(CHI2TRY-CHI2))*RAPQ,1.d0)
+c>>> [MOD P002]
+c    AVANT :            CALL CHI2SEUL(PTRY,CHI2TRY)
+           CALL CHI2MARG(PTRY,CHI2TRY)
+c<<< [MOD P002]
+c>>> [MOD M038] B28 : un chi2 d'essai NaN etait accepte (MIN(NaN,1)
+c    vaut 1 avec gfortran). Refuse, comme un rapport NaN ou 0*infini.
+c    Si le chi2 courant est lui-meme NaN, tout essai fini est accepte
+c    (comme avant), pour en sortir.
+c    AVANT :           ALPHA = MIN(EXP(-0.5d0*(CHI2TRY-CHI2))*RAPQ,1.d0)
+           IF ((CHI2TRY.NE.CHI2TRY).OR.(RAPQ.NE.RAPQ)) THEN
+              ALPHA = 0.d0
+           ELSE IF (CHI2.NE.CHI2) THEN
+              ALPHA = 1.d0
+           ELSE
+              ALPHA = EXP(-0.5d0*(CHI2TRY-CHI2))*RAPQ
+              IF (ALPHA.NE.ALPHA) THEN
+                 ALPHA = 0.d0
+              ELSE
+                 ALPHA = MIN(ALPHA,1.d0)
+              END IF
+           END IF
+c<<< [MOD M038]
         END IF
         CALL RANDOM_NUMBER(R)
         ACC = .FALSE.
@@ -559,6 +879,26 @@ c        WRITE(SD,*)sngl(alpha),sngl(chi2try),sngl(chi2),bad,sngl(RAPQ)
 c        write(sd,*)sngl(alpha),acc
         END         
 
+c>>> [MOD P002] nouvelle routine
+C
+C -----------------------------------------------------------------------------
+C       True if the direction moves only integrated linear parameters
+C       (LININT) : such a step does nothing
+C -----------------------------------------------------------------------------
+C
+        LOGICAL FUNCTION DIR_LIN(DIR)
+
+        USE DATA
+
+        IMPLICIT NONE
+
+        REAL*8 ::       DIR(NPAR)    ! Direction vector
+
+        DIR_LIN = LININT
+        IF (LININT) DIR_LIN = ALL(PLIN(1:NPAR).OR.(DIR(1:NPAR).EQ.0.d0))
+
+        END
+c<<< [MOD P002]
 C
 C -----------------------------------------------------------------------------
 C       Routine to fix the scale parameters
@@ -591,6 +931,9 @@ C
      &                  PSI(NPAR),   ! Acceptance rates
      &                  R,           ! Ratio
      &                  LASTBETA     ! Saving variable
+c>>> [MOD P002] Direction purement lineaire (fonction)
+        LOGICAL ::      DIR_LIN
+c<<< [MOD P002]
 
 c        CALL PRIOR(N,P)
 c        p(1) = 1.d0/22.581947d0
@@ -607,7 +950,10 @@ c        END DO
         FAIL = .FALSE.
         P(1:NPAR) = PTRY(1:NPAR)
 c        WRITE(SD,*)'p = ',sngl(p(1:npar))        
-        CALL CHI2SEUL(P,CHI2)
+c>>> [MOD P002]
+c    AVANT :         CALL CHI2SEUL(P,CHI2)
+        CALL CHI2MARG(P,CHI2)
+c<<< [MOD P002]
 c        WRITE(SD,*)'chi2init = ',sngl(chi2)
         NS = 0
         NSL(1:NPAR) = 0
@@ -628,6 +974,12 @@ c          I = FLOOR(R*FACTN)
          END DO
          NS = NS+1
          DO IU = 1,NPAR
+c>>> [MOD P002] Direction purement lineaire : pas sans objet, garde
+            IF (DIR_LIN(DIRS(1:NPAR,IU))) THEN
+               OK(IU) = .TRUE.
+               CYCLE
+            END IF
+c<<< [MOD P002]
             NSL(IU) = NSL(IU)+1
             IF (ACC(IU)) NACC(IU) = NACC(IU)+1
             PSI(IU) = DBLE(NACC(IU))/DBLE(NS)
@@ -646,6 +998,16 @@ c          I = FLOOR(R*FACTN)
             SOK = (SOK.AND.OK(IU))
             FAIL = (FAIL.OR.(ABS(BETA(IU)).GT.BETAMAX))           
           END DO
+c>>> [MOD M040] A3 : un depart interdit (prior nul, hors bornes, chi2
+c    NaN) n'accepte aucun pas ; les pas tendent vers 0 et la boucle
+c    tournait sans fin sans message (B23). Arret explique.
+          IF (MINVAL(ABS(BETA(1:NPAR))).LT.1.d-30) THEN
+            WRITE(SD,*)'Error : no MCMC step accepted (step size -> 0)'
+            WRITE(SD,*)'forbidden starting point (priors, bounds)',
+     &                 ' or chi2 not a number'
+            STOP 1
+          END IF
+c<<< [MOD M040]
           IF (FAIL)
      &          WRITE(SD,*)'Beta initiation process failed. Retrying...'
           
@@ -735,17 +1097,38 @@ C
              SIGMA = MPRIOR(IV)%SDEV
              S = (X-XBAR)/SIGMA
              FMAP = FMAP-0.5d0*S*S-X
-           CASE (4)    ! Fixed value (treated as steep gaussian 0.1%)
+c>>> [MOD M010] B13 : type 3, masse hors des bornes tres defavorisee
+c    (le rapport du MCMC vaut 0 hors des bornes ; plat entre les bornes)
+c    AVANT : pas de cas 3 (aucun terme, bornes ignorees)
+           CASE (3)    ! Linear (uniform between bounds)
+             IF ((EX.LT.MPRIOR(IV)%BOUND(1)).OR.
+     &           (EX.GT.MPRIOR(IV)%BOUND(2))) FMAP = FMAP-1.d30
+c<<< [MOD M010]
+c>>> [MOD M010] B13 : commentaire mis a jour (largeur 1d-6, ci-dessous)
+c    AVANT :           CASE (4)    ! Fixed value (treated as steep gaussian 0.1%)
+           CASE (4)    ! Fixed value (treated as steep gaussian 1d-6)
+c<<< [MOD M010]
              XBAR = MPRIOR(IV)%MEAN
-             SIGMA = 1d-3*XBAR
+c>>> [MOD M010] B13 : type 4, meme largeur que le MCMC et le L-M (1d-6)
+c    AVANT :      SIGMA = 1d-3*XBAR
+             SIGMA = 1d-6*XBAR
+c<<< [MOD M010]
              S = (EX-XBAR)/SIGMA
              FMAP = FMAP-0.5d0*S*S
            CASE (6)    ! Heaviside
-             EX = EXP(X)
+c>>> [MOD M010] B13 : type 6, X n'etait pas initialise et EX etait ecrase.
+c    Pour une masse tres negative, -LOG(1+EXP(-S)) ~ S (evite EXP infini)
+c    AVANT :      EX = EXP(X)
+c    AVANT :      FMAP = FMAP-LOG(1.d0+EXP(-S))
              SIGMA = MPRIOR(IV)%SDEV
              XBAR = MPRIOR(IV)%MEAN
              S = (EX-XBAR)/SIGMA
-             FMAP = FMAP-LOG(1.d0+EXP(-S))
+             IF (S.LT.-1d3) THEN
+                FMAP = FMAP+S
+             ELSE
+                FMAP = FMAP-LOG(1.d0+EXP(-S))
+             END IF
+c<<< [MOD M010]
           END SELECT
         END
 C     
@@ -769,10 +1152,13 @@ C
 
         SELECT CASE (MPRIOR(IV)%TYP)
            CASE(0)
-              X = LOG(EX)
-              XTRY = LOG(EXTRY)
-              EXTRY = EXP(XTRY)
-              RAPQ = X/XTRY ! log prior (default)
+c>>> [MOD M010] B13 : type 0, prior en 1/m : rapport m/m_try
+c    AVANT :      X = LOG(EX)
+c    AVANT :      XTRY = LOG(EXTRY)
+c    AVANT :      EXTRY = EXP(XTRY)
+c    AVANT :      RAPQ = X/XTRY ! log prior (default)
+              RAPQ = EX/EXTRY ! log prior (default)
+c<<< [MOD M010]
            CASE (1)                ! Normal (Gaussian) prior
              XBAR = MPRIOR(IV)%MEAN
              SIGMA = MPRIOR(IV)%SDEV
@@ -788,7 +1174,15 @@ C
              ST = (XTRY-XBAR)/SIGMA
              RAPQ = EXP(0.5d0*(S*S-ST*ST))*EX/EXTRY
            CASE(3)      ! Linear
-              RAPQ = 1.d0
+c>>> [MOD M010] B13 : type 3, les bornes lues sont appliquees
+c    AVANT :      RAPQ = 1.d0
+              IF ((EXTRY.LT.MPRIOR(IV)%BOUND(1)).OR.
+     &            (EXTRY.GT.MPRIOR(IV)%BOUND(2))) THEN
+                 RAPQ = 0.d0
+              ELSE
+                 RAPQ = 1.d0
+              END IF
+c<<< [MOD M010]
            CASE(4)               ! Fixed
              XBAR = MPRIOR(IV)%MEAN
              SIGMA = XBAR*1d-6
@@ -803,7 +1197,12 @@ C
              IF (ST.LT.-1d3) THEN
                 RAPQ = 0.d0
              ELSE                
-                RAPQ = (1.d0+EXP(-S))/(1.d0+EXP(-ST)) 
+c>>> [MOD M030] Heaviside : meme rapport, sans EXP(-S) infini quand le
+c...  point de depart a une masse tres negative
+c    AVANT :      RAPQ = (1.d0+EXP(-S))/(1.d0+EXP(-ST))
+                RAPQ = EXP(MAX(-S,0.d0)+LOG(1.d0+EXP(-ABS(S)))
+     &                -MAX(-ST,0.d0)-LOG(1.d0+EXP(-ABS(ST))))
+c<<< [MOD M030]
              END IF
 c             print*,'xb',iv,sngl(extry),
 c     &             sngl(s),sngl(st),sngl(rapq)
@@ -867,12 +1266,260 @@ C
              SIGMA = MPRIOR(IV)%SDEV
              XBAR = MPRIOR(IV)%MEAN
              S = (EX-XBAR)/SIGMA
-             ES = EXP(-S)
-             F = 2.d0*LOG(1.d0+ES)
-             FF = (1.d0+ES)*SIGMA
-             DF = -2.d0*EX*ES/FF
-             D2F = 2.d0*(EX-FF)*EX*ES/(FF*FF)
+c>>> [MOD M030] Heaviside : memes formules, ecrites sans EXP(-S) infini
+c...  pour une masse tres negative (S < -709 donnait F, DF et D2F infinis
+c...  ou NaN). G = ES/(1+ES) = 1/(1+EXP(S)), H = 1-G.
+c    AVANT :      ES = EXP(-S)
+c    AVANT :      F = 2.d0*LOG(1.d0+ES)
+c    AVANT :      FF = (1.d0+ES)*SIGMA
+c    AVANT :      DF = -2.d0*EX*ES/FF
+c    AVANT :      D2F = 2.d0*(EX-FF)*EX*ES/(FF*FF)
+             F = 2.d0*(MAX(-S,0.d0)+LOG(1.d0+EXP(-ABS(S))))
+             ES = 1.d0/(1.d0+EXP(S))
+             FF = 1.d0-ES
+             DF = -2.d0*EX*ES/SIGMA
+             D2F = 2.d0*EX*ES*(EX*FF-SIGMA)/(SIGMA*SIGMA)
+c<<< [MOD M030]
           END SELECT
         END
 
       
+c>>> [MOD M017] F3 : nouvelle routine
+C
+C -----------------------------------------------------------------------------
+C       Partial output file, to follow a run in real time
+C -----------------------------------------------------------------------------
+C
+c...  Called at each Gelman-Rubin check. Keeps the recent positions of the
+c...  chains (NPARTIAL per chain) and writes every TPARTIAL seconds (more
+c...  if writing is long : at most 5% of the time is spent on it), in the
+c...  same format as the final output file, xxx_partial.dat.gz (during
+c...  inference, only if FPARTIAL of the models are new since last time) :
+c...  the recent positions of the chains before inference (not converged),
+c...  the models already retained after. xxx_partial.txt gives the status
+c...  (LONG, inference flag, # of models, # of recent positions).
+c...  Both files are removed at the end of the run.
+
+        SUBROUTINE WRITE_PARTIAL(CHN,NMOD,LONG,INFER,FILES,FINAL)
+
+        USE DATA
+
+        IMPLICIT NONE
+
+        CHARACTER*(*),DIMENSION(NFIL) :: FILES
+        TYPE(CHAIN), DIMENSION(NCH) :: CHN
+        INTEGER*4 ::    NMOD,        ! # of models
+     &                  C,L,         ! Indexes
+     &                  LOG_TO_INT   ! Conversion function
+        INTEGER*8 ::    LONG,        ! Length of chains
+     &                  TNOW,TEND,RATE ! Clock
+        LOGICAL ::      INFER,       ! Inference flag
+     &                  FINAL        ! True at the end => remove files
+        REAL*8 ::       COMPUTE_MAP  ! Function => MAP
+        CHARACTER*512 :: BASE        ! Root of file names
+c<<< [MOD M017]
+c>>> [MOD M060] C3 : fichiers retires et renommes sans le shell
+c    AVANT :        CHARACTER*1600 :: LINE       ! Command line
+        INTEGER*4 ::    K,           ! Index of the file to remove
+     &                  IOS          ! I/O status
+        CHARACTER*20, DIMENSION(4), PARAMETER :: SUFX = ! Partial files
+     &       (/ '_partial.dat.gz     ','_partial_tmp.dat    ',
+     &          '_partial_tmp.dat.gz ','_partial.txt        ' /)
+c<<< [MOD M060]
+c>>> [MOD M017] (suite)
+        REAL*8, DIMENSION(:,:), ALLOCATABLE :: PTMP ! For swapping
+        REAL*8, DIMENSION(:,:), ALLOCATABLE, SAVE :: PREC ! Recent pos.
+        INTEGER*4, SAVE :: IREC = 0  ! Last stored position
+        INTEGER*4, SAVE :: NREC = 0  ! # of stored positions
+        INTEGER*4, SAVE :: NSEEN = 0 ! # of filled slots of PSAV
+        INTEGER*8, SAVE :: TLAST = -1_8 ! Clock at last writing
+        REAL*8, SAVE :: WAIT = TPARTIAL ! Time between writings (s)
+        INTEGER*8, SAVE :: NHLAST = 0_8 ! NHARV at last writing
+c<<< [MOD M017]
+c>>> [MOD P002] Chi2 du modele garde
+        REAL*8 ::       CHI2V        ! Chi2 of the stored model
+c<<< [MOD P002]
+c>>> [MOD M017] (suite)
+
+        L = LEN_TRIM(FILES(1))
+        BASE = FILES(1)(1:L)
+        IF (L.GT.4) THEN
+           IF (FILES(1)(L-3:L).EQ.'.dat') BASE = FILES(1)(1:L-4)
+        END IF
+
+        IF (FINAL) THEN
+c<<< [MOD M017]
+c>>> [MOD M060] C3 : chaque fichier retire par CLOSE(STATUS='DELETE'),
+c    sans passer son nom au shell (un nom avec une espace effacait un
+c    autre fichier)
+c    AVANT :           LINE = 'rm -f '//TRIM(BASE)//'_partial.dat.gz '
+c    AVANT :     &                    //TRIM(BASE)//'_partial_tmp.dat* '
+c    AVANT :     &                    //TRIM(BASE)//'_partial.txt'
+c    AVANT :           CALL SYSTEM(LINE)
+           DO K = 1,4
+              OPEN(15,FILE=TRIM(BASE)//TRIM(SUFX(K)),STATUS='OLD',
+     &             IOSTAT=IOS)
+              IF (IOS.EQ.0) CLOSE(15,STATUS='DELETE')
+           END DO
+c<<< [MOD M060]
+c>>> [MOD M017] (suite)
+           IF (ALLOCATED(PREC)) DEALLOCATE(PREC)
+           RETURN
+        END IF
+
+c...  Store the current positions (circular buffer)
+
+        IF (.NOT.ALLOCATED(PREC)) ALLOCATE(PREC(NPAR+2,NCH*NPARTIAL))
+        DO C = 1,NCH
+           IREC = MOD(IREC,NCH*NPARTIAL)+1
+           PREC(1:NPAR,IREC) = CHN(C)%P
+c<<< [MOD M017]
+c>>> [MOD P002] Chi2 du modele, parametres lineaires tires (voir
+c    GELMAN_RUBIN)
+c    AVANT :            PREC(NPAR+1,IREC) = CHN(C)%CHI2
+c    AVANT :            PREC(NPAR+2,IREC) = COMPUTE_MAP(CHN(C)%P,CHN(C)%CHI2)
+           CHI2V = CHN(C)%CHI2
+           IF (LININT) CALL CHI2SEUL(CHN(C)%P,CHI2V)
+           PREC(NPAR+1,IREC) = CHI2V
+           PREC(NPAR+2,IREC) = COMPUTE_MAP(CHN(C)%P,CHI2V)
+c<<< [MOD P002]
+c>>> [MOD M017] (suite)
+        END DO
+        NREC = MIN(NREC+NCH,NCH*NPARTIAL)
+
+c...  Write every WAIT seconds (TPARTIAL, or 20 times the writing time)
+
+        CALL SYSTEM_CLOCK(TNOW,RATE)
+        IF (TLAST.LT.0_8) TLAST = TNOW
+        IF (DBLE(TNOW-TLAST).LT.WAIT*DBLE(RATE)) RETURN
+        NSEEN = MAX(NSEEN,NMOD)
+        IF (INFER.AND.(NSEEN.GT.0)) THEN
+c...  During inference, rewrite only if FPARTIAL of the models are new
+           IF ((NHLAST.EQ.0_8).OR.
+     &         (DBLE(NHARV-NHLAST).GE.FPARTIAL*DBLE(NMAX))) THEN
+              CALL WRITE_ONE(NSEEN)      ! Models already retained
+              NHLAST = NHARV
+           END IF
+        ELSE
+           CALL MOVE_ALLOC(PSAV,PTMP)    ! Recent positions => PSAV
+           CALL MOVE_ALLOC(PREC,PSAV)
+           CALL WRITE_ONE(NREC)
+           CALL MOVE_ALLOC(PSAV,PREC)
+           CALL MOVE_ALLOC(PTMP,PSAV)
+        END IF
+        OPEN(15,FILE=TRIM(BASE)//'_partial.txt',STATUS='UNKNOWN')
+        WRITE(15,*)LONG,LOG_TO_INT(INFER),NMOD,NREC
+        CLOSE(15)
+        CALL SYSTEM_CLOCK(TEND,RATE)
+        WAIT = MAX(TPARTIAL,20.d0*DBLE(TEND-TNOW)/DBLE(RATE))
+        TLAST = TEND
+
+        CONTAINS
+
+        SUBROUTINE WRITE_ONE(N)
+
+          IMPLICIT NONE
+
+          INTEGER*4 :: N          ! # of solutions to write
+
+c...  Written under a temporary name then renamed : a reader never
+c...  sees a file being written
+          IF (RADVEL) THEN
+             CALL WRITE_DISTRIB(N,TRIM(BASE)//'_partial_tmp.dat')
+          ELSE
+             CALL WRITE_DISTRIB_DOUBLING(N,
+     &                              TRIM(BASE)//'_partial_tmp.dat')
+          END IF
+c<<< [MOD M017]
+c>>> [MOD M060] C3 : renommage par RENAME (rename(2), atomique), sans
+c    passer les noms au shell
+c    AVANT :          LINE = 'mv -f '//TRIM(BASE)//'_partial_tmp.dat.gz '
+c    AVANT :     &                   //TRIM(BASE)//'_partial.dat.gz'
+c    AVANT :          CALL SYSTEM(LINE)
+          CALL RENAME(TRIM(BASE)//'_partial_tmp.dat.gz',
+     &                TRIM(BASE)//'_partial.dat.gz')
+c<<< [MOD M060]
+c>>> [MOD M017] (suite)
+
+          END SUBROUTINE WRITE_ONE
+
+        END
+c<<< [MOD M017]
+c>>> [MOD M019] ESS de la reserve, a la fin du second remplissage
+C     
+C -----------------------------------------------------------------------------
+C       Effective sample size of the reserve (batch means)
+C -----------------------------------------------------------------------------
+C
+        SUBROUTINE ESS_RESERVE(PROBINFER,NMOD)
+
+        USE DATA
+
+        IMPLICIT NONE
+
+        INTEGER*4 ::    NMOD         ! # of models
+        REAL*8 ::       PROBINFER    ! Probability of retaining a model
+        INTEGER*4 ::    C,I,J,IU,    ! Indexes
+     &                  NB,          ! Batch size
+     &                  NA,          ! # of batches
+     &                  N            ! # of values used per chain
+        REAL*8 ::       X(NINFER),   ! Successive values in one chain
+     &                  XM,S2,       ! Mean & variance in one chain
+     &                  BM,VBM,      ! Batch mean & variance of those
+     &                  TAU,         ! Integrated autocorrelation time
+     &                  ESS,         ! ESS of one parameter
+     &                  ESSM         ! Minimum ESS over parameters
+
+c...  Slot (J-1)*NCH+C holds the J-th model kept from chain C (refill
+c...  done in order). ESS = sum over chains of N/TAU, TAU = NB*VBM/S2.
+c...  A chain that does not move counts for 1.
+
+        NB = INT(SQRT(DBLE(NINFER)))
+        NA = NINFER/NB
+        N = NA*NB
+        ESSM = HUGE(1.d0)
+        DO IU = 1,NPAR
+           ESS = 0.d0
+           DO C = 1,NCH
+              DO J = 1,N
+                 X(J) = PSAV(IU,(J-1)*NCH+C)
+              END DO
+              XM = SUM(X(1:N))/N
+              S2 = SUM((X(1:N)-XM)**2)/(N-1)
+              VBM = 0.d0
+              DO I = 1,NA
+                 BM = SUM(X((I-1)*NB+1:I*NB))/NB
+                 VBM = VBM+(BM-XM)**2
+              END DO
+              VBM = VBM/(NA-1)
+              IF (S2.GT.0.d0) THEN
+                 TAU = MAX(NB*VBM/S2,1.d0)
+              ELSE
+                 TAU = DBLE(N)
+              END IF
+              ESS = ESS+N/TAU
+           END DO
+           WRITE(SD,*)iu,'ess',sngl(ess)
+           ESSM = MIN(ESSM,ESS)
+        END DO
+
+c...  Too low : sampling probability lowered (aiming at twice ESSMIN),
+c...  below MINPROB if needed, and reserve refilled. Accepted with a
+c...  warning if already at PESSMIN (chains that hardly move).
+
+        IF (ESSM.GE.ESSMIN) THEN
+           WRITE(SD,*)'Effective sample size ok : ',sngl(essm)
+        ELSE IF (PROBINFER.LE.PESSMIN) THEN
+           WRITE(SD,*)'Warning : effective sample size ',sngl(essm),
+     &          ' below ',sngl(essmin),', minimal sampling probability'
+        ELSE
+           PROBINFER = MAX(MIN(PROBINFER,1.d0)*ESSM/(2.d0*ESSMIN),
+     &          PESSMIN)
+           NMOD = 0
+           WRITE(SD,*)'Effective sample size ',sngl(essm),
+     &          ' too low, models refilled, sampling probability = ',
+     &          probinfer
+        END IF
+
+        END
+c<<< [MOD M019]

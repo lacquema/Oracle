@@ -62,8 +62,15 @@ c          END IF
         END DO
         U = U*S
         if (i.gt.300) then
+c>>> [MOD M056] C2 : arret en erreur (code 1) avec un message lisible ;
+c    avant, STOP sans code, comme un run reussi (M046 en universel)
+c    AVANT :           WRITE(SD,*)'glup',i,e,m,u,f
+c    AVANT :           stop
            WRITE(SD,*)'glup',i,e,m,u,f
-           stop
+           WRITE(SD,*)'Error : Kepler equation not solved (mean ',
+     &                'anomaly NaN or extreme). Check the orbit.'
+           STOP 1
+c<<< [MOD M056]
         end if
         
         END
@@ -158,11 +165,21 @@ C
      &                  MSTAR,          ! Stellar mass
      &                  CHI2            ! CHI2
         INTEGER*4 ::    I,J,IV,DKAL
+c>>> [MOD G005] Gaia : fonction du jitter Gaia
+        REAL*8 ::       GAIA_LNPRIOR    ! Gaia jitter prior
+c<<< [MOD G005]
+c>>> [MOD G018] Parallaxe libre : loi a priori (fonction)
+        REAL*8 ::       PLX_CHI2        ! -2 ln(prior) of the parallax
+c<<< [MOD G018]
         
 c...     MAP = exp(-Chi2/2)
 
         FMAP = -0.5d0*CHI2
         IF (MULTIPLA) MSTAR = EXP(P(NPAR))
+c>>> [MOD M014] Prior logarithmique par defaut sur m0 (1/m0), comme
+c    pour les autres grandeurs d'echelle (a ou q, P ou Pq)
+        IF (MULTIPLA) FMAP = FMAP-P(NPAR) ! *1/m0 -> -ln(m0)
+c<<< [MOD M014]
         DO I = 1,NPLA
           DKAL = NEL*(I-1)
           P1 = P(DKAL+1)
@@ -202,6 +219,12 @@ c...               => -sum(1/2*ln(1+j^2/sig_i^2)) (normalization)
 
         END IF
         
+c>>> [MOD G005] Gaia : prior et normalisation du jitter Gaia
+        IF (ISDATA(4)) FMAP = FMAP+GAIA_LNPRIOR(P(NPAR-NGAIA:NPAR-1))
+c<<< [MOD G005]
+c>>> [MOD G018] Parallaxe libre : loi a priori gaussienne
+        FMAP = FMAP-0.5d0*PLX_CHI2(NPAR,P)
+c<<< [MOD G018]
         COMPUTE_MAP = FMAP
 
         END
@@ -241,6 +264,18 @@ C
      &                  DV,             ! Radial velocity difference   
      &                  CHI2            ! CHI2
         INTEGER*4 ::    K,I
+c>>> [MOD G002] Gaia : variables de la contribution au chi2
+        REAL*8 ::       SX,SY,          ! Star / barycentre (AU)
+     &                  DW,             ! Along-scan difference (mas)
+     &                  GAIA_WMOD,      ! Gaia model (function)
+     &                  SJW2            ! Gaia jitter^2 (G005)
+c<<< [MOD G002]
+c>>> [MOD G008] Gaia + astrometrie relative : parallaxe ajustee
+        REAL*8 ::       SPLX            ! Fitted / input parallax
+c<<< [MOD G008]
+c>>> [MOD G018] Parallaxe libre : indice (fonction)
+        INTEGER*4 ::    IPLX
+c<<< [MOD G018]
         
         CHI2 = 0.d0
         SIGJV = 0.d0
@@ -279,12 +314,24 @@ c...                             there are radial velocities or not)
         END IF
 
 c...  Contribution of HCI (type 1 data) to Chi2        
+c>>> [MOD G008] Gaia : positions relatives (en au a la parallaxe
+c    d'entree STAR%PARX) comparees au modele x parallaxe ajustee/PARX
+        SPLX = 1.d0
+c<<< [MOD G008]
+c>>> [MOD G018] Parallaxe libre sans Gaia : meme facteur
+c    AVANT :         IF (ISDATA(4)) SPLX = P(NPAR-NGAIA+4)/STAR%PARX
+        IF (IPLX(NPAR).GT.0) SPLX = P(IPLX(NPAR))/STAR%PARX
+c<<< [MOD G018]
         DO I = 1,NPLA
            DO K = 1,PLA(I)%NDATAS
              CALL POSFITS(PLA(I)%TAS(K),
      &                    NN,A,EXC,EXQ,E1,E2,TP,MFRAC,POSX,POSY)
-             DX = (PLA(I)%X(K)-POSX(I))*PLA(I)%SIGXM1(K)
-             DY = (PLA(I)%Y(K)-POSY(I))*PLA(I)%SIGYM1(K)       
+c>>> [MOD G008] Gaia : modele x parallaxe ajustee/PARX
+c    AVANT :              DX = (PLA(I)%X(K)-POSX(I))*PLA(I)%SIGXM1(K)
+c    AVANT :              DY = (PLA(I)%Y(K)-POSY(I))*PLA(I)%SIGYM1(K)       
+             DX = (PLA(I)%X(K)-SPLX*POSX(I))*PLA(I)%SIGXM1(K)
+             DY = (PLA(I)%Y(K)-SPLX*POSY(I))*PLA(I)%SIGYM1(K)
+c<<< [MOD G008]
              CHI2 = CHI2 +
      &      (DX*DX+DY*DY-2.d0*PLA(I)%RHOXY(K)*DX*DY)*PLA(I)%UFAC(K)
           END DO
@@ -311,8 +358,57 @@ c...        Note use of jitter (=0 if no jitter)
               END DO           
            END IF
         END IF
+c>>> [MOD G002] Contribution of Gaia along-scan data (type 4) to Chi2
+        IF (ISDATA(4)) THEN
+           SJW2 = 0.d0
+           IF (JITWNUM.EQ.1) SJW2 = EXP(2.d0*P(NPAR-1))
+           DO K = 1,STAR%NDATAS
+              CALL POSFITS(STAR%TAS(K),
+     &                 NN,A,EXC,EXQ,E1,E2,TP,MFRAC,POSX,POSY)
+              CALL GAIA_STAR(POSX,POSY,MFRAC,SX,SY)
+              DW = STAR%W(K)-GAIA_WMOD(K,P(NPAR-NGAIA:NPAR-1),SX,SY)
+              CHI2 = CHI2+DW*DW/(STAR%SIGW(K)**2+SJW2)
+           END DO
+        END IF
+c<<< [MOD G002]
         END
       
+c>>> [MOD P002] nouvelles routines (CHI2MARG, LIN_INIT)
+C
+C -----------------------------------------------------------------------------
+C       Chi^2 for the MCMC. Linear parameters integrated out only in the
+C       universal variables version (kepu.f) : here, CHI2SEUL
+C -----------------------------------------------------------------------------
+C
+        SUBROUTINE CHI2MARG(P,CHI2)
+
+        USE DATA
+
+        IMPLICIT NONE
+
+        REAL*8 ::       P(NPAR),        ! Parameters
+     &                  CHI2            ! Chi2
+
+        CALL CHI2SEUL(P,CHI2)
+
+        END
+C
+C -----------------------------------------------------------------------------
+C       No integrated linear parameters in this version
+C -----------------------------------------------------------------------------
+C
+        SUBROUTINE LIN_INIT()
+
+        USE DATA
+
+        IMPLICIT NONE
+
+        IF (.NOT.ALLOCATED(PLIN)) ALLOCATE(PLIN(NPAR))
+        PLIN = .FALSE.
+        LININT = .FALSE.
+
+        END
+c<<< [MOD P002]
 C
 C -----------------------------------------------------------------------------
 C       Calculating orbital elements from a single MCMC orbital model
@@ -423,6 +519,13 @@ C
         IMPLICIT NONE
      
         LOGICAL ::      BAD           ! True if unreal solution
+c>>> [MOD G005] Gaia : fonction du jitter Gaia
+        REAL*8 ::       GAIA_RAPQ       ! Gaia jitter ratio
+c<<< [MOD G005]
+c>>> [MOD G018] Parallaxe libre : rapport des priors, indice
+        REAL*8 ::       PLX_RAPQ        ! Parallax prior ratio
+        INTEGER*4 ::    IPLX            ! Index of the parallax
+c<<< [MOD G018]
         INTEGER*4 ::    I,J,DKAL,K
         REAL*8, DIMENSION(NPAR) :: P, ! Parameters
      &                  PTRY         ! Trial model
@@ -469,6 +572,12 @@ c
 c        
         BAD = .FALSE.
         RAPQ = 1.d0
+c>>> [MOD G002] Gaia : parallaxe strictement positive (d = 1/plx)
+        IF (ISDATA(4)) BAD = (PTRY(NPAR-NGAIA+4).LE.0.d0)
+c<<< [MOD G002]
+c>>> [MOD G018] Parallaxe libre strictement positive
+        IF (PLXLIB) BAD = BAD.OR.(PTRY(IPLX(NPAR)).LE.0.d0)
+c<<< [MOD G018]
         IF (MULTIPLA) THEN
            MSTAR = EXP(P(NPAR))
            MSTART = EXP(PTRY(NPAR))
@@ -560,13 +669,22 @@ c                                      *m'_0/m_0 (if concerned)
 c           print*,'jj',j,sngl(muf),sngl(muft)
            CALL USER_PRIOR_RATIO(J,FAC,MUF,MUFT)
            RAPQ = RAPQ*FAC
-           DO I = 1,NPLA
-              IF (MPRIOR(J)%BCOF(I).NE.0.d0)
-     &              RAPQ = RAPQ*(MTOTT(I)/MTOT(I))
-           END DO
-           IF (MULTIPLA.AND.MPRIOR(J)%BCOF(0).NE.0.d0)
-     &              RAPQ = RAPQ*(MSTART/MSTAR)      
+c>>> [MOD M013] B11 : le prior de masse multiplie les priors par defaut,
+c    comme dans COMPUTE_MAP : plus de facteurs M'/M ni m0'/m0 par prior
+c    (ils etaient aussi appliques aux priors de masse positive, type 6,
+c    et comptes plusieurs fois pour une meme masse)
+c    AVANT :      DO I = 1,NPLA
+c    AVANT :         IF (MPRIOR(J)%BCOF(I).NE.0.d0)
+c    AVANT :     &              RAPQ = RAPQ*(MTOTT(I)/MTOT(I))
+c    AVANT :      END DO
+c    AVANT :      IF (MULTIPLA.AND.MPRIOR(J)%BCOF(0).NE.0.d0)
+c    AVANT :     &              RAPQ = RAPQ*(MSTART/MSTAR)      
+c<<< [MOD M013]
         END DO
+c>>> [MOD M014] Prior logarithmique sur m0 : plat en ln(m0), le parametre
+c    du MCMC, donc aucun facteur (avec M013, prior plat en m0 : m0'/m0)
+c    AVANT :      IF (MULTIPLA) RAPQ = RAPQ*(MSTART/MSTAR)
+c<<< [MOD M014]
        
         IF (ISDATA(2).AND.(JITNUM.EQ.1)) THEN
 c...  Contribution of velocity Jitter
@@ -587,6 +705,14 @@ c...          (resulting from Eqs. (5) and (12))
            RAPQ = RAPQ*SQRT(S)      
         END IF
         
+c>>> [MOD G005] Gaia : jitter (rapport des priors et normalisation)
+        IF (ISDATA(4)) RAPQ = RAPQ*GAIA_RAPQ(P(NPAR-NGAIA:NPAR-1),
+     &                                 PTRY(NPAR-NGAIA:NPAR-1))
+c<<< [MOD G005]
+c>>> [MOD G018] Parallaxe libre : loi a priori gaussienne (sauf si
+c    elle est integree, CHI2MARG)
+        RAPQ = RAPQ*PLX_RAPQ(P,PTRY)
+c<<< [MOD G018]
         END      
 
 
@@ -740,6 +866,9 @@ C
         IMPLICIT NONE
 
         INTEGER*4 :: N,I,DKAL
+c>>> [MOD G018] Parallaxe libre : indice (fonction)
+        INTEGER*4 :: IPLX
+c<<< [MOD G018]
         REAL*8, DIMENSION(N) :: P ! Initial Parameters
         REAL*8, DIMENSION(N,N) :: COV ! Initial covariances
         REAL*8 :: LAMBDA,CL,SL    ! Mean longitude at T0
@@ -749,7 +878,10 @@ c                                                #3 = data
 
         CALL READ_DATAFILE(FILES(3))
         NFREE = 2*SUM(PLA%NDATAS)+STAR%NDATVR
-     &          +SUM(PLA%NDATVR)+2*STAR%NDATAS-NPAR  ! # of degrees od freedom
+c>>> [MOD G001] Gaia : une seule coordonnee par mesure de type 4
+c    AVANT :      &          +SUM(PLA%NDATVR)+2*STAR%NDATAS-NPAR  ! # of degrees od freedom
+     &          +SUM(PLA%NDATVR)+STAR%NDATAS-NPAR  ! # of degrees od freedom
+c<<< [MOD G001]
 
         IF (NEW) THEN
            STAR%T0 = 0.d0
@@ -763,9 +895,23 @@ c...  Initialize offset velocity & jitter
               READ(5,*)STAR%V0,STAR%SIGJV
               STAR%SIGJV = STAR%SIGJV*MPS
               STAR%V0 = STAR%V0*MPS
+c>>> [MOD M052] C8 : jitter initial nul ou negatif -> SIGV0 (0,1 km/s),
+c    sinon LOG(0) au depart du L-M ou du MCMC
+              IF ((JITNUM.EQ.1).AND.(STAR%SIGJV.LE.0.d0)) THEN
+                 WRITE(SD,*)'Initial jitter <= 0 replaced by 0.1 km/s'
+                 STAR%SIGJV = SIGV0
+              END IF
+c<<< [MOD M052]
            END IF             
         END IF
 
+c>>> [MOD G005] Gaia : valeur initiale du jitter Gaia
+        IF (NEW.AND.ISDATA(4).AND.(JITWNUM.EQ.1)) THEN
+           WRITE(SD,*)'Give initial Gaia jitter in mas'
+           READ(5,*)SIGJW
+           SIGJW = MAX(SIGJW,SIGJW0)
+        END IF
+c<<< [MOD G005]
 c...  Enter orbits and configure parameters for Levenberg-Marquardt        
         IF (NEW) THEN
            CALL ENTER_ORBITS(NPLA)
@@ -787,12 +933,28 @@ c...  Enter orbits and configure parameters for Levenberg-Marquardt
               P(DKAL+7) = SL/PLA(I)%PER
            END DO  
            IF (MULTIPLA) P(NPAR) = LOG(STAR%MASS)
-           IF (ISDATA(2)) P(NPAR-1) = STAR%V0
-           IF (ISDATA(2).AND.(JITNUM.EQ.1)) THEN
-              P(NPAR-1) = LOG(STAR%MASS)
-c...                     NPAR-1 because no Jitter at first round             
-              P(NPAR-2) = STAR%V0
+c>>> [MOD G018] Parallaxe libre : depart a la moyenne de sa loi
+           IF (PLXLIB) P(IPLX(NPAR)) = STAR%PARX
+c<<< [MOD G018]
+c>>> [MOD G002] Gaia : parametres Gaia entre V0 (et jitter) et la masse ;
+c    V0 a sa place fixe, et sans jitter au premier tour, les parametres
+c    suivants reculent d'une place (meme resultat qu'avant sans Gaia)
+c    AVANT :           IF (ISDATA(2)) P(NPAR-1) = STAR%V0
+c    AVANT :           IF (ISDATA(2).AND.(JITNUM.EQ.1)) THEN
+c    AVANT :              P(NPAR-1) = LOG(STAR%MASS)
+c    AVANT : c...                     NPAR-1 because no Jitter at first round             
+c    AVANT :              P(NPAR-2) = STAR%V0
+c    AVANT :           END IF
+           IF (ISDATA(4)) THEN
+              IF (JITWNUM.EQ.1) P(NPAR-1) = LOG(SIGJW)
+              CALL GAIA_SINGLE(P(NPAR-NGAIA:NPAR-1))
            END IF
+           IF (ISDATA(2)) P(NEL*NPLA+1) = STAR%V0
+           IF (ISDATA(2).AND.(JITNUM.EQ.1)) THEN
+c...  No jitter at first round : next parameters moved back by one
+              P(NEL*NPLA+2:NPAR-1) = P(NEL*NPLA+3:NPAR)
+           END IF
+c<<< [MOD G002]
            WRITE(SD,*)'Range of periods : (days)'
            READ(5,*)VPRIOR(1)%BOUND(1:2)
            WRITE(SD,*)'Range of semi-major axes : (days)'
@@ -813,7 +975,10 @@ C       Fit of the position and derivatives (for Levenberg-Marquardt)
 C -----------------------------------------------------------------------------
 C
 
-        SUBROUTINE MRQPOSFIT(N1,TT,P,POSX,POSY,DPOSX,DPOSY)
+c>>> [MOD G003] Gaia : fractions de masse rendues a l'appelant
+c    AVANT :         SUBROUTINE MRQPOSFIT(N1,TT,P,POSX,POSY,DPOSX,DPOSY)
+        SUBROUTINE MRQPOSFIT(N1,TT,P,POSX,POSY,DPOSX,DPOSY,MFRAC)
+c<<< [MOD G003]
 
         USE DATA
 
@@ -1550,9 +1715,15 @@ C
         STAR%SIGJV = 0.d0
         IF (MULTIPLA) THEN
            STAR%MASS = EXP(P(NPAR))
-           STAR%DMASS =  SQRT(ABS(COV(NPLA,NPLA)))*STAR%MASS
+c>>> [MOD M006] B2 : erreur sur la masse de l'etoile, P(NPAR) = ln(m0)
+c    AVANT :      STAR%DMASS =  SQRT(ABS(COV(NPLA,NPLA)))*STAR%MASS
+           STAR%DMASS =  SQRT(ABS(COV(NPAR,NPAR)))*STAR%MASS
+c<<< [MOD M006]
         END IF
-        IF (RADVEL) THEN
+c>>> [MOD M006] B4 : V0 et jitter n'existent qu'avec ISDATA(2)
+c    AVANT :  IF (RADVEL) THEN
+        IF (ISDATA(2)) THEN
+c<<< [MOD M006]
            STAR%V0 = P(NEL*NPLA+1)
            STAR%DV0 = SQRT(ABS(COV(NEL*NPLA+1,NEL*NPLA+1)))
            IF (JITNUM.EQ.1) THEN
@@ -1614,7 +1785,10 @@ C
            PLA(I)%DMDYN =
      &              ERR_COMB(NPAR,DMUDP(1:NPAR),COV(1:NPAR,1:NPAR))
            IF (I.EQ.1) THEN
-             IF (NPLA.GT.1) THEN
+c>>> [MOD M006] B1 : m0 est ajustee des que MULTIPLA (aussi avec 1 orbite)
+c    AVANT :     IF (NPLA.GT.1) THEN
+             IF (MULTIPLA) THEN
+c<<< [MOD M006]
                 PLA(I)%MU = PLA(I)%MDYN-STAR%MASS
                 DMUDP(NPAR) = -STAR%MASS   ! dmu = dmass = -d(lnmass)*mass 
                 PLA(I)%DMU =
@@ -1649,8 +1823,13 @@ C
               PLA(I)%CO = QQ/PLA(I)%TI ! cos(Omega)
               PLA(I)%SO = PP/PLA(I)%TI         ! sin(Omega)
               PLA(I)%O = ATAN2(PLA(I)%SO,PLA(I)%CO)*DR
-              DIDP(4) =  2.d0*PLA(I)%CO/(1.d0+T2)
-              DIDP(5) =  2.d0*PLA(I)%SO/(1.d0+T2)
+c>>> [MOD M050] B17 : derivees de i rangees aux parametres de l'orbite
+c    I (DKAL+4, DKAL+5), et non a ceux de la premiere
+c    AVANT :              DIDP(4) =  2.d0*PLA(I)%CO/(1.d0+T2)
+c    AVANT :              DIDP(5) =  2.d0*PLA(I)%SO/(1.d0+T2)
+              DIDP(DKAL+4) =  2.d0*PLA(I)%CO/(1.d0+T2)
+              DIDP(DKAL+5) =  2.d0*PLA(I)%SO/(1.d0+T2)
+c<<< [MOD M050]
               PLA(I)%DOO = ERR_COMB(NPAR,DWDP(1:NPAR),
      &                               COV(1:NPAR,1:NPAR))*DR
               PLA(I)%OM = PLA(I)%W-PLA(I)%O
@@ -1680,8 +1859,15 @@ C
               PLA(I)%CP = QQ/PLA(I)%TI         ! cos(omega-Omega)
               PLA(I)%SP = PP/PLA(I)%TI ! sin(omega-Omega)
               PLA(I)%PHI = ATAN2(PLA(I)%SP,PLA(I)%CP)*DR  
-              DIDP(4) =  2.d0*PLA(I)%CP/(1.d0+T2)
-              DIDP(5) =  2.d0*PLA(I)%SP/(1.d0+T2)
+c>>> [MOD M050] B17 (meme correction) et B16 : sans VR, l'erreur sur i
+c    n'etait jamais calculee (0 ou valeur indefinie a l'affichage)
+c    AVANT :              DIDP(4) =  2.d0*PLA(I)%CP/(1.d0+T2)
+c    AVANT :              DIDP(5) =  2.d0*PLA(I)%SP/(1.d0+T2)
+              DIDP(DKAL+4) =  2.d0*PLA(I)%CP/(1.d0+T2)
+              DIDP(DKAL+5) =  2.d0*PLA(I)%SP/(1.d0+T2)
+              PLA(I)%DINC = ERR_COMB(NPAR,DIDP(1:NPAR),
+     &                               COV(1:NPAR,1:NPAR))*DR
+c<<< [MOD M050]
               PLA(I)%DPHI = ERR_COMB(NPAR,DWDP(1:NPAR),
      &                               COV(1:NPAR,1:NPAR))*DR
               PLA(I)%OM = 0.5d0*(PLA(I)%W+PLA(I)%PHI)
@@ -1729,6 +1915,9 @@ C
         REAL*8, DIMENSION(NPLA) :: MDYN ! Planet masses 
         REAL*8, DIMENSION(N) :: P    ! Parameters
         INTEGER*4 ::    I,J,DKAL
+c>>> [MOD G018] Parallaxe libre : indice (fonction)
+        INTEGER*4 ::    IPLX
+c<<< [MOD G018]
         REAL*8 ::       MTOT,MSTAR,MFRAC,! Total mass (partial)
      &                  Z,A,            ! 1/2 gd axe et ln()
      &                  TP,             ! Tps de passage au periastre
@@ -1739,6 +1928,9 @@ C
      &                  S,S2,           ! e/sqrt(1-e^2) + carre
      &                  EXC             ! excentricite
 
+c>>> [MOD M035] B23 : combinaison de masses d'un prior
+        REAL*8 ::       MUF             ! Prior mass combination
+c<<< [MOD M035]
         LOGICAL ::      TEST
         
         TEST = .FALSE.
@@ -1770,6 +1962,10 @@ c             IF (TEST) print*,'Bahhh !'
           S = SQRT(S2)        ! e/sqrt(1-e^2)
           EXC = S/SQRT(1.d0+S2)
           TEST = TEST.OR.(EXC.GT.VPRIOR(3)%BOUND(2))
+c>>> [MOD M053] C11 : borne inferieure de e aussi, comme RATIO_PRIORS
+c    (sinon le L-M finit sous la borne et le MCMC refuse de partir)
+          TEST = TEST.OR.(EXC.LT.VPRIOR(3)%BOUND(1))
+c<<< [MOD M053]
 c          if (test) print*,'test exc',test,exc,k,h
           TEST = TEST.OR.(PER.GT.VPRIOR(1)%BOUND(2))
      &               .OR.(PER.LT.VPRIOR(1)%BOUND(1))
@@ -1781,10 +1977,29 @@ c          if (test) print*,'test a',test,a
         IF (MULTIPLA)
      &          TEST = TEST.OR.(MSTAR.LT.MTINY).OR.(MSTAR.GT.MHUGE)
 c        if (test) print*,'masses',mtiny,mstar,mhuge,a,per,exc
+c>>> [MOD M035] B23 : un pas qui sort des bornes d'un prior plat
+c    (type 3) sur les masses est refuse, comme dans le MCMC (rapport
+c    nul). Masses calculees comme dans COMPUTE_MAP.
+        DO J = 0,NPRIOR
+           IF (MPRIOR(J)%TYP.EQ.3) THEN
+              MUF = SUM(MPRIOR(J)%BCOF(1:NPLA)*MDYN(1:NPLA))
+              IF (MULTIPLA) MUF = MUF+MPRIOR(J)%BCOF(0)*MSTAR
+              TEST = TEST.OR.(MUF.LT.MPRIOR(J)%BOUND(1))
+     &                   .OR.(MUF.GT.MPRIOR(J)%BOUND(2))
+           END IF
+        END DO
+c<<< [MOD M035]
         DO I = 1,N
           IF (P(I).NE.P(I)) TEST = .TRUE.
         END DO
 c        if (test) stop
+c>>> [MOD G013] Gaia : parallaxe strictement positive, comme dans
+c    RATIO_PRIORS (indice suivant N : juste aux deux passages du L-M)
+        IF (ISDATA(4)) TEST = TEST.OR.(P(N-NGAIA+4).LE.0.d0)
+c<<< [MOD G013]
+c>>> [MOD G018] Parallaxe libre strictement positive
+        IF (PLXLIB) TEST = TEST.OR.(P(IPLX(N)).LE.0.d0)
+c<<< [MOD G018]
         END    
 C
       
@@ -1801,7 +2016,11 @@ C
 
         INTEGER*4       N               ! Dimension of parameter space
 
-        REAL*8, DIMENSION(NPAR) :: P    ! Parameters
+c>>> [MOD M022] B19 : P a la dimension N du L-M en cours (N = NPAR-1 au
+c    premier passage sans jitter)
+c    AVANT :         REAL*8, DIMENSION(NPAR) :: P    ! Parameters
+        REAL*8, DIMENSION(N) :: P       ! Parameters
+c<<< [MOD M022]
         INTEGER*4 ::    I,DKAL
         REAL*8 ::       R,              ! Random number
      &                  LAMBDA          ! Mean longitude at T0
@@ -1837,11 +2056,21 @@ C
            P(DKAL+6) = COS(LAMBDA)/PLA(I)%PER
            P(DKAL+7) = SIN(LAMBDA)/PLA(I)%PER
         END DO
-        IF (RADVEL) THEN
+c>>> [MOD M006] B4 : V0 et jitter n'existent qu'avec ISDATA(2)
+c    AVANT :  IF (RADVEL) THEN
+        IF (ISDATA(2)) THEN
+c<<< [MOD M006]
            P(NEL*NPLA+1) = STAR%V0
-           IF (JITNUM.EQ.1) P(NEL*NPLA+2) = LOG(STAR%SIGJV)
+c>>> [MOD M022] B19 : pas de jitter au premier passage, masse en P(N)
+c    AVANT :            IF (JITNUM.EQ.1) P(NEL*NPLA+2) = LOG(STAR%SIGJV)
+           IF ((JITNUM.EQ.1).AND.(N.EQ.NPAR))
+     &          P(NEL*NPLA+2) = LOG(STAR%SIGJV)
+c<<< [MOD M022]
         END IF
-        IF (MULTIPLA) P(NPAR) = LOG(STAR%MASS)        
+c>>> [MOD M022] B19 : pas de jitter au premier passage, masse en P(N)
+c    AVANT :         IF (MULTIPLA) P(NPAR) = LOG(STAR%MASS)        
+        IF (MULTIPLA) P(N) = LOG(STAR%MASS)
+c<<< [MOD M022]
         END    
         
 C     
@@ -1882,6 +2111,13 @@ C
         INTEGER*4 ::    I,J,K,KM,IM          
 c
         IF (MULTIPLA) MSTAR = EXP(P(N))
+c>>> [MOD M014] Prior logarithmique par defaut sur m0 : -2*ln(1/m0)
+c    = +2*ln(m0) = +2*P(N), derivee 2 par rapport a P(N)
+        IF (MULTIPLA) THEN
+           FMAP = FMAP+2.d0*P(N)
+           DFMAP(N) = DFMAP(N)+2.d0
+        END IF
+c<<< [MOD M014]
 
         DO I = 1,NPLA
           IM = NEL*(I-1)
@@ -1930,8 +2166,12 @@ c...  Taking into account priors on masses in FMAP (-2*ln(prior(m)))
                     FF2 = FF1*MPRIOR(J)%BCOF(K)*MDYN(K)/MUF
                     KM = NEL*(K-1)
                     D2LMUF(IM+1,KM+1) = -9.d0*FF2
-                    D2LMUF(IM+1,KM+6) = -6.d0*PER2(K)*P(KM+6)
-                    D2LMUF(IM+1,KM+7) = -6.d0*PER2(K)*P(KM+7)
+c>>> [MOD M054] C9 : facteur FF2 manquant (le terme symetrique l'a)
+c    AVANT :                    D2LMUF(IM+1,KM+6) = -6.d0*PER2(K)*P(KM+6)
+c    AVANT :                    D2LMUF(IM+1,KM+7) = -6.d0*PER2(K)*P(KM+7)
+                    D2LMUF(IM+1,KM+6) = -6.d0*FF2*PER2(K)*P(KM+6)
+                    D2LMUF(IM+1,KM+7) = -6.d0*FF2*PER2(K)*P(KM+7)
+c<<< [MOD M054]
                     D2LMUF(IM+6,KM+1) = -6.d0*FF2*PER2(I)*P(IM+6)
                     D2LMUF(IM+7,KM+1) = -6.d0*FF2*PER2(I)*P(IM+7)
                     D2LMUF(IM+6,KM+6) = -4.d0*FF2*PER2(I)*PER2(K)*
@@ -1988,7 +2228,10 @@ c...  Idem for semi-major axis
           DFMAP(IM+7) = DFMAP(IM+7)-2.d0*P7*PER2(I)
           D2FMAP(IM+6,IM+6) = D2FMAP(IM+6,IM+6)
      &                    +2.d0*(P6*P6-P7*P7)*PER2(I)*PER2(I)
-          D2FMAP(IM+7,IM+7) = D2FMAP(IM+6,IM+6)
+c>>> [MOD M054] C9 : partir de la case (7,7), pas de (6,6)
+c    AVANT :          D2FMAP(IM+7,IM+7) = D2FMAP(IM+6,IM+6)
+          D2FMAP(IM+7,IM+7) = D2FMAP(IM+7,IM+7)
+c<<< [MOD M054]
      &                    +2.d0*(-P6*P6+P7*P7)*PER2(I)*PER2(I)          
           D2FMAP(IM+6,IM+7) = D2FMAP(IM+6,IM+7)
      &                    +4.d0*P6*P7*PER2(I)*PER2(I)
@@ -2008,3 +2251,57 @@ c...        and related derivatives
         END DO
         END
       
+c>>> [MOD G002] Gaia : point de depart des parametres Gaia
+C
+C -----------------------------------------------------------------------------
+C       Gaia : starting values of the Gaia parameters, orbits fixed
+C       (linear least squares, see GAIA_LINFIT in gaia.f)
+C -----------------------------------------------------------------------------
+C
+        SUBROUTINE GAIA_START(P)
+
+        USE DATA
+
+        IMPLICIT NONE
+
+        REAL*8, DIMENSION(NPLA) ::
+     &                  A,TP,NN,EXC,EXQ,CW,SW,CP,SP, ! Elements, as in
+     &                  CI2,SI2,COM,SOM,CO,SO,CI,SI, ! CHI2SEUL
+     &                  MUF,            ! Planet masses
+     &                  MFRAC,          ! Fractional masses
+     &                  POSX,POSY       ! Fitted positions
+        REAL*8, DIMENSION(2,NPLA) ::
+     &                  E1,E2           ! Vecteurs de la base propre
+        REAL*8 ::       P(NPAR),        ! Parameters (MCMC)
+     &                  SIGMA,          ! Cumulative mass
+     &                  SX(STAR%NDATAS),! Star / barycentre (AU)
+     &                  SY(STAR%NDATAS)
+        INTEGER*4 ::    K,I
+
+        CALL ELEMENTS(P(1:NPAR),NN,A,EXC,EXQ,CW,SW,CI2,SI2,CP,SP,
+     &                                  CI,SI,COM,SOM,CO,SO,TP,MUF)
+        SIGMA = EXP(P(NPAR))
+        DO I = 1,NPLA
+           SIGMA = SIGMA+MUF(I)
+           MFRAC(I) = MUF(I)/SIGMA
+        END DO
+        IF (RADVEL) THEN
+           E1(1,:) = COM*CO-SOM*CI*SO
+           E1(2,:) = COM*SO+SOM*CI*CO
+           E2(1,:) = -SOM*CO-COM*CI*SO
+           E2(2,:) = -SOM*SO+COM*CO*CI
+        ELSE
+           E1(1,:) = CI2*CW+SI2*CP
+           E1(2,:) = CI2*SW-SI2*SP
+           E2(1,:) = -CI2*SW-SI2*SP
+           E2(2,:) = CI2*CW-SI2*CP
+        END IF
+        DO K = 1,STAR%NDATAS
+           CALL POSFITS(STAR%TAS(K),
+     &                 NN,A,EXC,EXQ,E1,E2,TP,MFRAC,POSX,POSY)
+           CALL GAIA_STAR(POSX,POSY,MFRAC,SX(K),SY(K))
+        END DO
+        CALL GAIA_LINFIT(SX,SY,P(NPAR-NGAIA:NPAR-1))
+
+        END
+c<<< [MOD G002]

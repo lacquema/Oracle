@@ -1,0 +1,22 @@
+[build-system]
+requires = ["setuptools>=77"]   # bdist_wheel inside setuptools (setup.py)
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "oracle-orbits"
+version = "0.1.0b1"
+description = "Orbital fits by MCMC (Hervé Beust and Antoine Lacquement): prepares and follows the Fortran"
+license = "BSD-3-Clause AND OFL-1.1 AND LicenseRef-Oracle-Artwork"
+license-files = ["LICENSE", "site/assets/fonts/OFL-*.txt", "site/assets/LICENSE-ARTWORK.txt"]
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = []
+
+[project.scripts]
+oracle = "oracle.cli:main"
+
+[tool.setuptools]
+packages = ["oracle"]
+
+[tool.setuptools.package-data]
+oracle = ["bin/*", "site/**/*"]   # the Fortran programs, compiled by setup.py

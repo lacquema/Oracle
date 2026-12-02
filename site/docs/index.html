@@ -1,0 +1,666 @@
+<!doctype html>
+<html lang="en" data-root="../">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Oracle Documentation</title>
+  <link rel="icon" href="../assets/img/icon.svg" type="image/svg+xml">
+  <link rel="icon" href="../assets/img/favicon-32.png" sizes="32x32" type="image/png">
+  <link rel="apple-touch-icon" href="../assets/img/apple-touch-icon.png">
+  <link rel="manifest" href="../manifest.webmanifest">
+  <script>try{var t=localStorage.getItem('oracle-theme');if(t)document.documentElement.dataset.theme=t}catch(e){}try{var v=+localStorage.getItem('oracle-nav')||0,k=(performance.getEntriesByType('navigation')[0]||{}).type;localStorage.removeItem('oracle-nav');if(!(Date.now()-v<1e4||((k==='back_forward'||k==='reload')&&Date.now()-(+localStorage.getItem('oracle-left')||0)<3e3))){sessionStorage.clear();var h=new URL((document.documentElement.dataset.root||'./')+'index.html',location.href);if(matchMedia('(display-mode: standalone)').matches&&h.pathname!==location.pathname&&h.pathname.replace(/index\.html$/,'')!==location.pathname)location.replace(h.href)}}catch(e){}</script>
+  <link rel="preload" href="../assets/fonts/Cinzel.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="../assets/css/style.css">
+</head>
+<body data-page="docs">
+<header class="site-header">
+  <div class="bar">
+    <a class="brand" href="../index.html" aria-label="Oracle home">
+      <img class="logo-light" src="../assets/img/logo-light.svg" alt="Oracle" width="132" height="28">
+      <img class="logo-dark" src="../assets/img/logo-dark.svg" alt="Oracle" width="132" height="28">
+    </a>
+    <button class="menu-toggle" aria-expanded="false" aria-controls="site-nav">Menu</button>
+    <nav class="nav" id="site-nav"><a href="../docs/index.html" aria-current="page">Documentation</a><a href="../prepare.html">Prepare</a><a href="../follow.html">Follow</a><a href="../analyse.html">Analyze</a></nav>
+    <button class="theme-toggle" title="Switch light / dark theme" aria-label="Switch theme"></button>
+  </div>
+</header>
+<main>
+  <h1>Documentation</h1>
+  <div class="note warn small">Draft. Sections marked <span class="badge">planned</span> describe tools that are not written yet.</div>
+  <div class="docs">
+    <nav aria-label="Contents">
+      <a href="#overview">Overview</a>
+      <a href="#install">Installation</a>
+      <a href="#commands">Commands</a>
+      <a href="#workflow">Workflow</a>
+      <a href="#model">Model</a>
+      <a href="#priors">Priors</a>
+      <a href="#parametrisation">Parametrisation</a>
+      <a href="#conventions">Conventions</a>
+      <a href="#parameters">Parameter file</a>
+      <a href="#data">Data files</a>
+      <a href="#example">Example systems</a>
+      <a href="#gaia">Gaia epoch astrometry</a>
+      <a href="#outputs">Output files</a>
+      <a href="#reading">Reading the results</a>
+      <a href="#reproducibility">Reproducibility</a>
+      <a href="#privacy">Your data</a>
+      <a href="#app">Install as an app</a>
+    </nav>
+
+    <article>
+      <section id="overview">
+        <h2>Overview</h2>
+        <p><span class="oracle">Oracle</span> fits orbits to real data and simulates the dynamics of planetary and multiple star systems <span class="badge">planned</span>. Both activities follow the same path (prepare, run, follow, analyze).</p>
+        <p>The fit adjusts Keplerian orbits to relative astrometry, radial velocities and Gaia epoch astrometry. A Levenberg-Marquardt fit gives a starting point; an MCMC then samples the posterior distribution of the orbital elements, masses and other parameters.</p>
+        <p>The orbits are computed in universal variables, suited to very eccentric, poorly covered, or unbound orbits, and each orbit is sampled in the <a href="#parametrisation">parametrisation</a> that suits its data. Classical elliptic elements, the former model, are still run from parameter files that ask for them.</p>
+      </section>
+
+      <section id="install">
+        <h2>Installation</h2>
+        <p>Preparing and analyzing a fit or a simulation need nothing but this site. Running one needs the <code>oracle</code> command on the computer that computes, and following it is easiest with <code>oracle serve</code>, which that command also gives. Two steps, once.</p>
+        <ol>
+          <li><strong>Install the command</strong> (Python 3.11 or later). It comes precompiled for macOS and Linux. Oracle goes into a Python environment of its own, which keeps it apart from the Python of the system (most systems refuse a plain <code>pip install</code> there). Two ways.
+            <ul>
+              <li><strong>With pipx</strong>, the simplest. pipx makes the environment by itself, and <code>oracle</code> works in any terminal.
+                <pre><code>pipx install oracle-orbits          # on macOS, pipx comes with brew install pipx
+pipx upgrade oracle-orbits          # to update</code></pre></li>
+              <li><strong>In an environment of your own</strong>, to have other Python packages next to it.
+                <pre><code>python3 -m venv ~/oracle-env
+source ~/oracle-env/bin/activate     # in each new terminal, before using oracle
+pip install oracle-orbits
+pip install --upgrade oracle-orbits  # to update</code></pre></li>
+            </ul>
+            The compiled programs and the pages of the site stay in that environment. Removing it removes them, but never your runs, which are in your own folders.</li>
+          <li><strong>Let the system start <code>oracle serve</code></strong> at each login, in the background, without a terminal. The first <code>oracle run</code> in a terminal offers it (once), or at any time
+            <pre><code>oracle serve start --login</code></pre>
+            Then <code>oracle open</code> opens Oracle in your browser. Install it as an app if you like (<a href="#app">see below</a>). When Oracle is updated, <code>oracle serve</code> starts again by itself with the new code, and the runs under way go on. All the commands are listed <a href="#commands">below</a>.</li>
+        </ol>
+        <p><strong>New versions.</strong> <code>oracle serve</code> asks PyPI for the last version of Oracle, once a day at most, and the pages it serves say when there is a newer one. Nothing is installed by itself. <strong>Update</strong> there, or <code>oracle update</code> in a terminal, installs the program and the pages together. Nothing about you or your data is sent. To never ask, set <code>ORACLE_NO_UPDATE_CHECK=1</code> before <code>oracle serve start</code>.</p>
+        <p><strong>The port.</strong> <code>oracle serve</code> and your browser meet on a port of your computer, 8765 unless you choose another. If another program, or another user of a shared server, already holds it, <code>oracle serve</code> takes the next free port, says so, and keeps it. <code>oracle serve start --port 8766</code> chooses one yourself, kept as well. <code>oracle open</code> always finds the right one, and <code>oracle serve status</code> gives yours and lists those of other users. The address, its bookmarks and the installed app belong to their port, so install the app again after a change.</p>
+        <table>
+          <tr><th>System</th><th>What to do</th></tr>
+          <tr><td>macOS, Linux</td><td>The two steps above.</td></tr>
+          <tr><td>Windows</td><td>Install WSL first (in PowerShell, <code>wsl --install</code>), then the two steps above in WSL. <code>oracle serve start --login</code> starts it with Windows, and the Windows browser opens <code>http://localhost:8765</code> as usual.</td></tr>
+          <tr><td>Computing server</td><td>Only the first step. Run <code>oracle serve start</code> there when you want to follow your runs. It goes to the background and outlives the ssh session, until <code>oracle serve stop</code>. Bring it to your laptop through an SSH tunnel, <code>ssh -L 8765:localhost:8765 server</code> (with the port <code>oracle serve</code> gives, if not 8765). Then open <code>http://localhost:8765</code> on the laptop.</td></tr>
+        </table>
+        <p><code>oracle serve</code> answers only on its own computer. It reads the folders you add on the Follow page, and the files you choose in its chooser, never anything else. It keeps the folders by their path in <code>~/.oracle/folders.json</code>, with its log (<code>~/.oracle/serve.log</code>). To keep them in another folder, set <code>ORACLE_HOME</code> to it before <code>oracle serve start --login</code>. Without it, the Follow page still reads a folder you choose, but only Chrome and Edge keep it from one visit to the next.</p>
+        <p>With <code>oracle serve</code>, the Follow, Prepare and Analyze pages choose files and folders in a chooser of Oracle, the same in every browser. It goes back where you were, lists the folders added on Follow, tells which folders are runs, and grays the files the page cannot read. The page then knows where the files are, which lets Prepare start a fit. Without <code>oracle serve</code>, the pages use the chooser of the system.</p>
+        <p>Where no precompiled version fits, pip compiles the Fortran itself (gfortran and make needed, on macOS <code>brew install gcc</code>), which takes about a minute. To force it, add <code>--no-binary oracle-orbits</code> to the install command. To change the Fortran yourself, clone the code and run <code>pip install -e .</code> in it, in an environment of your own, and <code>oracle</code> then uses the programs of the clone, rebuilt with <code>make compile</code>.</p>
+      </section>
+
+      <section id="commands">
+        <h2>Commands</h2>
+        <p>All the commands of <code>oracle</code>, in a terminal. <code>oracle --help</code>, or <code>oracle serve --help</code> and the like, says the same. A word between <code>&lt; &gt;</code> stands for what you give, <code>&lt;run&gt;</code> for the folder of a run (or its parameter file), <code>&lt;file.toml&gt;</code> for a parameter file.</p>
+        <table class="commands">
+          <tr><th>Command</th><th>What it does</th></tr>
+          <tr><td colspan="2"><strong>Runs</strong></td></tr>
+          <tr><td><code>oracle run &lt;file.toml&gt;</code></td><td>Runs a parameter file, in a folder of the run (<a href="#workflow">workflow</a>). From a terminal it gives the terminal back at once and goes on in the background, even once the terminal is closed. In a batch job (Slurm, OAR, PBS, LSF) it stays in the foreground.</td></tr>
+          <tr><td><code>oracle stop &lt;run&gt;</code></td><td>Stops a run, from any terminal that sees its folder. Past its burn-in, it saves its state first.</td></tr>
+          <tr><td><code>oracle continue &lt;run&gt;</code></td><td>Continues a stopped run from its last save, whenever you want.</td></tr>
+          <tr><td colspan="2"><strong>The pages</strong></td></tr>
+          <tr><td><code>oracle open</code></td><td>Opens Oracle in your default browser, and starts <code>oracle serve</code> first if it does not run.</td></tr>
+          <tr><td><code>oracle serve start</code></td><td>Starts the server of the pages now, in the background, until <code>oracle serve stop</code> or the computer stops. It lets the pages read your folders and start, stop and continue runs.</td></tr>
+          <tr><td><code>oracle serve status</code></td><td>A table of yours (running or stopped, started at each login or not, its port and address) and of those of the other users of the computer that run.</td></tr>
+          <tr><td><code>oracle serve stop</code></td><td>Stops it now. The runs under way go on. Started at login, it comes back at the next login.</td></tr>
+          <tr><td><code>oracle serve start --login</code></td><td>Starts it now and at each login, by the system (macOS, Linux, Windows through WSL), for good.</td></tr>
+          <tr><td><code>oracle serve stop --login</code></td><td>Stops it, and no longer at login.</td></tr>
+          <tr><td colspan="2"><strong>The version</strong></td></tr>
+          <tr><td><code>oracle update</code></td><td>Installs the last version of Oracle, if there is a newer one. Refused while a run goes on this computer.</td></tr>
+          <tr><td colspan="2"><strong>Options</strong></td></tr>
+          <tr><td><code>--foreground</code></td><td>With <code>run</code>, <code>continue</code> or <code>serve start</code>, keeps the terminal until the end (Ctrl-C then stops it).</td></tr>
+          <tr><td><code>--threads &lt;n&gt;</code></td><td>With <code>continue</code>, another number of threads than the one of the run.</td></tr>
+          <tr><td><code>--verbose</code></td><td>With <code>run</code> or <code>continue</code> in the foreground, shows all the Fortran writes.</td></tr>
+          <tr><td><code>--dry-run</code></td><td>With <code>run</code>, checks the parameter file and writes the folder of the run, without starting the Fortran.</td></tr>
+          <tr><td><code>--port &lt;port&gt;</code></td><td>With <code>serve start</code>, another port for Oracle, kept from then on (<a href="#install">the port</a>).</td></tr>
+          <tr><td><code>--version</code></td><td>The version of Oracle.</td></tr>
+        </table>
+      </section>
+
+      <section id="workflow">
+        <h2>Workflow</h2>
+        <ol>
+          <li><strong>Prepare</strong> a fit or a simulation on the <a href="../prepare.html">Prepare</a> page. Each run gets a folder of its own in the folder of the system, named after the run (<code>fit_2026-11-15/</code> by default), with its parameter file and a copy of the measurements it uses. Your data files stay whole in a <code>data</code> folder of the system.
+            <pre><code>my_system/
+  data/                  your data files, whole
+    astrometry_rel.csv
+    rv.csv
+  fit_2026-11-15/        a run
+    fit_2026-11-15.toml  its parameter file
+    astrometry_rel.csv   the measurements it uses
+    rv.csv
+    status.json, results.dat.gz, …  written by the run</code></pre>
+            A run folder holds all it needs, so it can be copied as it is to a server. To try a variant of a run, open its parameter file with <strong>Open a parameter file</strong>. The form is filled as it was, with the same seed and the run name <code>fit_2026-11-15_2</code>.</li>
+          <li><strong>Run</strong> it. With <code>oracle serve</code>, the <strong>Run</strong> button of Prepare asks for the folder of the system (the chooser can make a new folder) and the name of the run, shows what it will write there, writes your data files whole in its <code>data</code> folder (never over a different file of the same name) and the folder of the run, starts the fit in the background and opens Follow. Otherwise, <strong>Download</strong> gives <code>fit_2026-11-15.zip</code>, the folder of the run. Unzip it in the folder of the system and run it there, or on a server (in a batch script if needed).
+            <pre><code>oracle run fit_2026-11-15/fit_2026-11-15.toml</code></pre>
+            The results go into the folder of the run.
+            <ul>
+              <li><strong>Never overwritten.</strong> Running the same parameter file again makes <code>fit_2026-11-15_2/</code>, with a copy of the parameter file and of the measurements. A parameter file next to its data files, as before, works too. Its run goes into a new folder of its name, with a copy of both. The folder of a run, or one above it, can be renamed or moved while it runs.</li>
+              <li><strong>In the background.</strong> From a terminal, <code>oracle run</code> gives the terminal back as soon as the folder of the run is made, and closing the terminal, or leaving an ssh session, does not stop the run. What it says goes into <code>log.txt</code>, with what the Fortran writes. <code>--foreground</code> keeps the terminal until the run ends.</li>
+              <li><strong>Stop and continue.</strong> <code>oracle stop fit_2026-11-15</code> stops a run from any terminal that sees its folder, and <code>oracle continue fit_2026-11-15</code> continues it whenever you want. Past its burn-in, a few seconds after the start of the MCMC, a run saves its state as it stops (<code>dump.dat</code>), so nothing is computed twice. Asked earlier, <code>oracle stop</code> waits for the end of the burn-in. Stopped otherwise during the Levenberg-Marquardt, a run has nothing to save and can only be run again.</li>
+              <li><strong>On a computing server.</strong> In a batch job (Slurm, OAR, PBS, LSF), <code>oracle run</code> stays in the foreground by itself, so that the job lasts as long as the run. When the queue stops the job at its time limit, the run saves its state too, if the queue gives some seconds between its stop signal and the kill (Slurm gives 30&nbsp;s by default). A Slurm script, for instance
+                <pre><code>#!/bin/bash
+#SBATCH --time=48:00:00
+#SBATCH --cpus-per-task=8
+#SBATCH --signal=B:TERM@120        # the stop signal 2 min before the limit, for more margin
+exec oracle run fit_2026-11-15/fit_2026-11-15.toml   # exec, so that the signal reaches it</code></pre>
+                Then <code>oracle continue fit_2026-11-15</code>, in another job, takes it up again.</li>
+            </ul></li>
+          <li><strong>Follow</strong> it on the <a href="../follow.html">Follow</a> page. Add the folder of the system, or a folder holding several systems. Each folder is a zone that opens and closes, and closed still tells what its runs do. Each run shows its note, its setup, its steps and the version of the code it ran with, and opens in Analyze or in Prepare. A run that has said nothing for 2&nbsp;min while under way is shown as having no news (the computer slept, or the job was stopped). With <code>oracle serve</code>, <strong>Stop the run</strong> stops a run under way on that computer (as <code>oracle stop</code> would), and <strong>Continue the run</strong> continues a stopped run, both from the page. Otherwise they give the command to type. The trash icon moves the folder of a run to the Trash of that computer, where it can be put back. A run under way is stopped first.</li>
+          <li><strong>Analyze</strong> the results on the <a href="../analyse.html">Analyze</a> page, from Follow or by dropping <code>results.dat.gz</code> there. The file is read in the browser, and a sample of its orbits (50&#8239;000 by default) feeds every tool: the summary of the parameters, ready to copy in LaTeX, the orbits on the sky and against time with the data and their residuals, histograms in one and two dimensions, the corner plot, where a companion will be on a given date, and the Gaia transits. Every plot follows one selection. Drag across a histogram or draw around points to keep part of the orbits, or add conditions, including a measurement made elsewhere that weighs the orbits. Up to three families of orbits can be compared. Any formula of the parameters becomes a quantity of its own. Keys 1 to 8 open the tools, and pinching zooms. On the sky, an outer orbit is seen from the central body, so it carries the wobble that the inner orbits give that body. Every plot downloads as SVG (vector) or PNG (four times the screen size), always in day colors on white. For LaTeX, use the PNG with <code>pdflatex</code>, or turn the SVG into a PDF with Inkscape (<code>inkscape plot.svg --export-type=pdf</code>) or the <code>svg</code> package.</li>
+        </ol>
+      </section>
+
+      <section id="model">
+        <h2>Model</h2>
+        <p>The notations below are used everywhere in <span class="oracle">Oracle</span>, in the forms, the parameter file and the results.</p>
+        <p><strong>Central body.</strong> Choose one body as the reference of the system. It is called the central body and has index 0 (mass <em>m</em><sub>0</sub>), for example the star of a planetary system or one of the stars of a multiple system. The companions are numbered 1, 2, … and defined from it, in Jacobi coordinates. Companion <em>k</em> orbits the center of mass of the central body and of companions 1 to <em>k</em> − 1. The positions and velocities measured are those of the companions relative to the central body, so the orbit of an outer companion seen from the central body wobbles with the inner orbits.</p>
+        <p>Each companion <em>k</em> has a Keplerian orbit in its Jacobi coordinates, described by these elements.</p>
+        <table class="elements">
+          <tr><th>Symbol</th><th>Meaning</th><th>Unit</th></tr>
+          <tr><td><em>m</em></td><td>Mass of the companion</td><td>M<sub>jup</sub> or M<sub>sun</sub></td></tr>
+          <tr><td><em>a</em></td><td>Semi-major axis</td><td>au</td></tr>
+          <tr><td><em>q</em></td><td>Periastron distance, <em>q</em> = <em>a</em>(1 − <em>e</em>), used instead of <em>a</em> with universal variables since it stays defined for unbound orbits</td><td>au</td></tr>
+          <tr><td><em>e</em></td><td>Eccentricity, below 1 with elliptic elements, any value with universal variables, for an orbit in a <a href="#ptyp-cart">Cartesian parametrisation</a> (a resolved orbit seen on a partial arc), below 1 in the others</td><td></td></tr>
+          <tr><td><em>i</em></td><td>Inclination</td><td>°</td></tr>
+          <tr><td>Ω</td><td>Longitude of the ascending node (see the <a href="#conventions">conventions</a>)</td><td>°</td></tr>
+          <tr><td>ω</td><td>Argument of periastron</td><td>°</td></tr>
+          <tr><td><em>t</em><sub>p</sub></td><td>Time of a periastron passage</td><td>MJD</td></tr>
+          <tr><td><em>P</em></td><td>Period, set by <em>a</em> and the masses inside the orbit, <em>P</em><sup>2</sup> = 4π<sup>2</sup><em>a</em><sup>3</sup> / G(<em>m</em><sub>0</sub> + … + <em>m</em><sub><em>k</em></sub>)</td><td>days</td></tr>
+          <tr><td>β</td><td>With Gaia data, the fraction of the G-band flux that comes from the companion (0 for a dark companion)</td><td></td></tr>
+        </table>
+        <h3 id="masses">What fixes the masses</h3>
+        <p>The data never weigh a body directly. They measure the size of an orbit and its period, and Kepler’s third law turns them into a mass. Which masses come out depends on which motions are seen.</p>
+        <table>
+          <tr><th>Data</th><th>Motion seen</th><th>What they fix</th></tr>
+          <tr><td>Relative astrometry</td><td>the companion around the central body, in mas (in au with the distance)</td><td>the total mass inside each orbit, <em>m</em><sub>0</sub> + … + <em>m</em><sub><em>k</em></sub>, not how it splits, but for the differences of these totals and the pull of the companions on the central body (below)</td></tr>
+          <tr><td>Relative radial velocities</td><td>the companion around the central body, in km/s</td><td>the total mass times sin<sup>3</sup> <em>i</em>, the total mass once <em>i</em> is known (from relative astrometry or Gaia)</td></tr>
+          <tr><td>Absolute radial velocities, Gaia</td><td>the central body around the center of mass</td><td>only the mass function <em>m</em><sup>3</sup> / (<em>m</em><sub>0</sub> + <em>m</em>)<sup>2</sup> (times sin<sup>3</sup> <em>i</em> with velocities alone)</td></tr>
+          <tr><td>Both kinds</td><td>both motions</td><td>every mass, from the ratio of the two orbits, once the size of the relative orbit is known, from relative astrometry (with the <a href="#distance">distance</a>, given, or measured by Gaia or by relative radial velocities) or from relative radial velocities with Gaia</td></tr>
+        </table>
+        <p><strong>Why a prior is needed with the data of the central body alone.</strong> The mass function is one equation for two masses. Every pair (<em>m</em><sub>0</sub>, <em>m</em>) on its curve fits the data exactly as well, up to infinite masses. For Gaia BH3, whose mass function is 33.2 M<sub>sun</sub>, a star of 0.1, 0.76 or 10 M<sub>sun</sub> gives a companion of 33.4, 34.7 or 48.4 M<sub>sun</sub>. The data still say much, since the companion is at least 33 M<sub>sun</sub> whatever the star, but not where on the curve the system sits. Without a prior, the L-M has no minimum to reach and the chains of the MCMC drift along the curve without converging. So Prepare and <code>oracle run</code> refuse such a run without a prior on a mass, most often that of the central body, known from its spectrum. Prepare says so above the parameter file, with the priors that would do, and the quick fit waits for one.</p>
+        <p><strong>Which mass.</strong> With Gaia, which sees the orbit of the central body on the sky and so its inclination, a prior on any one mass, or on the total mass, fixes all the others. The mass function then ties <em>m</em><sub>0</sub> and <em>m</em> without sin <em>i</em>, and with several companions each orbit ties its companion to the mass inside it. With radial velocities alone, the inclination stays free. A prior on <em>m</em><sub>0</sub> then gives <em>m</em> sin <em>i</em>, and <em>m</em> itself follows from the prior on <em>i</em> (isotropic orbits). A prior on a companion or on the total mass gives a run too, but the central mass then moves with <em>i</em> and is hardly learnt, so the usual choice there is <em>m</em><sub>0</sub>, known from the spectrum.</p>
+        <p><strong>Companions seen in relative data only.</strong> With one orbit, only the total mass <em>m</em><sub>0</sub> + <em>m</em><sub>1</sub> is fitted, so a prior on the masses bears on it (Prepare and <code>oracle run</code> refuse one on <em>m</em><sub>0</sub> or <em>m</em><sub>1</sub> alone). With several, the data still weigh the mass inside each orbit, so each outer companion as the difference of two of these totals, which is loose for a light companion far out, and <em>m</em><sub>0</sub> apart from <em>m</em><sub>1</sub> only through the pull of the companions on the central body, which moves the positions of the outer ones. No prior is needed, but some masses may be hardly weighed. The quick fit measures how well each one is, and Prepare warns for those known to worse than 50&nbsp;%: a prior on them, or data of the central body, fixes them. On the example with two companions, relative astrometry alone gives <em>m</em><sub>1</sub> to ±49&nbsp;% and hardly weighs <em>m</em><sub>2</sub> (7.6&nbsp;M<sub>jup</sub> out of 1.05&nbsp;M<sub>sun</sub> inside its orbit), while the radial velocities of the central body bring both to a few percent.</p>
+        <p><strong>What Prepare imposes.</strong> Only what the run cannot do without: a prior on a mass with the data of the central body alone, and the distance with relative astrometry when neither the data nor a prior on a mass fix it. Each is an error above the parameter file, which names the priors that would do, and goes away once one is given. The rest is warned of, not refused. The first guesses, the parallax when it is fitted and the central mass, which gives the period of the starting orbit, are filled by the quick fit or from a prior, so that there is nothing to type once the quick fit runs, but for the mass of a companion that the data do not weigh (one orbit in relative data alone, where only the total mass is fitted), which the run still needs to start from. The run needs the seven values of every orbit, whatever the method.</p>
+        <p><strong>In the quick fit.</strong> The quick fit of Prepare uses the priors of the form as the run does, and fills the central mass of the first guess, from a prior on it when there is one, else from the data. With the data of the central body alone, it needs a prior on a mass (or a central mass you type), fits the central mass too when the prior bears on another mass, and the companion mass follows from the motion of the star. With relative astrometry and a prior on a mass that fixes its scale, it fits the parallax, the dynamical parallax, and fills the parallax of First guess. With radial velocities alone, it starts from <em>i</em> = 60°, which they cannot correct. Relative astrometry seen at a few dates can also be fitted by an orbit that makes several turns between them, with a much shorter period and so a much larger mass (an alias of the sampling). Such orbits are not hidden. When several orbits fit the data about as well, Prepare says so and lists them in a window, the first being the one that agrees with the priors, then the lightest of those that fit as well. Choosing another one only changes where the run starts.</p>
+        <h3 id="weigh">What the data and the priors weigh</h3>
+        <p>A click on the message of the quick fit, in <a href="../prepare.html">Prepare</a>, opens its χ², then for each orbit its period, its size and its eccentricity, which tell whether the data cover it, and the masses and the parallax, each with the uncertainty that the data and the priors give it, in its unit and relative in parentheses, for instance <em>m</em><sub>1</sub> 45 ± 22&nbsp;Mjup (49&nbsp;%). It tells, before any run, which masses the data fix, which ones a prior would help, and what a prior on the distance or on a mass is worth. An orbit whose period or eccentricity the data hardly constrain is said to be covered in part, without the uncertainties of its elements, which mean little there (another minimum may fit as well). Its mass is still given when the data weigh it, since the motion of the central body or a prior can weigh it all the same.</p>
+        <p><strong>How.</strong> At the best orbit of the quick fit, the derivatives of every residual (each measurement minus the model, over its uncertainty, and each prior as a residual too) with respect to the parameters give the curvature of the χ². Its inverse is the covariance of the parameters, the Laplace approximation, the same as the errors that the Levenberg-Marquardt fit of the run prints. The masses and a fitted parallax are fitted in logarithm, so their standard deviation is directly a relative uncertainty. With relative data of one orbit alone, only the total mass is fitted, and it is the one given. A prior on the distance counts as in the run, the parallax fitted and held by it, so that a normal law passes its uncertainty on to the masses (three times larger, the masses going as the cube of the distance) and a fixed one passes none.</p>
+        <p><strong>Checked against the run.</strong> On the examples of this site, the uncertainties of the quick fit and of the L-M of <code>oracle run</code> agree. Relative astrometry of two orbits with the distance fixed, <em>m</em><sub>0</sub> ±2.2&nbsp;% and <em>m</em><sub>1</sub> ±49 against ±48&nbsp;%, <em>m</em><sub>2</sub> not weighed by either. With the radial velocities of the central body, ±0.28 and ±0.29 against ±0.28&nbsp;%. Gaia with a prior of 10&nbsp;% on <em>m</em><sub>0</sub>, <em>m</em><sub>1</sub> ±6.8 against ±7.0&nbsp;% and the parallax ±0.06&nbsp;%. One orbit with a prior on the total mass, the total ±4.1&nbsp;% and the parallax ±1.4&nbsp;% on both sides. The same orbit with the distance at 30 ± 1&nbsp;pc instead, the total ±10.0&nbsp;% and the parallax ±3.3&nbsp;% on both sides.</p>
+        <p><strong>Its limits.</strong> It is local, so it says nothing of other solutions (the window of the solutions does) and is only roughly right when the posterior is far from Gaussian. Beyond some ±70&nbsp;% it no longer tells how loosely a mass is weighed, and Prepare says only that it is hardly constrained. The quick fit has no jitter, so with data noisier than their error bars the uncertainties of the run are larger. The MCMC of the run gives the real ones.</p>
+        <h3 id="distance">The distance</h3>
+        <p>The distance turns the positions measured in mas into au, and through Kepler’s law into masses, which go as the cube of the distance. One question decides what <span class="oracle">Oracle</span> does with it, whether the data measure it.</p>
+        <table>
+          <tr><th>The data…</th><th>For example</th><th>You give</th><th>The run</th></tr>
+          <tr><td><strong>measure it</strong></td><td>Gaia, or relative astrometry with relative radial velocities of the companion (the positions give <em>a</em> in mas, the velocities <em>a</em> sin <em>i</em> in au), or relative astrometry with a prior on a mass that fixes its scale (below)</td><td>nothing, or an outer measurement of it as a prior</td><td>fits the parallax, freely or with your prior</td></tr>
+          <tr><td><strong>need it without measuring it</strong></td><td>relative astrometry alone, or with radial velocities of the central body, without such a prior on a mass (only the product of <em>a</em> and the parallax is seen)</td><td>its prior, fixed (a value) or normal (a value and its uncertainty), or a prior on a mass that fixes the scale</td><td>fixed, its uncertainty kept out of the masses, or following your prior, which the data do not change, its uncertainty passed on to the masses</td></tr>
+          <tr><td><strong>do not use it</strong></td><td>radial velocities only, which give the orbit in au directly</td><td>nothing, or a distance for the results</td><td>nothing, the distance only goes with the results</td></tr>
+        </table>
+        <p><strong>A prior on a mass instead of the distance.</strong> Relative astrometry gives the orbit in mas and its period, so Kepler’s law ties the mass inside the orbit to the parallax, <em>M</em> = (<em>a</em><sub>mas</sub>/ϖ)<sup>3</sup>/<em>P</em><sup>2</sup> (in Msun, years and au). A prior on that mass thus fixes the parallax, the dynamical parallax, ϖ = <em>a</em><sub>mas</sub>/(<em>M P</em><sup>2</sup>)<sup>1/3</sup>, three times more precisely than the mass, σ<sub>ϖ</sub>/ϖ = σ<sub><em>M</em></sub>/3<em>M</em> (a total mass known to 3&nbsp;% gives the parallax to 1&nbsp;%). It holds the same information as a prior on the distance. With relative astrometry alone, the prior must bear on a mass that the positions weigh, the total mass, or more generally one with the same coefficient for <em>m</em><sub>0</sub> and <em>m</em><sub>1</sub>. With radial velocities of the central body too, which weigh every mass up to the scale, a prior on any mass does, <em>m</em><sub>0</sub> most often. The parallax is then fitted, without a prior on it, from the parallax of First guess.</p>
+        <p><strong>In Prepare,</strong> the prior on the distance is in the box Priors, with those on the masses. When the data need one, an error above the parameter file says so, with the priors that would do (on the distance, or on a mass that fixes the scale). The <strong>+</strong> of the box adds a prior at any time, and <strong>Distance</strong> in its menu, beside the masses, makes it a prior on the distance (one at most). When the data measure the distance, the parallax of First guess, filled by the quick fit, is only where the run starts. When they do not use it, the prior does not change the fit and gives the distance of the results. A prior added to Gaia must come from elsewhere (a cluster, another catalog), since a parallax of Gaia itself would count the same measurements twice.</p>
+        <p><strong>In the parameter file,</strong> the prior is a table of its own, in pc or mas.</p>
+        <pre><code>[priors.distance]
+law = "normal"              # or "fixed", with value = …
+mean = 30
+sigma = 0.3
+unit = "pc"</code></pre>
+        <p>When the data measure the distance, or a prior on a mass fixes it, <code>[system]</code> gives the parallax to start from, <code>parallax = 33.2  # mas</code>. Without astrometry, nothing is needed. The former key <code>[system] distance = { value = 30, unit = "pc", uncertainty = 0.3 }</code> is still read. A prior given where the data do not use the distance does not change the fit, and <code>log.txt</code> says so.</p>
+      </section>
+
+      <section id="priors">
+        <h2>Priors</h2>
+        <p>The prior is the knowledge of the system before the data. <span class="oracle">Oracle</span> sets it on the physical quantities, the elements of each orbit and the global parameters, and not on the parameters that the chains move in (<a href="#parametrisation">parametrisation</a>). The Jacobian of the change of variables carries it from one to the other, so the prior is the same whatever the parametrisation, and it is generally not uniform in the parameters sampled. It is the product of four factors, the default prior below, the priors you give on the masses and the distance, the prior of the unbound orbits, and the allowed ranges.</p>
+        <h3 id="default-prior">The default prior</h3>
+        <p>It says only what holds for any system, that the scale of an orbit is unknown by orders of magnitude, that its orientation is random, and that the system is seen at any moment of its orbit.</p>
+        <table>
+          <tr><th>Quantity</th><th>Prior</th><th>Meaning</th></tr>
+          <tr><td><em>a</em>, or <em>q</em> with universal variables</td><td>log-uniform, a density 1/<em>a</em></td><td>no preferred scale</td></tr>
+          <tr><td><em>P</em>, or <em>P<sub>q</sub></em> with universal variables (the period of a circular orbit of radius <em>q</em>)</td><td>log-uniform, a density 1/<em>P</em></td><td>no preferred time scale, so with <em>a</em> no preferred mass inside the orbit</td></tr>
+          <tr><td><em>e</em></td><td>uniform in its range</td><td></td></tr>
+          <tr><td><em>i</em></td><td>a density sin <em>i</em></td><td>orbital planes oriented at random</td></tr>
+          <tr><td>Ω, ω</td><td>uniform</td><td></td></tr>
+          <tr><td><em>t</em><sub>p</sub></td><td>uniform mean anomaly, a density 1/<em>P</em> per day of <em>t</em><sub>p</sub> for a bound orbit</td><td>the system seen at any moment of its orbit, more often near the apoastron where it moves slowly (Kepler’s second law)</td></tr>
+          <tr><td><em>m</em><sub>0</sub>, when the masses are fitted apart</td><td>log-uniform</td><td>the masses of the companions follow from their orbits</td></tr>
+          <tr><td>Offset of the radial velocities</td><td>uniform</td><td></td></tr>
+          <tr><td>Jitter <em>σ</em><sub>jit</sub></td><td>a density 1/(<em>σ</em><sub>jit</sub> + <em>σ</em><sub>0</sub>), <em>σ</em><sub>0</sub> = 0.1&nbsp;km/s for radial velocities, 0.01&nbsp;mas for Gaia</td><td>log-uniform above <em>σ</em><sub>0</sub>, flat below, so that no jitter at all stays possible</td></tr>
+          <tr><td>Position, proper motion and parallax of Gaia</td><td>uniform</td><td>the values of the catalog only start the fit</td></tr>
+        </table>
+        <p>An unbound orbit (<em>e</em> ≥ 1, universal variables) has no period. Its phase takes the density 1/<em>P<sub>q</sub></em> per day of <em>t</em><sub>p</sub>, times the weight of a passing star (<a href="#bound">bound or unbound</a>).</p>
+        <h3 id="mass-priors">Priors on the masses</h3>
+        <p>A prior bears on a mass or on a sum of masses (its coefficients, the central body first, so <code>1 0</code> for <em>m</em><sub>0</sub>, <code>1 1</code> for <em>m</em><sub>0</sub> + <em>m</em><sub>1</sub>). Its law is one of these.</p>
+        <ul>
+          <li><strong>Normal</strong>, a mean and a standard deviation, for a mass measured otherwise.</li>
+          <li><strong>Log-normal</strong>, the same in logarithm, for a relative uncertainty.</li>
+          <li><strong>Uniform</strong>, a lower and an upper bound, flat between them and excluded outside. This is an allowed range for a mass, as for <em>a</em>, <em>e</em> and <em>P</em>.</li>
+          <li><strong>Fixed</strong>, one value (a normal law of relative width 10<sup>−6</sup>).</li>
+        </ul>
+        <p><strong>A range of mass and the ranges of <em>a</em> and <em>P</em>.</strong> Kepler’s law ties the mass inside an orbit to <em>a</em> and <em>P</em>, so the ranges of <em>a</em> and <em>P</em> already bound that total mass, but very loosely (the default ranges allow masses from far below a planet to far above a galaxy). A uniform prior on the total mass is thus not redundant, it cuts the plane (<em>a</em>, <em>P</em>) along Kepler’s law. A range on one mass, such as <em>m</em><sub>0</sub>, is new information altogether, since Kepler’s law says nothing of how the total splits.</p>
+        <p>The prior on the distance, given or fitted, is described with <a href="#distance">the distance</a>.</p>
+        <h3 id="bound">Bound or unbound</h3>
+        <p>With universal variables an orbit may be unbound (<em>e</em> ≥ 1) as well as bound, within the range of <em>e</em> of the run. Positions on a short arc give the position and the motion on the sky, not the depth or the velocity along the line of sight, so they often fit bound and unbound orbits equally well. Where the data do not decide, the posterior follows the prior, so the prior of an unbound orbit has to say how likely one is.</p>
+        <p><strong>The prior.</strong> For a bound orbit, the phase is a uniform mean anomaly, a density (1 − <em>e</em>)<sup>3/2</sup>/<em>P<sub>q</sub></em> per day of <em>t<sub>p</sub></em>, which vanishes at <em>e</em> = 1. An unbound companion is a star passing by, and its prior is weighted by how rare such an encounter is and by how fast the stars around move,</p>
+        <p class="eq"><em>ε</em> (<em>e</em> − 1)<sup>3/2</sup>/<em>P<sub>q</sub></em> × exp(−<em>v</em><sub>∞</sub><sup>2</sup>/2<em>σ</em><sup>2</sup>), with <em>v</em><sub>∞</sub><sup>2</sup> = <em>GM</em>(<em>e</em> − 1)/<em>q</em>,</p>
+        <p>where <em>v</em><sub>∞</sub> is the velocity at infinity, <em>M</em> the mass inside the orbit, <em>σ</em> the velocity dispersion of the stars around the system (their relative velocities following a Maxwell law) and <em>ε</em> the chance that an encounter is under way at the time of the data, compared with a bound companion. The prior vanishes at <em>e</em> = 1 on both sides, so the distribution of <em>e</em> goes down continuously through 1 when the data leave it open, instead of filling the range above 1. Everything else is unchanged, log-uniform in <em>q</em> and <em>P<sub>q</sub></em>, uniform in <em>e</em>, isotropic in orientation.</p>
+        <p><strong>The values.</strong> By default <em>ε</em> = 10<sup>−4</sup> and <em>σ</em> = 2&nbsp;km/s, those of a young association such as Taurus, where the stars move at 1 to 4&nbsp;km/s relative to one another (<a href="https://ui.adsabs.harvard.edu/abs/2019A%26A...630A.137G">Galli et al. 2019</a>, <a href="https://ui.adsabs.harvard.edu/abs/2021ApJ...917...23K">Kerr et al. 2021</a>) and a star is caught in an encounter some 10<sup>−4</sup> to 10<sup>−5</sup> of the time (from the rate of <a href="https://ui.adsabs.harvard.edu/abs/2024A%26A...691A..43W">Winter et al. 2024</a>). They rarely matter. When the projected velocity exceeds the escape velocity at the projected separation, no bound orbit fits and the result is unbound whatever they are (<a href="https://ui.adsabs.harvard.edu/abs/2015MNRAS.448.3679P">Pearce et al. 2015</a>). When radial velocities or a long arc require a bound orbit, they do not count either. They decide only when the data cannot tell, and then any reasonable value gives a bound orbit. With the defaults, the data must favor the unbound orbits by a factor of 10<sup>4</sup> or more, a χ² lower by about 18, and a fast passage (<em>v</em><sub>∞</sub> well above <em>σ</em>) even more. A real fast flyby seen on a short arc is thus called bound. To test that hypothesis, run again with <em>σ</em> = 0, the former prior without the weight, and compare. In the field, where stars move at tens of km/s, give a larger <em>σ</em>.</p>
+        <p><strong>In Prepare,</strong> the rate and the velocity dispersion have a box of their own, <strong>Unbound orbits</strong>, after the allowed ranges, shown with universal variables when the range of <em>e</em> reaches 1. In the parameter file, they are a table of their own, <code>[priors.unbound]</code> with <code>rate = 1e-4</code> and <code>dispersion = 2  # km/s</code>, where <code>dispersion = 0</code> leaves the unbound orbits without the weight. For a system known to be bound, a range of <em>e</em> below 1 leaves out the unbound orbits altogether.</p>
+
+        <h3 id="ranges">Allowed ranges</h3>
+        <p>The allowed ranges are the last factor of the prior, strict bounds, the same for every orbit. An orbit outside one of them is never kept, so a range too narrow cuts the solution without warning in the results.</p>
+        <ul>
+          <li><strong><em>P</em> and <em>a</em> both apply,</strong> and since they are tied by the masses, the narrower of the two decides. By default <em>P</em> goes from 1&nbsp;day to 10<sup>7</sup> days, wide enough never to cut, so that only the range of <em>a</em> matters (0.01 to 10&#8239;000&nbsp;au).</li>
+          <li><strong>With universal variables,</strong> the ranges bear on <em>q</em> and <em>e</em> only, and <em>e</em> goes up to 1.5 by default.</li>
+          <li><strong>The quick fit of <a href="../prepare.html">Prepare</a> checks them.</strong> When it finds an orbit near a bound, Prepare warns that the range may cut the solution.</li>
+        </ul>
+      </section>
+
+      <section id="parametrisation">
+        <h2>Parametrisation of the MCMC</h2>
+        <p>With universal variables, the chains of the MCMC do not move in the elements themselves (<em>a</em>, <em>e</em>, <em>i</em>, …) but in seven parameters per orbit, built so that the posterior looks as much as possible like a Gaussian in them. The sampler of <span class="oracle">Oracle</span> moves well along straight correlations and badly along curved ones, so the parameters are the quantities that the data measure, and an angle that the data cannot fix is carried by a radius that vanishes where the angle is undefined (at the center of a disk, where it costs nothing).</p>
+        <p>Each orbit gets its own parametrisation, chosen from the data and the quick fit. The choice changes how fast the chains converge, never the result. The prior is set once in the elements and the Jacobian of each change of variables is included, so every parametrisation samples the same posterior, and the results are always written in elements. In <a href="../prepare.html">Prepare</a>, the <strong>Parametrisation</strong> box gives each orbit its angles, its <a href="#ptyp-rule">scale</a> and its direction, in lapis as the quick fit chooses them, until a choice by hand. The empty entry at the top of a menu goes back to the choice of the quick fit. <strong>Automatic</strong> angles leave the orbit to the run, which chooses it at the start of the MCMC, as without a quick fit. Retrograde is the mirror image, marked by a prime. The scale and the direction belong to the polar angles only, and the direction not to SEP. <strong>Former</strong> is the <a href="#ptyp-0">former parametrisation</a>, for comparisons. The parameter file keeps the choice as a list of names in <code>[fit]</code>, one per orbit from the innermost out, such as <code>parametrisation = ["SD′", "Cart-g"]</code>, where <code>"automatic"</code> leaves an orbit to the run. With <code>parametrisation = "automatic"</code>, as in files written by hand, the run chooses every orbit at the start of the MCMC with the same tree, an orbit counting as determined when its relative astrometry spans at least 0.99 of its period, and <code>"former"</code> puts every orbit in the former parametrisation. Unknown names are refused, and an orbit unbound at the start keeps the former parametrisation instead of a polar one, with a warning. <a href="../follow.html">Follow</a> shows the parametrisation of each orbit of a run, and <code>log.txt</code> gives it at the start of the MCMC. With elliptic elements there is no choice, every orbit is sampled in the parameters of <a href="#ptyp-10">SD</a> without radial velocities and of <a href="#ptyp-20">SN</a> with them.</p>
+
+        <h3 id="ptyp-rule">How it is chosen</h3>
+        <p>An orbit is <strong>resolved</strong> when the position of its companion relative to the central body is measured (relative astrometry). It is <strong>determined</strong> when the quick fit weighs its period to better than 3 %, from the curvature of the χ² at its best orbit (<a href="#weigh">what the data weigh</a>), else it is seen on a <strong>partial arc</strong>, as is any orbit unbound at the start. How much of the period the data span is not enough, since their precision and the part of the orbit they see count as much. An arc around the periastron can fix the orbit from a third of the period, one around the apoastron not before the whole period. It is <strong>seen by radial velocities</strong> with velocities of the central body, or relative velocities of its companion or of an outer one.</p>
+        <p>The name of a parametrisation is its angles, then its scale, as in SN-EA. Each comes from its own tree.</p>
+        <div class="ptree">
+          <div>
+            <p class="ptree-title">Angles</p>
+            <ul>
+              <li><span class="q">Is the orbit resolved?</span>
+                <ul>
+                  <li>Yes, determined <span class="leaf"><a href="#ptyp-10">SD</a> without radial velocities, <a href="#ptyp-20">SN</a> with them</span></li>
+                  <li>Yes, on a partial arc
+                    <ul>
+                      <li>the only one <span class="leaf"><a href="#ptyp-50">Cart-g</a></span></li>
+                      <li>with others <span class="leaf"><a href="#ptyp-40">Cart-σ</a> for each, a long run</span></li>
+                    </ul></li>
+                  <li>No, seen by astrometry, Gaia or its reflex in the positions of an outer companion <span class="leaf"><a href="#ptyp-10">SD</a> or <a href="#ptyp-20">SN</a>, as above</span></li>
+                  <li>No, seen by radial velocities only <span class="leaf"><a href="#ptyp-31">SEP</a></span></li>
+                </ul></li>
+            </ul>
+          </div>
+          <div>
+            <p class="ptree-title">Scale, except Cart</p>
+            <ul>
+              <li><span class="q">Has the orbit data of its own, the positions or relative velocities of its companion?</span>
+                <ul>
+                  <li>Yes <span class="leaf">ln <em>a</em>, no suffix</span>
+                    <ul>
+                      <li>except relative velocities with no astrometry <span class="leaf">ln(<em>a</em> sin <em>i</em>), <a href="#ptyp-32">-ER</a></span></li>
+                    </ul></li>
+                  <li>No, seen through the motion of the central body <span class="leaf">ln(<em>a</em><sub>⋆</sub> sin <em>i</em>), <a href="#ptyp-11">-EA</a></span></li>
+                </ul></li>
+            </ul>
+          </div>
+        </div>
+        <ul>
+          <li><strong>A retrograde orbit</strong> (<em>i</em> &gt; 90° at the start) takes the same parametrisation on its mirror image, marked by a prime (<a href="#ptyp-110">SD′</a>, <a href="#ptyp-120">SN′</a>, <a href="#ptyp-111">SD′-EA</a>, <a href="#ptyp-121">SN′-EA</a>). Not for the Cartesian ones, which have no angles, nor for SEP, since radial velocities alone do not tell a prograde orbit from a retrograde one.</li>
+          <li><strong>Warnings, not refusals.</strong> The run goes on and <code>log.txt</code> warns for an orbit seen face-on (<em>i</em> &lt; 5° or &gt; 175°) on a partial arc, for an orbit seen by Gaia alone with a flux fraction β close to its mass fraction (a second solution of the same χ²), for several resolved orbits on partial arcs, and for an orbit not resolved and unbound at the start, which keeps the <a href="#ptyp-0">former parametrisation</a>.</li>
+          <li><strong>Common to all.</strong> The mass of the central body is one more parameter, ln <em>m</em><sub>0</sub>, with the jitters. The parameters on which the model depends linearly (<em>V</em><sub>0</sub> of the radial velocities, and with Gaia the offsets Δα*, Δδ, the proper motion and the parallax) are not sampled but integrated exactly at each step, then drawn for each orbit kept.</li>
+        </ul>
+
+        <h3>The parametrisations</h3>
+        <p>The polar parametrisations are named after their angles, then their scale. Their notations are <em>s</em> = <em>e</em>/√(1 − <em>e</em><sup>2</sup>), which vanishes when <em>e</em> → 0, <em>t</em> = (1 − <em>e</em><sup>2</sup>)<sup>1/4</sup> sin(<em>i</em>/2), which vanishes when <em>i</em> → 0, <em>t</em>′ = (1 − <em>e</em><sup>2</sup>)<sup>1/4</sup> cos(<em>i</em>/2), which vanishes when <em>i</em> → 180°, the mean longitude λ = <em>M</em> + ω + Ω at the reference epoch <em>T</em><sub>0</sub>, and <em>a</em><sub>⋆</sub> = <em>a</em> <em>m</em><sub><em>k</em></sub> / (<em>m</em><sub>0</sub> + … + <em>m</em><sub><em>k</em></sub>), the semi-major axis of the reflex motion. A pair <em>x</em> (cos, sin) θ stands for (<em>x</em> cos θ, <em>x</em> sin θ). They hold bound orbits only (<em>e</em> &lt; 1), whereas the Cartesian ones cross <em>e</em> = 1 freely.</p>
+        <div class="ptyp">
+        <h4 id="ptyp-10">SD <span class="muted">type 10</span></h4>
+        <p>Resolved, determined, without radial velocities. The sum and difference of the angles do not change under the flip (ω, Ω) → (ω + 180°, Ω + 180°) that astrometry cannot tell, so both solutions fall on the same point.</p>
+        <table>
+          <tr><th>Parameters</th><th>Quantity</th></tr>
+          <tr><td><em>p</em><sub>1</sub></td><td>ln <em>a</em></td></tr>
+          <tr><td><em>p</em><sub>2</sub>, <em>p</em><sub>3</sub></td><td><em>s</em> (cos, sin)(ω + Ω)</td></tr>
+          <tr><td><em>p</em><sub>4</sub>, <em>p</em><sub>5</sub></td><td><em>t</em> (cos, sin)(ω − Ω)</td></tr>
+          <tr><td><em>p</em><sub>6</sub>, <em>p</em><sub>7</sub></td><td>(1/<em>P</em>) (cos, sin) λ</td></tr>
+        </table>
+        <h4 id="ptyp-20">SN <span class="muted">type 20</span></h4>
+        <p>Resolved, determined, with radial velocities. The velocities give the sign of <em>z</em> and so tell the two solutions apart, so Ω stands alone.</p>
+        <table>
+          <tr><th>Parameters</th><th>Quantity</th></tr>
+          <tr><td><em>p</em><sub>1</sub></td><td>ln <em>a</em></td></tr>
+          <tr><td><em>p</em><sub>2</sub>, <em>p</em><sub>3</sub></td><td><em>s</em> (cos, sin)(ω + Ω)</td></tr>
+          <tr><td><em>p</em><sub>4</sub>, <em>p</em><sub>5</sub></td><td><em>t</em> (cos, sin) Ω</td></tr>
+          <tr><td><em>p</em><sub>6</sub>, <em>p</em><sub>7</sub></td><td>(1/<em>P</em>) (cos, sin) λ</td></tr>
+        </table>
+        <h4 id="ptyp-11">SD-EA <span class="muted">type 11</span></h4>
+        <p>Not resolved, seen by Gaia without radial velocities, or only in the astrometry of an outer companion. The data see the reflex motion of the central body, whose size is <em>a</em><sub>⋆</sub> sin <em>i</em>, not <em>a</em> nor the masses apart.</p>
+        <table>
+          <tr><th>Parameters</th><th>Quantity</th></tr>
+          <tr><td><em>p</em><sub>1</sub></td><td>ln(<em>a</em><sub>⋆</sub> sin <em>i</em>)</td></tr>
+          <tr><td><em>p</em><sub>2</sub>, <em>p</em><sub>3</sub></td><td><em>s</em> (cos, sin)(ω + Ω)</td></tr>
+          <tr><td><em>p</em><sub>4</sub>, <em>p</em><sub>5</sub></td><td><em>t</em> (cos, sin)(ω − Ω)</td></tr>
+          <tr><td><em>p</em><sub>6</sub>, <em>p</em><sub>7</sub></td><td>(1/<em>P</em>) (cos, sin) λ</td></tr>
+        </table>
+        <h4 id="ptyp-21">SN-EA <span class="muted">type 21</span></h4>
+        <p>Not resolved, seen by Gaia and by radial velocities.</p>
+        <table>
+          <tr><th>Parameters</th><th>Quantity</th></tr>
+          <tr><td><em>p</em><sub>1</sub></td><td>ln(<em>a</em><sub>⋆</sub> sin <em>i</em>)</td></tr>
+          <tr><td><em>p</em><sub>2</sub>, <em>p</em><sub>3</sub></td><td><em>s</em> (cos, sin)(ω + Ω)</td></tr>
+          <tr><td><em>p</em><sub>4</sub>, <em>p</em><sub>5</sub></td><td><em>t</em> (cos, sin) Ω</td></tr>
+          <tr><td><em>p</em><sub>6</sub>, <em>p</em><sub>7</sub></td><td>(1/<em>P</em>) (cos, sin) λ</td></tr>
+        </table>
+        <h4 id="ptyp-31">SEP-EA <span class="muted">type 31</span></h4>
+        <p>Not resolved, no Gaia, seen by the velocities of the central body. They measure <em>a</em><sub>⋆</sub> sin <em>i</em> but neither <em>i</em> nor Ω, so the angles are kept separate and Ω turns freely without moving what is measured.</p>
+        <table>
+          <tr><th>Parameters</th><th>Quantity</th></tr>
+          <tr><td><em>p</em><sub>1</sub></td><td>ln(<em>a</em><sub>⋆</sub> sin <em>i</em>)</td></tr>
+          <tr><td><em>p</em><sub>2</sub>, <em>p</em><sub>3</sub></td><td><em>s</em> (cos, sin) ω</td></tr>
+          <tr><td><em>p</em><sub>4</sub>, <em>p</em><sub>5</sub></td><td><em>t</em> (cos, sin) Ω</td></tr>
+          <tr><td><em>p</em><sub>6</sub>, <em>p</em><sub>7</sub></td><td>(1/<em>P</em>) (cos, sin)(λ − Ω)</td></tr>
+        </table>
+        <h4 id="ptyp-32">SEP-ER <span class="muted">type 32</span></h4>
+        <p>Not resolved, no Gaia, seen only by its own relative radial velocities, which measure <em>a</em> sin <em>i</em>.</p>
+        <table>
+          <tr><th>Parameters</th><th>Quantity</th></tr>
+          <tr><td><em>p</em><sub>1</sub></td><td>ln(<em>a</em> sin <em>i</em>)</td></tr>
+          <tr><td><em>p</em><sub>2</sub>, <em>p</em><sub>3</sub></td><td><em>s</em> (cos, sin) ω</td></tr>
+          <tr><td><em>p</em><sub>4</sub>, <em>p</em><sub>5</sub></td><td><em>t</em> (cos, sin) Ω</td></tr>
+          <tr><td><em>p</em><sub>6</sub>, <em>p</em><sub>7</sub></td><td>(1/<em>P</em>) (cos, sin)(λ − Ω)</td></tr>
+        </table>
+        <p id="ptyp-mirror"><strong>The mirror parametrisations</strong> apply the same formulas to the mirror image of the orbit, (<em>i</em>, Ω, ω, λ) → (180° − <em>i</em>, −Ω, ω, λ − 2Ω). For a retrograde orbit seen nearly face-on, the defined combination is ω − Ω, so it moves to <em>p</em><sub>2</sub>, <em>p</em><sub>3</sub>, and the undefined one is carried by <em>t</em>′, which vanishes there. The change has a Jacobian of 1.</p>
+        <h4 id="ptyp-110">SD′ <span class="muted">type 110</span></h4>
+        <p>As <a href="#ptyp-10">SD</a>, for a retrograde orbit.</p>
+        <table>
+          <tr><th>Parameters</th><th>Quantity</th></tr>
+          <tr><td><em>p</em><sub>1</sub></td><td>ln <em>a</em></td></tr>
+          <tr><td><em>p</em><sub>2</sub>, <em>p</em><sub>3</sub></td><td><em>s</em> (cos, sin)(ω − Ω)</td></tr>
+          <tr><td><em>p</em><sub>4</sub>, <em>p</em><sub>5</sub></td><td><em>t</em>′ (cos, sin)(ω + Ω)</td></tr>
+          <tr><td><em>p</em><sub>6</sub>, <em>p</em><sub>7</sub></td><td>(1/<em>P</em>) (cos, sin)(λ − 2Ω)</td></tr>
+        </table>
+        <h4 id="ptyp-120">SN′ <span class="muted">type 120</span></h4>
+        <p>As <a href="#ptyp-20">SN</a>, for a retrograde orbit.</p>
+        <table>
+          <tr><th>Parameters</th><th>Quantity</th></tr>
+          <tr><td><em>p</em><sub>1</sub></td><td>ln <em>a</em></td></tr>
+          <tr><td><em>p</em><sub>2</sub>, <em>p</em><sub>3</sub></td><td><em>s</em> (cos, sin)(ω − Ω)</td></tr>
+          <tr><td><em>p</em><sub>4</sub>, <em>p</em><sub>5</sub></td><td><em>t</em>′ (cos, sin)(−Ω)</td></tr>
+          <tr><td><em>p</em><sub>6</sub>, <em>p</em><sub>7</sub></td><td>(1/<em>P</em>) (cos, sin)(λ − 2Ω)</td></tr>
+        </table>
+        <h4 id="ptyp-111">SD′-EA <span class="muted">type 111</span></h4>
+        <p>As <a href="#ptyp-11">SD-EA</a>, for a retrograde orbit.</p>
+        <table>
+          <tr><th>Parameters</th><th>Quantity</th></tr>
+          <tr><td><em>p</em><sub>1</sub></td><td>ln(<em>a</em><sub>⋆</sub> sin <em>i</em>)</td></tr>
+          <tr><td><em>p</em><sub>2</sub>, <em>p</em><sub>3</sub></td><td><em>s</em> (cos, sin)(ω − Ω)</td></tr>
+          <tr><td><em>p</em><sub>4</sub>, <em>p</em><sub>5</sub></td><td><em>t</em>′ (cos, sin)(ω + Ω)</td></tr>
+          <tr><td><em>p</em><sub>6</sub>, <em>p</em><sub>7</sub></td><td>(1/<em>P</em>) (cos, sin)(λ − 2Ω)</td></tr>
+        </table>
+        <h4 id="ptyp-121">SN′-EA <span class="muted">type 121</span></h4>
+        <p>As <a href="#ptyp-21">SN-EA</a>, for a retrograde orbit.</p>
+        <table>
+          <tr><th>Parameters</th><th>Quantity</th></tr>
+          <tr><td><em>p</em><sub>1</sub></td><td>ln(<em>a</em><sub>⋆</sub> sin <em>i</em>)</td></tr>
+          <tr><td><em>p</em><sub>2</sub>, <em>p</em><sub>3</sub></td><td><em>s</em> (cos, sin)(ω − Ω)</td></tr>
+          <tr><td><em>p</em><sub>4</sub>, <em>p</em><sub>5</sub></td><td><em>t</em>′ (cos, sin)(−Ω)</td></tr>
+          <tr><td><em>p</em><sub>6</sub>, <em>p</em><sub>7</sub></td><td>(1/<em>P</em>) (cos, sin)(λ − 2Ω)</td></tr>
+        </table>
+        <p id="ptyp-cart"><strong>The Cartesian parametrisations</strong> use the position and velocity of the companion relative to the central body at the reference epoch <em>T</em><sub>0</sub>, along the axes of the <a href="#conventions">conventions</a>. A short arc measures them almost directly, whereas the elements are very curved functions of them, and whether the orbit is bound is read on its energy, with nothing singular at <em>e</em> = 1. They differ only by <em>p</em><sub>7</sub>, with σ = G(<em>m</em><sub>0</sub> + … + <em>m</em><sub><em>k</em></sub>) the mass of the orbit and <em>r</em> the distance at <em>T</em><sub>0</sub>.</p>
+        <h4 id="ptyp-40">Cart-σ <span class="muted">type 40</span></h4>
+        <p>Resolved, on a partial arc, with other orbits in the same case. With several such orbits, the masses add up along the hierarchy, and σ keeps each of them away from the poorly measured <em>z</em>.</p>
+        <table>
+          <tr><th>Parameters</th><th>Quantity</th></tr>
+          <tr><td><em>p</em><sub>1</sub>, <em>p</em><sub>2</sub>, <em>p</em><sub>3</sub></td><td><em>x</em>, <em>y</em>, <em>z</em> (au)</td></tr>
+          <tr><td><em>p</em><sub>4</sub>, <em>p</em><sub>5</sub>, <em>p</em><sub>6</sub></td><td><em>v</em><sub><em>x</em></sub>, <em>v</em><sub><em>y</em></sub>, <em>v</em><sub><em>z</em></sub> (au/day)</td></tr>
+          <tr><td><em>p</em><sub>7</sub></td><td>ln σ</td></tr>
+        </table>
+        <h4 id="ptyp-50">Cart-g <span class="muted">type 50</span></h4>
+        <p>Resolved, on a partial arc, the only orbit in this case. The arc measures the acceleration σ/<em>r</em><sup>3</sup>. With ln σ, the data would set ln σ − 3 ln <em>r</em>, a curved ridge when <em>z</em> is poorly measured (arcs around the apastron), straight with this parameter.</p>
+        <table>
+          <tr><th>Parameters</th><th>Quantity</th></tr>
+          <tr><td><em>p</em><sub>1</sub>, <em>p</em><sub>2</sub>, <em>p</em><sub>3</sub></td><td><em>x</em>, <em>y</em>, <em>z</em> (au)</td></tr>
+          <tr><td><em>p</em><sub>4</sub>, <em>p</em><sub>5</sub>, <em>p</em><sub>6</sub></td><td><em>v</em><sub><em>x</em></sub>, <em>v</em><sub><em>y</em></sub>, <em>v</em><sub><em>z</em></sub> (au/day)</td></tr>
+          <tr><td><em>p</em><sub>7</sub></td><td>ln(σ/<em>r</em><sup>3</sup>)</td></tr>
+        </table>
+        <h4 id="ptyp-0">Former <span class="muted">type 0</span></h4>
+        <p>The parametrisation of <span class="oracle">Oracle</span> before the automatic choice, and that of the runs made before it, Former in Prepare. It is kept for an orbit not resolved and unbound at the start, where no polar parametrisation applies. Its angles are those of SN with radial velocities and of SD without, and λ is the true longitude ν + ω + Ω at <em>T</em><sub>0</sub>.</p>
+        <table>
+          <tr><th>Parameters</th><th>Quantity</th></tr>
+          <tr><td><em>p</em><sub>1</sub></td><td>ln <em>q</em></td></tr>
+          <tr><td><em>p</em><sub>2</sub>, <em>p</em><sub>3</sub></td><td><em>e</em> (cos, sin)(ω + Ω)</td></tr>
+          <tr><td><em>p</em><sub>4</sub>, <em>p</em><sub>5</sub></td><td>sin(<em>i</em>/2) (cos, sin) Ω with radial velocities<br>sin(<em>i</em>/2) (cos, sin)(ω − Ω) without</td></tr>
+          <tr><td><em>p</em><sub>6</sub>, <em>p</em><sub>7</sub></td><td>(1/<em>P</em><sub><em>q</em></sub>) (cos, sin) λ, with <em>P</em><sub><em>q</em></sub> = 2π √(<em>q</em><sup>3</sup>/σ)</td></tr>
+        </table>
+        </div>
+      </section>
+
+      <section id="conventions">
+        <h2>Conventions</h2>
+        <ul>
+          <li><strong>Axes.</strong> <em>x</em> points north, <em>y</em> toward increasing right ascension, and <em>z</em> toward the observer.</li>
+          <li><strong>Units.</strong> Dates in MJD (JD − 2400000.5), angles in degrees, distances in au, sky positions in mas, velocities in km/s, masses in M<sub>jup</sub> or M<sub>sun</sub> as chosen.</li>
+          <li><strong>Longitude of the node.</strong> Because <em>z</em> points toward the observer, Ω in <span class="oracle">Oracle</span> equals Ω of most catalogs (Gaia, radial-velocity orbits, orvara) plus 180°. Add 180° before comparing.</li>
+          <li><strong>Without radial velocities,</strong> (Ω, ω) and (Ω + 180°, ω + 180°) fit the astrometry equally well, and both solutions are kept. The choice is made for each orbit on its own, so with several orbits what joins two of them, like their mutual inclination, takes two values for the same sky (ΔΩ and ΔΩ + 180°). Analyze shows them both under Branch › Both.</li>
+        </ul>
+      </section>
+
+      <section id="parameters">
+        <h2>Parameter file <span class="badge">format in progress</span></h2>
+        <p>All the settings of a run are in one TOML file with named keys and explicit units. The order of the keys does not matter. It stays in the folder of the run, with the measurements it uses and the results, so that every run can be reproduced.</p>
+        <pre><code>[fit]
+method = "lm+mcmc"
+variables = "universal"
+parametrisation = "automatic"
+reference_epoch = 57936.0   # MJD
+precision = 7
+threads = 8
+models = 50000
+
+[data.relative_astrometry]
+file = "astrometry_rel.csv"
+format = "seppa"
+
+[data.absolute_rv]
+file = "rv.csv"
+offset_guess = 0            # km/s, first guess
+jitter = true
+jitter_guess = 0.01         # km/s, first guess
+
+[system]
+central_mass = { value = 1.2, unit = "Msun" }
+[priors.distance]
+law = "fixed"               # relative astrometry alone: the distance is given
+value = 19.4
+unit = "pc"
+
+[orbits.1]
+mass = { value = 10, unit = "Mjup" }
+q = 8.4                     # au
+e = 0.3
+i = 80.0                    # deg
+Omega = 30.0                # deg
+omega = 90.0                # deg
+tp = 55000.0                # MJD</code></pre>
+        <p><code>method</code> is <code>"lm+mcmc"</code> (a Levenberg-Marquardt fit first, then the MCMC from its result, the default), <code>"mcmc"</code> (the MCMC starts from the orbits given) or <code>"lm"</code>. With <code>variables = "universal"</code>, the ranges and the orbits give the periastron distance <code>q</code> (au) instead of <code>a</code>, and there is no period range, since <code>a</code> has no meaning for an unbound orbit. <code>variables = "elliptic"</code>, the default of a file that says nothing, runs the former program in elliptic elements, with <code>a</code> and a period range. <code>parametrisation</code> is described <a href="#parametrisation">above</a>. Each orbit is a table numbered from 1, <code>[orbits.1]</code>, <code>[orbits.2]</code>…, the innermost first, the number being the index of its companion in the data files and its place in the coefficients of the priors. The former form, a list of tables <code>[[orbits]]</code> in the order of the file, is still read. <code>models</code> is the number of orbits kept after convergence, the sample of the results, 50 000 by default. Each chain keeps at most one orbit every 100 iterations, nearly independent of the one before, so 50 000 give as many independent samples, plenty for the distributions and their tails. The chains usually converge in minutes, and collecting the orbits takes most of the run, in proportion to their number. The prior of the unbound orbits, <code>[priors.unbound]</code>, is described in <a href="#bound">Bound or unbound</a>. A <code>note</code> in <code>[fit]</code> says why the run was made. It is shown again in <a href="../follow.html">Follow</a>.</p>
+        <p>The data files of each type are named in its own table, by their place from the parameter file, and stay next to it. Several files of one type go in a list, <code>file = ["naco.csv", "sphere.csv"]</code>, and are read as one, in that order. The <a href="../prepare.html">Prepare</a> page reads your data files, writes this file for you and checks it.</p>
+      </section>
+
+      <section id="data">
+        <h2>Data files <span class="badge">format in progress</span></h2>
+        <p>The data are in CSV files (values separated by commas), which any spreadsheet opens and writes, one or more for each type of data, for instance one per instrument. The first line names the columns, with their unit in the name, and the columns can come in any order. Other columns, such as the source, are ignored by the fit, and so are lines starting with <code>#</code>. An <code>instrument</code> column, if there is one, lets Prepare keep or leave out the measurements of each instrument. Files saved by a spreadsheet with semicolons or tabs between the values are read too. Dates are in MJD everywhere (the converter below turns a date into MJD).</p>
+        <p><strong>What is kept.</strong> In Prepare, a line under each file says how many of its measurements are kept, and opens on a choice by companion, by instrument (with an <code>instrument</code> column) and by dates. In the plots, hovering a measurement tells its file and instrument and how far it is from the quick fit, in error bars, and a click leaves it out of the fit (a gray ring) or takes it back. Only what is kept is fitted and copied into the folder of the run. A copy that keeps part of its file starts with a line saying where it comes from and what was left out, so that the run tells what it was made with, and Prepare, opening the run again with <code>oracle serve</code>, reads the whole file from <code>data</code> with the same choice, ready to take a measurement back. Absolute radial velocities from several instruments need an offset each, which the fit does not have yet, so Prepare keeps those of one instrument only for now.</p>
+        <p>The <code>index</code> column gives the companion of each measurement, 1, 2, … as in the parameter file (the central body has index 0, see the <a href="#model">model</a>).</p>
+        <table>
+          <tr><th>Data</th><th>Columns</th></tr>
+          <tr><td>Relative astrometry, in (Dec, RA)</td><td><code>index</code>, <code>mjd</code>, <code>dec_mas</code>, <code>ra_mas</code>, <code>ddec_mas</code>, <code>dra_mas</code>, and <code>corr</code>, the correlation coefficient of the two errors (between −1 and 1), if they are correlated</td></tr>
+          <tr><td>Relative astrometry, in (Sep, PA)</td><td><code>index</code>, <code>mjd</code>, <code>sep_mas</code>, <code>pa_deg</code>, <code>dsep_mas</code>, <code>dpa_deg</code>, and <code>corr</code> if the errors are correlated</td></tr>
+          <tr><td>Absolute radial velocities</td><td><code>index</code>, <code>mjd</code>, <code>rv_kms</code>, <code>drv_kms</code>, with index 0 for the central body (absolute velocities of companions are planned)</td></tr>
+          <tr><td>Relative radial velocities, of each companion with respect to the central body</td><td><code>index</code>, <code>mjd</code>, <code>rv_rel_kms</code>, <code>drv_rel_kms</code></td></tr>
+          <tr><td>Gaia epoch astrometry</td><td><code>index</code>, <code>mjd</code>, <code>w_mas</code>, <code>dw_mas</code>, <code>psi_deg</code>, <code>fplx</code>, and <code>color</code> for the color term (written by Prepare from the epoch astrometry of Gaia DR4, see <a href="#gaia-dr4">below</a>), with index 0 for the central body (Gaia measurements of resolved companions are planned)</td></tr>
+        </table>
+        <p>In <a href="../prepare.html">Prepare</a>, each type of data gets a <strong>Plot</strong> button, and all the measurements kept are fitted together as soon as they are read. This quick fit runs in your browser, in a second or a few. It fits one orbit per companion of the data, the highest index of the relative data kept (one with data of the central body alone), and the <strong>+</strong> under the table adds one for a companion seen only through the motion of another body. It fits Keplerian orbits in Jacobi coordinates, without jitter, with the priors on the masses of the form (<a href="#masses">what fixes the masses</a>), so it is a starting point for the L-M of <code>oracle run</code>, not the Oracle fit. Its curves are drawn in the plots, solid between the first and the last measurement and dashed beyond (over the rest of one period for an orbit on the sky, so that you see whether the data cover a whole turn), with the residuals (data minus fit) under them, its orbits fill the first guess, and its offset and jitters the first guesses of the radial velocities and of Gaia, from the scatter of the residuals around the error bars (unless you typed them yourself), and it tells when the data allow other solutions. Its values are in lapis until you type over them, and a box you empty gets the value of the fit back. The reference epoch, the middle of the data, is in lapis too, as soon as the data are read, without the fit. When several orbits fit about as well, <strong>Choose another orbit</strong> opens a table of them, with only the elements that tell them apart, Δχ², and a small curve of each, drawn as in the plots, when the curves tell them apart. Without radial velocities, each orbit comes with its mirror (Ω + 180°, ω + 180°), which gives the same positions on the sky. The run starts from the one you choose, explores it, and writes both in its results. The plot of Gaia epoch astrometry then shows the central body on the sky around the center of mass, once the parallax and the proper motion are taken out, each transit moved from the fitted position by its residual along the scan, since Gaia measures one direction at a time. With one companion, the orbit closes over one period. With several, the central body circles the inner companions while it moves around the outer ones, so the curve only goes a little beyond the data. Each mass of the first guess has its unit beside it, Msun for a mass above 0.08 M<sub>sun</sub>, else Mjup, which you may change. The run gives the masses of its results in these units. On simulated systems, the L-M started from it reached the best fit every time.</p>
+        <p>An example of relative astrometry in (Sep, PA):</p>
+        <pre><code>index, mjd, sep_mas, pa_deg, dsep_mas, dpa_deg, source
+1, 55912.5, 31.2, 203.4, 2.0, 3.5, NIRC2
+1, 56620.0, 33.0, 207.9, 1.5, 2.6, SPHERE</code></pre>
+
+        <div class="tool" id="mjd-tool">
+          <h3 class="box-title">Date to MJD</h3>
+          <div class="tool-row">
+            <label><span>Day</span><input type="text" inputmode="decimal" id="cv-d" value="1"></label>
+            <label><span>Month</span><input type="text" inputmode="numeric" id="cv-m" value="1"></label>
+            <label><span>Year</span><input type="text" inputmode="numeric" id="cv-y" value="2000"></label>
+            <span class="tool-eq">=</span>
+            <label><span>MJD</span><input type="text" inputmode="decimal" id="cv-mjd"></label>
+          </div>
+          <p class="msg err small" id="cv-msg" hidden></p>
+          <p class="small muted">It works both ways, from the date or from the MJD. The day may carry a fraction (1.5 is noon on the 1st). Gregorian calendar, MJD = JD − 2400000.5.</p>
+        </div>
+      </section>
+
+      <section id="example">
+        <h2>Example systems</h2>
+        <p>Two made-up systems to try Oracle. Their data were computed from the true orbits given here, with error bars like those of published measurements (each measurement its own, dates grouped in observing seasons) and noise drawn from them, so a fit should find these values again within its uncertainties.</p>
+
+        <h3>A first fit</h3>
+        <p>A planet of 10&nbsp;M<sub>jup</sub> around a star of 1.2&nbsp;M<sub>sun</sub> at 30&nbsp;pc, seen by imaging at 20 dates over 20&nbsp;years, about two thirds of its orbit. One file, <a href="../examples/one-companion/astrometry_rel.csv" download><code>astrometry_rel.csv</code></a>, in (Sep, PA), at 4 to 8&nbsp;mas and 0.2 to 0.5° with NACO until 2014, then 1.5 to 3&nbsp;mas and 0.08 to 0.2° with SPHERE.</p>
+        <table>
+          <tr><th>Index</th><th><em>m</em> (M<sub>jup</sub>)</th><th><em>a</em> (au)</th><th><em>e</em></th><th><em>i</em></th><th>Ω</th><th>ω</th><th><em>t</em><sub>p</sub> (MJD)</th><th><em>P</em></th></tr>
+          <tr><td>1</td><td>10</td><td>10</td><td>0.40</td><td>50°</td><td>140°</td><td>70°</td><td>58500</td><td>29&nbsp;years</td></tr>
+        </table>
+        <p>In <a href="../prepare.html">Prepare</a>, drop the file and give a distance of 30&nbsp;pc in Priors. The quick fit gives a central mass near 1.2&nbsp;M<sub>sun</sub>. Relative astrometry alone shows two limits of this kind of data. It weighs only the total mass of the star and the planet, not each one, and it does not tell which way the planet moves along the line of sight, so Ω and ω come out twice, 180° apart.</p>
+        <p>The parameter file of this example, <a href="../examples/one-companion/fit.toml" download><code>fit.toml</code></a>, opens in Prepare (<strong>Open a parameter file</strong>, then drop the data file), or runs as it is with <code>oracle run fit.toml</code> next to the data file.</p>
+
+        <h3>Every type of data</h3>
+        <p>A star of 1&nbsp;M<sub>sun</sub> at 50&nbsp;pc with two companions, a brown dwarf close in and a giant planet farther out. Each file lifts a limit of the others.</p>
+        <table>
+          <tr><th>File</th><th>What it holds</th><th>What it brings</th></tr>
+          <tr><td><a href="../examples/two-companions/astrometry_rel.csv" download><code>astrometry_rel.csv</code></a></td><td>Relative astrometry, 7 dates at 30 to 80&nbsp;μas for companion 1 (interferometry, GRAVITY), 10 dates at 2 to 5&nbsp;mas for companion 2 (imaging, SPHERE)</td><td>The shape and orientation of both orbits, and the masses inside them</td></tr>
+          <tr><td><a href="../examples/two-companions/rv.csv" download><code>rv.csv</code></a></td><td>40 absolute radial velocities of the star (HARPS), at 1 to 3&nbsp;m/s, with a jitter of 4&nbsp;m/s that the error bars leave out and the fit finds</td><td>The reflex motion of the star along the line of sight, hence the mass of companion 1</td></tr>
+          <tr><td><a href="../examples/two-companions/rv_rel.csv" download><code>rv_rel.csv</code></a></td><td>3 relative radial velocities of companion 2 (CRIRES+), at 0.5 to 1.5&nbsp;km/s</td><td>Which way companion 2 moves along the line of sight, which lifts the ambiguity on Ω and ω</td></tr>
+          <tr><td><a href="../examples/two-companions/astrometry_gaia.csv" download><code>astrometry_gaia.csv</code></a></td><td>70 Gaia transits at 0.04 to 0.09&nbsp;mas, 35 visits each seen in both fields of view</td><td>The reflex motion of the star on the sky, its parallax and proper motion</td></tr>
+          <tr><td><a href="../examples/two-companions/fit.toml" download><code>fit.toml</code></a></td><td>The parameter file, written by Prepare with the first guess of its quick fit</td><td>Opens in Prepare with the four data files, or runs as it is with <code>oracle run fit.toml</code></td></tr>
+        </table>
+        <p>The true orbits, in Jacobi coordinates (companion 2 orbits the center of mass of the star and companion 1).</p>
+        <table>
+          <tr><th>Index</th><th><em>m</em> (M<sub>jup</sub>)</th><th><em>a</em> (au)</th><th><em>e</em></th><th><em>i</em></th><th>Ω</th><th>ω</th><th><em>t</em><sub>p</sub> (MJD)</th><th><em>P</em></th></tr>
+          <tr><td>1</td><td>40</td><td>3</td><td>0.30</td><td>60°</td><td>110°</td><td>40°</td><td>57200</td><td>5.1&nbsp;years</td></tr>
+          <tr><td>2</td><td>8</td><td>20</td><td>0.10</td><td>75°</td><td>30°</td><td>250°</td><td>52000</td><td>87&nbsp;years</td></tr>
+        </table>
+        <p>The systemic velocity is −12.3&nbsp;km/s. For Gaia, the parallax is 20&nbsp;mas, the proper motion (45, −60)&nbsp;mas/yr and the offsets (0.3, −0.2)&nbsp;mas, at MJD&nbsp;57936.375 (J2017.5). Give this reference epoch to find them as they are. In Prepare, give β = 0 for both companions, which give no light. The parallax factors come from a circular orbit of the Earth, so the Gaia file shows the format but not the real scanning law.</p>
+      </section>
+
+      <section id="gaia">
+        <h2>Gaia epoch astrometry</h2>
+        <p><span class="oracle">Oracle</span> fits the along-scan measurements <em>w</em> of the star, one per CCD or one per transit. Each line gives the date, <em>w</em> and its uncertainty (mas), the scan angle ψ (0 toward north, 90° toward east), the parallax factor, and the color factor. Prepare writes this file from the epoch astrometry of Gaia DR4 (<a href="#gaia-dr4">below</a>).</p>
+        <table>
+          <tr><th>Fitted with Gaia</th><th></th></tr>
+          <tr><td>Δα*, Δδ</td><td>offsets at the reference epoch from the Gaia reference point (mas)</td></tr>
+          <tr><td>μα*, μδ</td><td>proper motion (mas/yr)</td></tr>
+          <tr><td>ϖ</td><td>parallax (mas); it also sets the distance used for relative astrometry and masses</td></tr>
+          <tr><td>Δν<sub>eff</sub></td><td>color term (optional)</td></tr>
+          <tr><td>σ<sub>jit</sub></td><td>Gaia jitter (optional)</td></tr>
+        </table>
+        <h3 id="gaia-dr4">Gaia DR4 data in the fit</h3>
+        <ol>
+          <li><strong>Download</strong> the epoch astrometry of your star from the Gaia archive, one file per star. <em>The name and format of the files of DR4 will be checked at its release, on 2 December 2026.</em> A file holding several stars works too (the pre-release gives 12 in one file), and Prepare then asks which one.</li>
+          <li><strong>Drop it</strong> in the Data box of <a href="../prepare.html">Prepare</a>, as any data file, compressed (<code>.gz</code>) or not. Nothing is uploaded, the file is read in your browser.</li>
+          <li><strong>Choose</strong> the measurements to keep, in the window that opens (see below). It says at once how many lines the choice gives.</li>
+          <li><strong>Make <code>astrometry_gaia.csv</code>.</strong> It joins the data files of the page, with a line saying where it comes from and how it was made. With <code>oracle serve</code>, Run writes it in the <code>data</code> folder of the system, and in the folder of the run what is kept of it. Otherwise, it comes in the zip of the run, and <strong>Download it</strong> gives the whole file, to keep in the <code>data</code> folder.</li>
+        </ol>
+        <p>Each time Gaia scans a star (a transit), it measures it on 8 or 9 CCDs. The window decides which measurements are kept, and whether they are averaged per transit.</p>
+        <table>
+          <tr><th>Measurements kept</th><th></th></tr>
+          <tr><td>As Gaia’s own solution</td><td>The CCDs used by the astrometric solution of Gaia (<code>used_by_agis_al</code>), with their uncertainties, as in the notebook of the ESA for Gaia BH3. The simple choice, which suits an isolated star.</td></tr>
+          <tr><td>Cleaned as in Binarys</td><td>The cleaning of the Gaia epoch astrometry in the code Binarys (C. Babusiaux and collaborators). <a href="https://gricad-gitlab.univ-grenoble-alpes.fr/ipag-public/gaia/binarys">Binarys</a> is described by <a href="https://doi.org/10.1051/0004-6361/202244144">Leclerc et al. (2023)</a>. The cleaning is not yet in its public version nor in a paper, and is used here with the agreement of its authors. In each transit, the detection CCD and the CCDs more than 5 MAD from the median are left out, and the uncertainties are multiplied by the TUWE (the scatter of the transit, in units of its uncertainties) when it is above 1.1. Transits before the start of DR4, blended transits and transits of odd TUWE are left out. Made for stars polluted by a neighbor.</td></tr>
+          <tr><th>One line per</th><th></th></tr>
+          <tr><td>Transit (recommended)</td><td>The CCDs of a transit averaged, weighted by 1/σ², with the uncertainty 1/√Σ(1/σ²). The CCDs of a transit share part of their errors, so a transit counts as one measurement.</td></tr>
+          <tr><td>CCD</td><td>Every measurement on its own.</td></tr>
+        </table>
+        <p>Two corrections are offered, for some stars only.</p>
+        <ul>
+          <li><strong>Perspective acceleration</strong>, given the radial velocity of the system (km/s, from spectroscopy, which the Gaia catalog or SIMBAD give for most bright stars) and its parallax (mas, a rounded value is enough, and left empty, the one of the measurements themselves is taken). The model of Gaia divides <em>w</em> by 1&nbsp;+&nbsp;μ<sub>r</sub>&nbsp;<em>t</em>, with μ<sub>r</sub> the radial proper motion. The effect reaches 0.4 mas for ε Indi and 5 mas for Barnard’s star, but stays below 0.01 mas for most targets (0.0007 mas for Gaia BH3).</li>
+          <li><strong>Parallax zero point</strong>, the bias ϖ<sub>Gaia</sub> − ϖ<sub>true</sub> in mas, published with the catalog for each star (a few hundredths of a mas, depending on its magnitude, color and position). It is removed from the measurements, so that the fitted parallax is the true one. Its relative effect on the parallax is the bias over the parallax, about 0.1 % at 50 mas and 1 % at 7 mas, and about three times that on the masses.</li>
+        </ul>
+        <p>For Gaia BH3 in the pre-release of DR4, 63 of its 77 transits are kept either way, from 558 CCDs as Gaia’s own solution and 549 cleaned as in Binarys.</p>
+        <h3>Things to know</h3>
+        <ul>
+          <li><strong>Masses.</strong> Gaia alone, or Gaia with absolute radial velocities but no relative astrometry, does not separate the masses, so give a prior on one mass, for example that of the central body (<a href="#masses">why</a>).</li>
+          <li><strong>Photocenter.</strong> Gaia measures the photocenter. For each companion, give β, its fraction of the flux in the G band (0 for a dark companion). β is fixed, not fitted.</li>
+          <li><strong>Parallax zero point.</strong> The bias of Gaia parallaxes (a few tens of µas) cannot be fitted, as it is fully degenerate with ϖ, so it is given when the file is made (above). <em>The sign convention of the DR4 column will be checked at the release of DR4.</em></li>
+        </ul>
+      </section>
+
+      <section id="outputs">
+        <h2>Output files</h2>
+        <p class="muted">A full description of the results file (header lines, then one line per model, with the columns depending on the data types and options) is to be written.</p>
+        <p>Angles are written in radians, <em>a</em> in au, <em>P</em> in days. With Gaia data, the Gaia parameters follow the orbital columns, and the flux fractions β are written in the header.</p>
+      </section>
+
+      <section id="reading">
+        <h2>Reading the results</h2>
+        <ul>
+          <li><strong>Eccentricity is slightly overestimated.</strong> An eccentricity is the length of a vector, (<em>e</em> cos ω, <em>e</em> sin ω), so measurement noise lengthens it more often than it shortens it. Noisy data give a larger <em>e</em> than the true one, all the more as <em>e</em> is small compared with its uncertainty (Lucy &amp; Sweeney 1971). A small <em>e</em> with a posterior that reaches 0 is compatible with a circular orbit. On simulated systems with <em>e</em> = 0.3, the true value fell below the 68% interval in about a third of the runs and above it in less than a tenth.</li>
+          <li><strong>Masses close to zero.</strong> Masses are kept positive. When the data barely constrain a mass (for example the outer companion of a hierarchical system with relative astrometry only), its posterior is cut at 0 and its median is pushed up, so read its upper limit rather than its median.</li>
+          <li><strong>Mass scale.</strong> Without relative astrometry or relative radial velocities, the data do not fix the mass scale, and a run without a prior on the masses is refused (<a href="#masses">why</a>). Give a prior on the central mass, or fix it.</li>
+        </ul>
+
+        <h3 id="frames">Reference frames on the sky</h3>
+        <p>The orbits can be seen from the central body or around the barycenter, the center of mass of the whole system. The same orbits look different in the two frames, and with several companions each frame shows its own kind of wobble.</p>
+        <p><strong>From the central body.</strong> This is what relative astrometry and relative radial velocities measure, so the data are shown as they are. The central body stays at the origin. An outer companion is seen from a central body that itself goes around the inner companions, so its orbit wobbles with the inner ones. In Jacobi coordinates, companion <em>k</em> goes around the center of mass of the bodies 0 to <em>k</em> − 1, and the central body moves around that point.</p>
+        <p><strong>Around the barycenter.</strong> Every body, the central one included, moves around the center of mass of the system. The outermost companion goes around the center of mass of all the other bodies, which goes the opposite way around the barycenter, so its orbit is a plain Keplerian ellipse, without wobble. The wobble moves to the inner bodies instead. An inner pair drifts as a whole under the outer orbits, so:</p>
+        <ul>
+          <li>an inner companion does not come back to its starting point after one of its periods, since its pair has moved meanwhile. Its turn is drawn centered on the middle of its data, so that its two ends, where the gap is, fall at the edges of the time it was measured;</li>
+          <li>an inner orbit takes part of the uncertainty of the outer ones. From the central body, the orbit of an inner companion is what relative astrometry measures, and every drawn orbit lies on it. Around the barycenter, it is also moved by its pair, whose place depends on the outer orbits and on the masses, so it spreads as much as they are uncertain;</li>
+          <li>the central body makes loops around its inner companions while it slowly follows the outer ones, and over the years of the data it sits on one side of the barycenter, not around it. With several orbits it is drawn over the time of the Gaia transits (of all the data without Gaia) and 15% of it more on each side, where the loops can still be told apart.</li>
+        </ul>
+        <p><strong>The data around the barycenter.</strong> Gaia measures the photocenter, the center of light of the unresolved source, around the barycenter once the proper motion and the parallax are taken out. The photocenter is the central body moved toward each companion <em>k</em> by β<sub><em>k</em></sub> times its position from the central body, so it is drawn in the colors of these bodies blended by their share of the light. With β = 0 for every companion, it is the central body itself. A transit measures one direction only, along the scan, so it is placed where the reference orbit puts the photocenter at its date, moved by its residual along the scan, with its error bar in that direction. A relative position is placed on the central body of the reference at its date, plus the measurement. Both depend on the reference, and they move when it changes.</p>
+        <p><strong>The drawn orbits and the data.</strong> With Gaia, every orbit of the sample has its own offset and proper motion, those of its barycenter, fitted together with the orbit. A larger orbit can be balanced by a slightly different proper motion and fit the transits as well. The transits, however, are placed with the offset, proper motion and parallax of the reference, the solution chosen in Residuals of (the best fit or the L-M solution). To be compared to them, each drawn orbit is moved by</p>
+        <p class="eq">(its offset − the offset of the reference) + (its proper motion − that of the reference) × (<em>t</em> − <em>t</em><sub>ref</sub>)</p>
+        <p>in right ascension and declination, where <em>t</em><sub>ref</sub> is the reference epoch of Gaia. A few points follow:</p>
+        <ul>
+          <li>the shift comes from fitted parameters only, never from the data points, so an orbit that does not fit the data still misses them;</li>
+          <li>it moves the barycenter of the orbit, so every body moves with it and the bodies keep their places from one another. The reference itself does not move, and the cross marks its barycenter;</li>
+          <li>it applies in the barycentric frame, in Sky (the three views) and in Time for the positions, whether the data are shown or not. The depth does not change;</li>
+          <li>the difference of parallax is left out, since the file holds the parallax factor along the scan only;</li>
+          <li>it grows with time away from the transits, so an orbit whose period is longer than the time Gaia observed does not quite close;</li>
+          <li>without Gaia there is no offset and no proper motion to compare, so nothing is moved. Relative data say where a companion is from the central body, not where the barycenter is on the sky. Aligning the central bodies would be the frame of the central body again.</li>
+        </ul>
+        <p>The barycentric frame shows the geometry of the system. To judge a fit, look at the data where they are measured: from the central body for the relative data, and in Time along the scan for Gaia.</p>
+        <p><strong>Why not the other way.</strong> A relative position keeps both of its coordinates around the barycenter, and with one companion it only shrinks by <em>m</em><sub>0</sub>/(<em>m</em><sub>0</sub> + <em>m</em>). A Gaia transit turned into a position from the central body would grow by (<em>m</em><sub>0</sub> + <em>m</em>)/<em>m</em>, a factor of 100 to 1000 for a planet, error bar included, and with several companions it could not be shared between them, since the central body moves under all of them at once.</p>
+        <p><strong>The masses.</strong> The barycentric frame needs the mass of each body, not only their sum. Without Gaia or absolute radial velocities, nothing measures the place of the barycenter itself. Each orbit gives the total mass inside it. With one companion, how this mass is shared comes from the priors. With several, the outer orbits also give the mass of the outer companions, and the wobble of the inner pair gives its mass ratio, but a poorly covered orbit leaves these masses to the priors. The drawn orbits then spread with the barycenter, so the fit is better judged from the central body (<a href="#masses">what fixes the masses</a>).</p>
+
+        <h3 id="derived">Derived quantities</h3>
+        <p><a href="../analyse.html">Analyze</a> computes, for every orbit of the sample, a few quantities from the parameters, in the Derived group: the periastron and apoastron distances, the minimum mass, the mass ratio, the total mass <em>M</em><sub><em>j</em></sub> that drives orbit <em>j</em>, the semi-amplitude <em>K</em><sub><em>j</em></sub> of the radial velocity of the central body due to orbit <em>j</em>, the angular semi-major axis <em>a</em><sub><em>j</em></sub>ϖ when the parallax is known, the mutual inclination and the period ratio of two successive orbits, and the reduced χ². Each one is written as a formula, shown next to its name, and can be called by that name in a formula of your own.</p>
+        <p id="formulas"><strong>Added formulas.</strong> Any formula of the parameters becomes a quantity of its own, in the Added group of every menu (Add a formula…). It may hold several lines: each line but the last names a step with <code>=</code>, the last gives the value, and <code>#</code> starts a comment. <code>if(condition, a, b)</code> gives <code>a</code> where the condition holds and <code>b</code> elsewhere. <code>nan</code> (not a number) leaves an orbit out of the quantity, as does any value that does not exist, such as the square root of a negative number. It can call the derived quantities and the other added formulas by their name. Two of them are put there at first, the inner edge of a circumbinary disk and the secular resonance of a disk, described below: they can be changed or removed like yours. The added formulas are kept in the browser, so they outlive the page and a restart, and, when the page comes from <code>oracle serve</code>, in <code>~/.oracle/formulas.json</code> on that computer (or under <code>ORACLE_HOME</code>), so that every browser of the computer finds them. That file is outside the code, so an update of Oracle never touches it. When the two lists differ, the one changed last wins.</p>
+        <p>Below, <em>M</em><sub><em>k</em></sub> = <em>m</em><sub>0</sub> + … + <em>m</em><sub><em>k</em></sub> is the mass inside orbit <em>k</em> + 1, and orbit <em>k</em> goes around the center of mass of the bodies 0 to <em>k</em> − 1 (Jacobi coordinates).</p>
+        <p><strong>Inner edge of a circumbinary disk</strong>, <em>R</em><sub>cav,<em>j</em></sub>. The bodies 0 to <em>j</em> − 1 and the body <em>j</em> are taken as a binary of semi-major axis <em>a</em><sub><em>j</em></sub> and eccentricity <em>e</em><sub><em>j</em></sub>, and the mean radius of the innermost stable orbits of a disk around it is the fit of Pichardo, Sparke &amp; Aguilar (2008, MNRAS 391, 815, eq. 6):</p>
+        <p><em>R</em><sub>cav,<em>j</em></sub> = 1.93 <em>a</em><sub><em>j</em></sub> (1 + 1.01 <em>e</em><sub><em>j</em></sub><sup>0.32</sup>) [<em>M</em><sub><em>j</em>−1</sub> <em>m</em><sub><em>j</em></sub> / <em>M</em><sub><em>j</em></sub><sup>2</sup>]<sup>0.043</sup></p>
+        <p>The last factor is <em>q</em>(1 − <em>q</em>) for the mass ratio <em>q</em> = <em>m</em><sub><em>j</em></sub> / <em>M</em><sub><em>j</em></sub>, so it does not matter which body is the secondary. The fit holds for 0 ≤ <em>e</em> ≤ 0.9 and 0.1 ≤ <em>q</em> ≤ 0.9, to 0.09 <em>a</em> (one standard deviation), for a disk in the plane of the binary. It comes from test particles, with neither pressure nor viscosity, so it is a lower bound: a viscous gas disk can come closer. It means nothing for a planet (<em>q</em> &lt; 0.1).</p>
+        <p><strong>Secular resonance of a disk</strong>, <em>a</em><sub>res,<em>j</em>(<em>j</em>+1)</sub>. Outside orbit <em>j</em> + 1, a particle of a disk in its plane precesses under the quadrupole of that orbit, faster closer in, while orbit <em>j</em> + 1 itself precesses under the quadrupole of orbit <em>j</em>. The two apsidal precessions are equal at</p>
+        <p><em>a</em><sub>res</sub> = [ 2 <em>m</em><sub><em>j</em>+1</sub> <em>M</em><sub><em>j</em></sub><sup>3</sup> / (<em>M</em><sub><em>j</em>−1</sub> <em>m</em><sub><em>j</em></sub> <em>M</em><sub><em>j</em>+1</sub><sup>2</sup>) × <em>a</em><sub><em>j</em>+1</sub><sup>11/2</sup> / <em>a</em><sub><em>j</em></sub><sup>2</sup> × (2 + 3<em>e</em><sub><em>j</em>+1</sub><sup>2</sup>)(1 − <em>e</em><sub><em>j</em>+1</sub><sup>2</sup>)<sup>2</sup> / (2 + 3<em>e</em><sub><em>j</em></sub><sup>2</sup>) × 1 / (3 cos<sup>2</sup> <em>I</em> − 1) ]<sup>2/7</sup></p>
+        <p>with <em>I</em> the mutual inclination of orbits <em>j</em> and <em>j</em> + 1. It follows from the precession of the particle, (3/8) <em>n</em><sub>p</sub> μ<sub>out</sub> (<em>a</em><sub><em>j</em>+1</sub>/<em>a</em><sub>p</sub>)<sup>2</sup> (2 + 3<em>e</em><sub><em>j</em>+1</sub><sup>2</sup>), and that of the outer orbit, (3/16) <em>n</em><sub><em>j</em>+1</sub> μ<sub>in</sub> (<em>a</em><sub><em>j</em></sub>/<em>a</em><sub><em>j</em>+1</sub>)<sup>2</sup> (2 + 3<em>e</em><sub><em>j</em></sub><sup>2</sup>)(3 cos<sup>2</sup> <em>I</em> − 1) / (1 − <em>e</em><sub><em>j</em>+1</sub><sup>2</sup>)<sup>2</sup>, where μ<sub>in</sub> = <em>M</em><sub><em>j</em>−1</sub> <em>m</em><sub><em>j</em></sub> / <em>M</em><sub><em>j</em></sub><sup>2</sup>, μ<sub>out</sub> = <em>M</em><sub><em>j</em></sub> <em>m</em><sub><em>j</em>+1</sub> / <em>M</em><sub><em>j</em>+1</sub><sup>2</sup> and both mean motions are taken around <em>M</em><sub><em>j</em>+1</sub>. It assumes:</p>
+        <ul>
+          <li>the quadrupole only, a hierarchical system (<em>a</em><sub><em>j</em></sub> ≪ <em>a</em><sub><em>j</em>+1</sub> ≪ <em>a</em><sub>res</sub>) and a disk in the plane of orbit <em>j</em> + 1;</li>
+          <li>an inner orbit carrying much less angular momentum than the outer one, so that it precesses fast around it and its mean quadrupole is reduced by the factor (3 cos<sup>2</sup> <em>I</em> − 1)/2. The term in <em>e</em><sub><em>j</em></sub><sup>2</sup> sin<sup>2</sup> <em>I</em> cos 2ω<sub><em>j</em></sub> is left out: it averages to zero when ω<sub><em>j</em></sub> circulates, not when it librates in Kozai-Lidov cycles;</li>
+          <li>test particles: neither the pressure nor the gravity of the disk, which both change the precessions in a massive gas disk.</li>
+        </ul>
+        <p>When <em>I</em> is between 54.7° and 125.3°, the outer orbit precesses backwards, there is no resonance, and the quantity is left out (not a number), so its histogram holds only the orbits that have one. Near these angles <em>a</em><sub>res</sub> grows without bound. Without radial velocities, <em>I</em> has two values for the same sky (<a href="#conventions">conventions</a>): choose Branch › Both in Analyze to count both, or a single branch keeps only one of the two families.</p>
+      </section>
+
+
+      <section id="reproducibility">
+        <h2>Reproducibility</h2>
+        <p><a href="../prepare.html">Prepare</a> draws a random seed and writes it in the parameter file, so running the same parameter file again repeats the run exactly. The seed is also in the <code>log.txt</code> of the run. A parameter file without a seed gets one drawn by the run.</p>
+        <pre><code>[fit]
+seed = 123456789</code></pre>
+        <p>The same parameter file, data and seed give the same results with the same number of threads.</p>
+      </section>
+
+      <section id="privacy">
+        <h2>Your data</h2>
+        <p>The pages of this site read your files in your browser, or through <code>oracle serve</code> on your own computer. Nothing is ever uploaded elsewhere.</p>
+      </section>
+
+      <section id="app">
+        <h2>Install as an app</h2>
+        <p>This site works offline and can be installed like an application, with its own window and its icon in the Dock or the Start menu. Install it from <code>http://localhost:8765</code>, the address of <code>oracle serve</code>, so that the app finds your runs.</p>
+        <ul>
+          <li><strong>Safari (macOS):</strong> File › Add to Dock.</li>
+          <li><strong>Chrome, Edge:</strong> the install icon at the right of the address bar, or menu › Install Oracle.</li>
+        </ul>
+      </section>
+    </article>
+  </div>
+</main>
+<script src="../assets/js/layout.js"></script>
+<script src="../assets/js/mjd.js"></script>
+</body>
+</html>

@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en" data-root="./">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Oracle Follow</title>
+  <link rel="icon" href="assets/img/icon.svg" type="image/svg+xml">
+  <link rel="icon" href="assets/img/favicon-32.png" sizes="32x32" type="image/png">
+  <link rel="apple-touch-icon" href="assets/img/apple-touch-icon.png">
+  <link rel="manifest" href="manifest.webmanifest">
+  <script>try{var t=localStorage.getItem('oracle-theme');if(t)document.documentElement.dataset.theme=t}catch(e){}try{var v=+localStorage.getItem('oracle-nav')||0,k=(performance.getEntriesByType('navigation')[0]||{}).type;localStorage.removeItem('oracle-nav');if(!(Date.now()-v<1e4||((k==='back_forward'||k==='reload')&&Date.now()-(+localStorage.getItem('oracle-left')||0)<3e3))){sessionStorage.clear();var h=new URL((document.documentElement.dataset.root||'./')+'index.html',location.href);if(matchMedia('(display-mode: standalone)').matches&&h.pathname!==location.pathname&&h.pathname.replace(/index\.html$/,'')!==location.pathname)location.replace(h.href)}}catch(e){}</script>
+  <link rel="preload" href="assets/fonts/Cinzel.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="assets/css/style.css">
+</head>
+<body data-page="follow">
+<header class="site-header">
+  <div class="bar">
+    <a class="brand" href="./index.html" aria-label="Oracle home">
+      <img class="logo-light" src="./assets/img/logo-light.svg" alt="Oracle" width="132" height="28">
+      <img class="logo-dark" src="./assets/img/logo-dark.svg" alt="Oracle" width="132" height="28">
+    </a>
+    <button class="menu-toggle" aria-expanded="false" aria-controls="site-nav">Menu</button>
+    <nav class="nav" id="site-nav"><a href="./docs/index.html">Documentation</a><a href="./prepare.html">Prepare</a><a href="./follow.html" aria-current="page">Follow</a><a href="./analyse.html">Analyze</a></nav>
+    <button class="theme-toggle" title="Switch light / dark theme" aria-label="Switch theme"></button>
+  </div>
+</header>
+<main>
+  <div class="page-head">
+    <h1>Follow</h1>
+    <button class="open-btn" type="button" id="open" title="Choose a folder: a system, or a folder holding several systems">
+      <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 2.5 V13.5 H14 V4.8 H7.6 L6.1 2.5 H2 Z M8 6.6 V11.6 M5.5 9.1 H10.5"/></svg><span>Add a folder</span></button>
+    <input type="file" id="pick-dir" webkitdirectory hidden>
+  </div>
+  <p class="muted">Follow the runs of your systems. <code>oracle run</code> makes one folder per run in the folder of the system, and writes there what the run is and where it is (<code>status.json</code>). Add the folder of a system, or a folder holding several systems. Each folder is a zone that opens and closes.</p>
+
+  <p class="msg serve-note" id="serve-note" hidden></p>
+  <label class="drop" id="drop" tabindex="0">
+    <input type="file" accept=".json">
+    <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle class="ring" cx="12" cy="12" r="10.6"/><use href="#i-suivre"/></svg>
+    <div class="big">Drop the folder of a system here</div>
+    <div class="muted small">a folder, or click to choose it</div>
+  </label>
+  <div class="zones" id="zones"></div>
+
+  <dialog id="cont-dialog" class="dialog cont" aria-labelledby="cont-title">
+    <form method="dialog">
+      <h2 class="box-title" id="cont-title">Continue the run</h2>
+      <p id="cont-serve" hidden><code>oracle serve</code> continues it on <span id="cont-host"></span>, in the background, with the same parameters. This page follows it again.</p>
+      <p class="small">The run goes on from its last save (<code>dump.dat</code>, <span id="cont-saved"></span>). A run stopped during its MCMC saved as it stopped, so nothing is done again.</p>
+      <div id="cont-err"></div>
+      <ol class="run-steps" id="cont-terminal">
+        <li>In a terminal, in the folder of the system, <code id="cont-dir"></code>, run
+          <div class="file run-cmd"><pre><code id="cont-cmd"></code></pre></div></li>
+        <li>The run goes on with the same parameters, and this page follows it again.</li>
+      </ol>
+      <div class="dialog-actions"><button class="btn cancel" value="close">Cancel</button><button class="btn" type="button" id="cont-copy">Copy the command</button><button class="btn primary" type="button" id="cont-go" hidden>Continue</button></div>
+    </form>
+  </dialog>
+  <dialog id="stop-dialog" class="dialog cont" aria-labelledby="stop-title">
+    <form method="dialog">
+      <h2 class="box-title" id="stop-title">Stop the run</h2>
+      <p class="small" id="stop-saved"></p>
+      <ol class="run-steps" id="stop-terminal" hidden>
+        <li>In a terminal, in the folder of the system, <code id="stop-dir"></code>, run
+          <div class="file run-cmd"><pre><code id="stop-cmd"></code></pre></div></li>
+        <li>Cancelling its job in a batch queue does the same.</li>
+      </ol>
+      <div id="stop-err"></div>
+      <div class="dialog-actions"><button class="btn cancel" value="close">Cancel</button><button class="btn" type="button" id="stop-copy" hidden>Copy the command</button><button class="btn danger" type="button" id="stop-go" hidden>Stop the run</button></div>
+    </form>
+  </dialog>
+  <dialog id="trash-dialog" class="dialog cont" aria-labelledby="trash-title">
+    <form method="dialog">
+      <h2 class="box-title" id="trash-title">Delete the run</h2>
+      <p class="small">The folder <code id="trash-name"></code> and all it holds go to the Trash of this computer, where you can put it back as long as the Trash is not emptied.</p>
+      <p class="small" id="trash-running" hidden>The run is under way. It is stopped first.</p>
+      <div id="trash-err"></div>
+      <div class="dialog-actions"><button class="btn cancel" value="close">Cancel</button><button class="btn danger" type="button" id="trash-go">Delete</button></div>
+    </form>
+  </dialog>
+  <dialog id="log-dialog" class="dialog log" aria-labelledby="log-title">
+    <form method="dialog">
+      <h2 class="box-title" id="log-title">log.txt</h2>
+      <p class="small muted" id="log-note"></p>
+      <div class="file"><pre><code id="log-text"></code></pre></div>
+      <div class="dialog-actions"><button class="btn cancel" value="close" autofocus>Cancel</button></div>
+    </form>
+  </dialog>
+</main>
+<script src="assets/js/layout.js"></script>
+<script src="assets/js/follow.js"></script>
+</body>
+</html>

@@ -36,7 +36,19 @@ C
             WRITE(SD,*)'        ----> ',sngl(CHI2),' <----',sngl(lambda)
          END IF
            ITS = ITS+1
-           if (chi2.ne.chi2) stop
+c>>> [MOD M031] Arret explique quand le chi2 n'est pas un nombre. Un pas
+c    d'essai NaN est deja refuse (MRQSTEP) : le chi2 en cours n'est NaN
+c    qu'au point de depart ou apres un redemarrage (MRQRENEW).
+c    AVANT :           if (chi2.ne.chi2) stop
+           IF (CHI2.NE.CHI2) THEN
+              WRITE(SD,*)'Error : Levenberg-Marquardt chi2 is NaN'
+              WRITE(SD,*)'at the starting point (or after a restart).'
+              WRITE(SD,*)'Check the starting orbit and the priors.'
+              WRITE(SD,*)'Iteration',ITS,'  lambda',SNGL(LAMBDA)
+              WRITE(SD,*)'Parameters :',SNGL(P(1:N))
+              STOP 1
+           END IF
+c<<< [MOD M031]
         END DO
         WRITE(SD,*)'End of Levenberg-Marquardt'
         CALL GAUSS(N,ALPHA,BETA,COV,DP,TEST)
@@ -58,6 +70,10 @@ C
         IMPLICIT NONE
 
         REAL*8, PARAMETER :: LAMBDA0 = 1d-3
+c>>> [MOD M026] Pas hors des bornes : lambda augmente, redemarrage seulement
+c    au-dela de LAMBDAX
+        REAL*8, PARAMETER :: LAMBDAX = 1d8
+c<<< [MOD M026]
         INTEGER*4       N       ! Dimension of parameter space
         REAL*8          A(N,N),ATRY(N,N),! Trial matrix
      &                  ALPHA(N,N),     ! Matrix coefficients
@@ -118,9 +134,20 @@ c...    Improved Chi2. Accept step and decrease lambda
 c... Case where the trial step is out of bounds or erroneous. Restart
         ELSE  
           OK = .FALSE.
-          CALL MRQRENEW(N,P)
-          CALL MRQCOF(N,P,ALPHA,BETA,CHI2,FMAP) 
-          LAMBDA = LAMBDA0
+c>>> [MOD M026] Pas hors des bornes ou chi2 errone : refuse comme un pas
+c    qui degrade le chi2 (lambda x 10). On ne repart d'une nouvelle
+c    solution (MRQRENEW) que si lambda depasse LAMBDAX
+c    AVANT :          CALL MRQRENEW(N,P)
+c    AVANT :          CALL MRQCOF(N,P,ALPHA,BETA,CHI2,FMAP) 
+c    AVANT :          LAMBDA = LAMBDA0
+          IF (LAMBDA.LT.LAMBDAX) THEN
+            LAMBDA = 10.d0*MAX(LAMBDA,LAMBDA0)
+          ELSE
+            CALL MRQRENEW(N,P)
+            CALL MRQCOF(N,P,ALPHA,BETA,CHI2,FMAP)
+            LAMBDA = LAMBDA0
+          END IF
+c<<< [MOD M026]
 c          CHK = .TRUE.
 c          DO WHILE(CHK)
 c            A(1:N,1:N) = ALPHA(1:N,1:N)
@@ -163,6 +190,16 @@ C
      &                  SXM1,SYM1,RHO,UF,!
      &                  DX,DY           ! Normalized differences   
         INTEGER*4       I,J,K,L,SJ,iv,jv  
+c>>> [MOD G003] Gaia : fractions de masse (non utilisees ici)
+        REAL*8, DIMENSION(NPLA) :: MF
+c<<< [MOD G003]
+c>>> [MOD G008] Gaia + astrometrie relative : parallaxe ajustee
+        REAL*8 ::       SPLX            ! Fitted / input parallax
+        INTEGER*4 ::    IPX             ! Index of the parallax
+c<<< [MOD G008]
+c>>> [MOD G018] Parallaxe libre : indice (fonction)
+        INTEGER*4 ::    IPLX
+c<<< [MOD G018]
 
 c        REAL*8 ::       PB(NPAR),
 c     &       xfz(npla),yfz(npla),xfq(npla),yfq(npla),es
@@ -181,9 +218,32 @@ c         pb(iv) = p(iv)-es
 c         call mrqposfit(n,pla(l)%tas(i),pb(1:n),xfq,yfq,
 c     &            dxf(1:n,1:npla),dyf(1:n,1:npla))
 
+c>>> [MOD G003] Gaia : MRQPOSFIT rend aussi les fractions de masse
+c    AVANT :      &                      DXF(1:N,1:NPLA),DYF(1:N,1:NPLA))
               CALL MRQPOSFIT(N,PLA(L)%TAS(I),P(1:N),
      &                      XF(1:NPLA),YF(1:NPLA),
-     &                      DXF(1:N,1:NPLA),DYF(1:N,1:NPLA))
+     &                      DXF(1:N,1:NPLA),DYF(1:N,1:NPLA),MF)
+c<<< [MOD G003]
+c>>> [MOD G008] Gaia : modele x parallaxe ajustee/PARX (positions
+c    relatives en au a la parallaxe d'entree), et derivee par rapport
+c    a la parallaxe (P(N-NGAIA+4), aussi au premier passage du L-M)
+c<<< [MOD G008]
+c>>> [MOD G018] Parallaxe libre sans Gaia : meme traitement (IPLX)
+c    AVANT :               IF (ISDATA(4)) THEN
+c    AVANT :                  IPX = N-NGAIA+4
+              IPX = IPLX(N)
+              IF (IPX.GT.0) THEN
+c<<< [MOD G018]
+c>>> [MOD G008] (suite)
+                 SPLX = P(IPX)/STAR%PARX
+                 DXF(1:N,L) = SPLX*DXF(1:N,L)
+                 DYF(1:N,L) = SPLX*DYF(1:N,L)
+                 DXF(IPX,L) = XF(L)/STAR%PARX
+                 DYF(IPX,L) = YF(L)/STAR%PARX
+                 XF(L) = SPLX*XF(L)
+                 YF(L) = SPLX*YF(L)
+              END IF
+c<<< [MOD G008]
 c              WRITE(SD,*)iv,'x', ! sngl(xfz),sngl(xfq),
 c     &         sngl((xfz-xfq)/(2.*es)),
 c     &                 sngl(dxf(iv,:))
@@ -292,14 +352,23 @@ c     &           sngl(sigm2x(i)),sngl(sigm2y(i)),sngl(chi2)
            DO J=1,N
              F2 = DVF(J)/SIGV2P
              ALPHA(J:N,J) = ALPHA(J:N,J)+F2*DVF(J:N)
-             IF (JITTER.AND.(SJ.GT.J))
-     &             ALPHA(SJ,J) = ALPHA(SJ,J)+2.d0*DV*FS*FS*DVF(J)
+c>>> [MOD M025] Jitter : information de Fisher (esperance de la derivee
+c    seconde, DV*DV -> SIGV2P), comme Gauss-Newton pour les autres
+c    parametres ; termes croises jitter x orbite nuls en esperance
+c    AVANT :             IF (JITTER.AND.(SJ.GT.J))
+c    AVANT :     &             ALPHA(SJ,J) = ALPHA(SJ,J)+2.d0*DV*FS*FS*DVF(J)
+c<<< [MOD M025]
            END DO  
            IF (JITTER) THEN
-              ALPHA(N,SJ) = ALPHA(N,SJ)+2.d0*DV*FS*FS*DVF(N)
+c>>> [MOD M025] Jitter : information de Fisher
+c    AVANT :              ALPHA(N,SJ) = ALPHA(N,SJ)+2.d0*DV*FS*FS*DVF(N)
+c<<< [MOD M025]
               BETA(SJ) = BETA(SJ)+FS*FS*DV*DV
               ALPHA(SJ,SJ) = ALPHA(SJ,SJ)
-     &                      +FS*FS*DV*DV*(4.d0*FS*SIGJV-2.d0)
+c>>> [MOD M025] Jitter : information de Fisher
+c    AVANT :     &                      +FS*FS*DV*DV*(4.d0*FS*SIGJV-2.d0)
+     &                      +FS*FS*SIGV2P*(4.d0*FS*SIGJV-2.d0)
+c<<< [MOD M025]
            END IF
         END DO
 
@@ -419,6 +488,9 @@ c
         IF (ISDATA(3)) CALL MRQRADVELP(N,P(1:N),
      &                     ALPHA(1:N,1:N),BETA(1:N),CHI2)
         
+c>>> [MOD G003] Gaia : avant MRQASTROM, qui symetrise ALPHA a la fin
+        IF (ISDATA(4)) CALL MRQGAIA(N,P,ALPHA(1:N,1:N),BETA(1:N),CHI2)
+c<<< [MOD G003]
         CALL MRQASTROM(N,P,ALPHA(1:N,1:N),BETA(1:N),CHI2)
 
 c...  Map merit function & derivatives
@@ -520,6 +592,14 @@ c            FMAP = FMAP+LOG(SIGJV2+STAR%SIGV2(I))
      &                  +4.d0*STAR%SIGV2(I)*SIGJV2/(SIGV2P*SIGV2P)
           END DO
         END IF
+c>>> [MOD G005] Gaia : prior et normalisation du jitter Gaia
+        IF (ISDATA(4)) CALL GAIA_MAPLM(N,P,FMAP,DFMAP,D2FMAP)
+c<<< [MOD G005]
+c>>> [MOD G020] Loi a priori gaussienne de la parallaxe, avec ou sans
+c    Gaia (aucune si SIGPLX <= 0)
+c    AVANT :         IF (PLXLIB) CALL PLX_MAPLM(N,P,FMAP,DFMAP,D2FMAP)
+        IF (SIGPLX.GT.0.d0) CALL PLX_MAPLM(N,P,FMAP,DFMAP,D2FMAP)
+c<<< [MOD G020]
 
         END
 

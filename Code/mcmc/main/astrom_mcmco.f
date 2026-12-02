@@ -27,13 +27,25 @@ c-------------------------------------------------------------------------
      &       CL,SL              ! Lambda = Omega+omega+v,
 
         CHARACTER*80 ::  LIG
-        CHARACTER*80, DIMENSION(NFIL) :: FILES ! #1 = output, #2 = dump,
+c>>> [MOD M020] B18 : noms de fichiers longs (au-dela de 80 caracteres)
+c    AVANT :         CHARACTER*80, DIMENSION(NFIL) :: FILES ! #1 = output, #2 = dump,
+        CHARACTER*512, DIMENSION(NFIL) :: FILES ! #1 = output, #2 = dump,
 c                                                #3 = data
+c<<< [MOD M020]
         INTEGER*4 ::         CNEW
+c>>> [MOD G016] C8 : jitter initial des VR donne par l'utilisateur
+        REAL*8 ::            SJV0
+c<<< [MOD G016]
         LOGICAL ::          OK,NEW
+c>>> [MOD G018] Parallaxe libre : indice (fonction)
+        INTEGER*4 ::        IPLX
+c<<< [MOD G018]
 
         METHOD = 1
         CALL INIT_SIMU(CNEW,NMOD,FILES,NEW)
+c>>> [MOD M029] B14 : graine tiree (ou donnee par ORACLE_SEED) et ecrite
+        CALL INIT_SEED()
+c<<< [MOD M029]
 
         IF (CNEW.EQ.5) THEN
            CALL SIMUL_DATA(1,FILES)
@@ -48,10 +60,23 @@ c                                                #3 = data
         
         IF (NEW) THEN           
            COV = 0.d0
+c>>> [MOD G016] C8 : jitter initial garde avant le premier passage du
+c    L-M (MRQELEMENTS relit ensuite la case du jitter, qui contient
+c    alors le premier parametre Gaia, ou la masse) ; 0 -> SIGV0
+           SJV0 = STAR%SIGJV
+           IF (SJV0.LE.0.d0) SJV0 = SIGV0
+c<<< [MOD G016]
            IF ((CNEW.EQ.2).OR.(CNEW.EQ.4)) THEN
               IF (ISDATA(2).AND.(JITNUM.EQ.1)) THEN 
 c...  If RV & jitter, first perform a L-M fit with no Jitter
+c>>> [MOD G013] Gaia : jitter Gaia fige aussi pendant ce premier passage
+c    (G005 le figeait seulement au passage suivant)
+                 FREEJW = .FALSE.
+c<<< [MOD G013]
                  CALL MRQMIN(NPAR-1,P,COV,CHI2,FMAP)
+c>>> [MOD G013]
+                 FREEJW = .TRUE.
+c<<< [MOD G013]
                  WRITE(SD,*)'Chi2+Fmap =',SNGL(CHI2),
      &             'Chi2 =',SNGL(CHI2-FMAP),
      &             'Fmap =',SNGL(FMAP)         
@@ -62,14 +87,36 @@ c...  If RV & jitter, first perform a L-M fit with no Jitter
                  WRITE(SD,*)'tp',sngl(pla(1:npla)%tp)
 c...  Then use the result of the first L-M fit as starting point for
 c..   a new fit including jitter                 
-                 P(NPAR) = P(NPAR-1)
-                 P(NEL*NPLA+2) = LOG(STAR%SIGJV)
+c>>> [MOD G002] Gaia : les parametres apres V0 avancent d'une place
+c    AVANT :                  P(NPAR) = P(NPAR-1)
+                 P(NEL*NPLA+3:NPAR) = P(NEL*NPLA+2:NPAR-1)
+c<<< [MOD G002]
+c>>> [MOD G016] C8 : depart du second passage au jitter donne
+c    AVANT :                  P(NEL*NPLA+2) = LOG(STAR%SIGJV)
+                 P(NEL*NPLA+2) = LOG(SJV0)
+c<<< [MOD G016]
               END IF
+c>>> [MOD G005] Gaia : premier passage avec le jitter Gaia fige, comme
+c    le premier passage sans jitter des vitesses ci-dessus
+              IF (ISDATA(4).AND.(JITWNUM.EQ.1)) THEN
+                 FREEJW = .FALSE.
+                 CALL MRQMIN(NPAR,P,COV,CHI2,FMAP)
+                 FREEJW = .TRUE.
+              END IF
+c<<< [MOD G005]
               CALL MRQMIN(NPAR,P,COV,CHI2,FMAP)
               WRITE(SD,*)'Chi2+Fmap =',SNGL(CHI2),
      &             'Chi2 =',SNGL(CHI2-FMAP),
      &             'Fmap =',SNGL(FMAP)         
            END IF
+c>>> [MOD G016] C8 : choix 3 (sans L-M) : P est encore range comme
+c    pour le premier passage ; remis en place (bloc Gaia et masse
+c    avancent d'une case), jitter des VR au jitter donne
+           IF ((CNEW.EQ.3).AND.ISDATA(2).AND.(JITNUM.EQ.1)) THEN
+              P(NEL*NPLA+3:NPAR) = P(NEL*NPLA+2:NPAR-1)
+              P(NEL*NPLA+2) = LOG(SJV0)
+           END IF
+c<<< [MOD G016]
 
            CALL MRQELEMENTS(P,COV)
 
@@ -104,6 +151,15 @@ c                                     Par 5 = sin(i/2)*sin(phi)*(1-e^2)^(1/4)
               IF (JITNUM.EQ.1) PSTART(NEL*NPLA+2) = LOG(STAR%SIGJV) ! Jitter
            END IF
            
+c>>> [MOD G002] Gaia : depart des parametres Gaia, orbites fixees
+           IF (ISDATA(4)) THEN
+              PSTART(NPAR-NGAIA:NPAR-1) = P(NPAR-NGAIA:NPAR-1)
+              CALL GAIA_START(PSTART(1:NPAR))
+           END IF
+c<<< [MOD G002]
+c>>> [MOD G018] Parallaxe libre : depart du MCMC a celle du L-M
+           IF (PLXLIB) PSTART(IPLX(NPAR)) = P(IPLX(NPAR))
+c<<< [MOD G018]
            CALL CHI2SEUL(PSTART(1:NPAR),CHI2)
 c...  Store CHi2 and MAP in additional variables
            PSTART(NPAR+1) = CHI2
@@ -128,6 +184,12 @@ c...  Store CHi2 and MAP in additional variables
           END IF          
         ELSE
           CALL DISPLAY_SOLUTION()
+c>>> [MOD G013] Gaia : parametres Gaia et leurs erreurs (L-M seul)
+          IF (ISDATA(4)) CALL GAIA_DISPLAY(P,COV)
+c<<< [MOD G013]
+c>>> [MOD G018] Parallaxe libre et son erreur (L-M seul)
+          IF (PLXLIB) CALL PLX_DISPLAY(P,COV)
+c<<< [MOD G018]
         END IF
        
         CALL UTIL_EXIT()

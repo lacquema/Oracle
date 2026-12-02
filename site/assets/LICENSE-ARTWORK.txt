@@ -1,0 +1,9 @@
+Artwork of Oracle
+
+Copyright (c) 2026, Antoine Lacquement. All rights reserved.
+
+This covers the Oracle logo and icons (site/assets/img) and the illustrated
+scenes of the home page (drawn by site/assets/js/scenes.js). They are not under
+the BSD license of Oracle. They may be copied and redistributed unmodified as
+part of Oracle. Any other use, such as in another software or website, needs the
+written permission of the author.

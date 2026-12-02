@@ -34,9 +34,37 @@ c        FORMAT(f6.1,a2,(f))
            WRITE(SD,*)'Give input for planet #',I
            READ(5,*)PLA(I)%MU,UNIT,PLA(I)%A,PLA(I)%EXC,PLA(I)%INC,
      &                        PLA(I)%O,PLA(I)%OM,PLA(I)%TP
+c>>> [MOD M027] e = 0 exactement : e*(cos w,sin w)/sqrt(1-e^2) = 0,
+c    d'ou 0/0 dans EXQ = EXC/S, CW, SW (ELEMENTS, MRQ...). On
+c    part d'une excentricite tres faible, sans effet sur l'orbite
+           IF (PLA(I)%EXC.LT.1.d-3) THEN
+              WRITE(SD,*)'Eccentricity < 0.001 replaced by 0.001'
+              PLA(I)%EXC = 1.d-3
+           END IF
+c<<< [MOD M027]
+c>>> [MOD M045] A7 : i = 0 exactement donne 0/0 (noeud indefini :
+c    CO, SO, CP, SP dans ELEMENTS) et un chi2 NaN ; i = 180 donne
+c    tan(i/2) infini et un L-M qui oscille. On part tout pres.
+           IF (PLA(I)%INC.LT.0.1d0) THEN
+              WRITE(SD,*)'Inclination < 0.1 deg replaced by 0.1 deg'
+              PLA(I)%INC = 0.1d0
+           END IF
+           IF (PLA(I)%INC.GT.179.9d0) THEN
+              WRITE(SD,*)'Inclination > 179.9 deg replaced by 179.9 deg'
+              PLA(I)%INC = 179.9d0
+           END IF
+c<<< [MOD M045]
            CALL UPCASE(UNIT)
            IF (UNIT.EQ.'MS') PLA(I)%MUNIT = SMAS
            IF (UNIT.EQ.'MJ') PLA(I)%MUNIT = MJUP
+c>>> [MOD M044] A7 : unite de masse inconnue -> arret explique (avant,
+c    MUNIT restait indefini, sans message)
+           IF ((UNIT.NE.'MS').AND.(UNIT.NE.'MJ')) THEN
+              WRITE(SD,*)'Error : unknown mass unit for planet #',I,
+     &                   ' : ',UNIT,' (ms or mj)'
+              STOP 1
+           END IF
+c<<< [MOD M044]
            PLA(I)%MU = PLA(I)%MU*PLA(I)%MUNIT
            SIGMA = SIGMA+PLA(I)%MU
            PLA(I)%MDYN = SIGMA
@@ -86,6 +114,9 @@ c        FORMAT((f),a2,(f))
         MPRIOR(IV)%MEAN = 0.d0
         MPRIOR(IV)%SDEV = 0.d0
         MPRIOR(IV)%BOUND = 0.d0
+c>>> [MOD M010] B13 : unite definie aussi pour le type 0 (sans parametre)
+        MPRIOR(IV)%MUNIT = 1.d0
+c<<< [MOD M010]
         WRITE(SD,*)'Prior on masses : Enter list of coefficients'
         WRITE(SD,*)'        a_0*m0+a_1*m1+...+a_n*mn'       
         READ(5,*)MPRIOR(IV)%ACOF(0:NPLA)
@@ -93,6 +124,18 @@ c        FORMAT((f),a2,(f))
            MPRIOR(IV)%BCOF(I) = MPRIOR(IV)%ACOF(I)-MPRIOR(IV)%ACOF(I+1)
         END DO
         MPRIOR(IV)%BCOF(NPLA) = MPRIOR(IV)%ACOF(NPLA)
+c>>> [MOD M012] B9 : sans masses individuelles ajustees (MULTIPLA faux,
+c    une orbite sans VR de l'etoile), seule la masse totale m0+m1 est un
+c    parametre. Un prior qui demande m0 seul (BCOF(0) non nul) ne peut pas
+c    agir : il etait evalue sur une masse nulle, sans message. Il est refuse.
+        IF ((.NOT.MULTIPLA).AND.(MPRIOR(IV)%BCOF(0).NE.0.d0)) THEN
+           WRITE(SD,*)'Error : this mass prior needs individual'
+           WRITE(SD,*)'masses, not fitted here (no stellar RV).'
+           WRITE(SD,*)'Only the total mass can have a prior :'
+           WRITE(SD,*)'same coefficient for m0 and m1 (e.g. 1 1).'
+           STOP 1
+        END IF
+c<<< [MOD M012]
         WRITE(SD,*)' Enter type of prior :'
         WRITE(SD,*)'   0 = Logarithmic (default)'
         WRITE(SD,*)'   1 = Gaussian'
@@ -112,20 +155,29 @@ c        FORMAT((f),a2,(f))
         CASE(2)                  ! Log-normal
           WRITE(SD,*)
      &           'Enter mean and standard deviation + unit (ms or mj) '
-          READ(5,'(a)')MPRIOR(IV)%MEAN,MPRIOR(IV)%SDEV,UNIT
+c>>> [MOD M007] B8 : lecture de nombres, format libre comme le type 1
+c    AVANT :  READ(5,'(a)')MPRIOR(IV)%MEAN,MPRIOR(IV)%SDEV,UNIT
+          READ(5,*)MPRIOR(IV)%MEAN,MPRIOR(IV)%SDEV,UNIT
+c<<< [MOD M007]
           CALL CONVERT_UNIT(UNIT,FAC)
           MPRIOR(IV)%MUNIT = FAC
           MPRIOR(IV)%SDEV = MPRIOR(IV)%SDEV/MPRIOR(IV)%MEAN ! ln(1±s/x)~s/x
           MPRIOR(IV)%MEAN = LOG(MPRIOR(IV)%MEAN*FAC)
         CASE(3) ! Linear
           WRITE(SD,*)'Enter bounds + unit (ms or mj) '
-          READ(5,'(a)')MPRIOR(IV)%BOUND(1:2),UNIT
+c>>> [MOD M007] B8 : lecture de nombres, format libre comme le type 1
+c    AVANT :  READ(5,'(a)')MPRIOR(IV)%BOUND(1:2),UNIT
+          READ(5,*)MPRIOR(IV)%BOUND(1:2),UNIT
+c<<< [MOD M007]
           CALL CONVERT_UNIT(UNIT,FAC)
           MPRIOR(IV)%MUNIT = FAC
           MPRIOR(IV)%BOUND(1:2) = MPRIOR(IV)%BOUND(1:2)*FAC
         CASE(4) ! Fixed
           WRITE(SD,*)'Enter value + unit (ms or mj) '
-          READ(5,'(a)')MPRIOR(IV)%MEAN,UNIT
+c>>> [MOD M007] B8 : lecture de nombres, format libre comme le type 1
+c    AVANT :  READ(5,'(a)')MPRIOR(IV)%MEAN,UNIT
+          READ(5,*)MPRIOR(IV)%MEAN,UNIT
+c<<< [MOD M007]
           CALL CONVERT_UNIT(UNIT,FAC)
           MPRIOR(IV)%MUNIT = FAC
           MPRIOR(IV)%MEAN = MPRIOR(IV)%MEAN*FAC ! Convert into the right unit
@@ -143,7 +195,17 @@ c...    Internal routine : treatment of the mass unit character
           CHARACTER*2 :: UNT
           REAL*8 :: FC
           
-          CALL UPCASE(UNIT)
+c>>> [MOD M044] A7 : unite de masse d'un prior inconnue -> arret
+c    explique (avant, FC restait indefini). UPCASE portait sur UNIT,
+c    variable de l'appelant, passee ici comme UNT : meme effet.
+c    AVANT :          CALL UPCASE(UNIT)
+          CALL UPCASE(UNT)
+          IF ((UNT.NE.'MS').AND.(UNT.NE.'MJ')) THEN
+             WRITE(SD,*)'Error : unknown mass unit in a prior : ',UNT,
+     &                  ' (ms or mj)'
+             STOP 1
+          END IF
+c<<< [MOD M044]
           IF (UNT.EQ.'MS') FC = SMAS
           IF (UNT.EQ.'MJ') FC = MJUP        
 
@@ -169,6 +231,16 @@ C
         CHARACTER*3 ::  UNIT
         CHARACTER*(*), DIMENSION(NFIL) :: FILES ! #1 = output, #2 = dump,
 c                                                #3 = data
+c>>> [MOD G018] Parallaxe libre : ligne de la distance, incertitude
+        CHARACTER*256 :: LINE           ! Distance line
+        REAL*8 ::       SIGD            ! Its uncertainty (same unit)
+        INTEGER*4 ::    IOS             ! Read status
+c<<< [MOD G018]
+c>>> [MOD G020] Type de la distance (0 libre, 1 gaussienne, 2 fixee)
+        INTEGER*4 ::    ITYPD           ! Type of the distance (-1 : none)
+        CHARACTER*8 ::  WORD            ! Word after the unit (old form)
+        INTEGER*4 ::    IOSW            ! Its read status
+c<<< [MOD G020]
 
         WRITE(SD0,*)'Choice :'
         WRITE(SD0,*)'  1 = Continuation of an interruped computation'
@@ -184,7 +256,11 @@ c                                                #3 = data
         IF (NEW) THEN
            OPEN(SDL,FILE=LOGFILE,STATUS='UNKNOWN')
         ELSE
-           OPEN(SDL,FILE=LOGFILE,STATUS='OLD',POSITION='APPEND')
+c>>> [MOD M049] Reprise sans logfile.dat : il est cree (avant, erreur
+c    de gfortran Cannot open file). Ce n'est qu'un journal.
+c    AVANT :           OPEN(SDL,FILE=LOGFILE,STATUS='OLD',POSITION='APPEND')
+           OPEN(SDL,FILE=LOGFILE,STATUS='UNKNOWN',POSITION='APPEND')
+c<<< [MOD M049]
         END IF
 
         IF (NEW) THEN
@@ -207,6 +283,10 @@ c...  MULTIPLA = .TRUE. whenever individual masses will have to be fitted.
 c...  This is the case if more than one orbit is considered (NPLA>1)
 c...  or when information on stellar proper motion is present (Type 2 & 4 data)
            ALLOCATE(PLA(NPLA))
+c>>> [MOD P001] Type de parametrisation de chaque orbite (0 par defaut)
+           ALLOCATE(PTYP(NPLA))
+           PTYP = 0
+c<<< [MOD P001]
            WRITE(SD,*)'Name of data file ?'
            READ(5,'(a)')FILES(3)
            WRITE(SD,*)'Precision ?'
@@ -219,11 +299,61 @@ c...  or when information on stellar proper motion is present (Type 2 & 4 data)
            DATATYP(1) = 4*(XYFORMAT-1)+2*(DATEINPUT-1)+2-CORRNUM
            DATATYP(2) = DATEINPUT
            DATATYP(3) = DATEINPUT
-           DATATYP(4) = DATATYP(1)
+c>>> [MOD G001] Gaia : mesures 1D le long du balayage (type 4)
+c    AVANT :            DATATYP(4) = DATATYP(1)
+           DATATYP(4) = DATEINPUT
+c<<< [MOD G001]
+c>>> [MOD M043] A6 : JITNUM fixe aussi sans VR de l'etoile (type 2).
+c    Il valait 0 seulement parce qu'une variable de module part a 0 ;
+c    COMPUTE_MAP le lit des qu'il y a des VR (type 2 ou 3).
+           JITNUM = 0
+c<<< [MOD M043]
            IF (ISDATA(2)) THEN
               WRITE(SD,*)'Should we consider a jitter (1=yes, 0=no) ?'
               READ(5,*)JITNUM
+c>>> [MOD M044] A7 : reponse sur le jitter autre que 0 ou 1 -> arret
+c    (avant, une valeur 2 etait prise pour 0 par le chi2 mais comptee
+c    dans NPAR, un parametre de plus jamais utilise)
+              IF ((JITNUM.NE.0).AND.(JITNUM.NE.1)) THEN
+                 WRITE(SD,*)'Error : jitter answer must be 1 or 0, not',
+     &                      JITNUM
+                 STOP 1
+              END IF
+c<<< [MOD M044]
            END IF                 
+c>>> [MOD G005] Gaia : jitter et terme de couleur en option
+           IF (ISDATA(4)) THEN
+              WRITE(SD,*)'Gaia data : fit a jitter (1=yes, 0=no) ?'
+              READ(5,*)JITWNUM
+              WRITE(SD,*)'Gaia data : fit the colour term (1/0) ?'
+              READ(5,*)COLNUM
+              NGAIA = 5+COLNUM+JITWNUM
+           END IF
+c<<< [MOD G005]
+c>>> [MOD G012] Gaia : fraction du flux de chaque compagnon (photocentre)
+           IF (ISDATA(4)) THEN
+              ALLOCATE(GBETA(NPLA))
+              WRITE(SD,*)'Gaia data : flux fraction F/F_total (G band)'
+              WRITE(SD,*)'of each companion (0 = dark companion) ?'
+              READ(5,*)GBETA(1:NPLA)
+           END IF
+c<<< [MOD G012]
+c>>> [MOD G016] C13 : reponses Gaia 0 ou 1 seulement (comme M044 pour
+c    JITNUM), fractions du flux dans [0,1)
+           IF (ISDATA(4)) THEN
+              IF (((JITWNUM.NE.0).AND.(JITWNUM.NE.1)).OR.
+     &            ((COLNUM.NE.0).AND.(COLNUM.NE.1))) THEN
+                 WRITE(SD,*)'Error : Gaia jitter and colour answers',
+     &                      ' must be 1 or 0, not',JITWNUM,COLNUM
+                 STOP 1
+              END IF
+              IF ((MINVAL(GBETA).LT.0.d0).OR.(MAXVAL(GBETA).GE.1.d0))
+     &        THEN
+                 WRITE(SD,*)'Error : flux fractions must be in [0,1)'
+                 STOP 1
+              END IF
+           END IF
+c<<< [MOD G016]
 
 c...  Recall chosen input formats :           
 c...  Case of Relative astrometry (HCI)
@@ -280,43 +410,163 @@ c...   Case of absolute astrometry data (cf. Gaia)
            IF (ISDATA(4)) THEN
               WRITE(SD,*)
      &'Chosen absolute astrometry data (type 4 data) line format :'
+c>>> [MOD G001] Gaia : mesures 1D le long du balayage (type 4)
+c    AVANT :               SELECT CASE (DATATYP(4))
+c    AVANT :               CASE(1)
+c    AVANT :                  WRITE(SD,*)
+c    AVANT :      &'Day Month Year Dec(mas) RA(mas) dDec(mas) dRA(mas) Corr'
+c    AVANT :               CASE(2)
+c    AVANT :                  WRITE(SD,*)
+c    AVANT :      &'Day Month Year Dec(mas) RA(mas) dDec(mas) dRA(mas)'           
+c    AVANT :               CASE(3)
+c    AVANT :                  WRITE(SD,*)
+c    AVANT :      &'JD(-offset) Dec(mas) RA(mas) dDec(mas) dRA(mas) Corr'
+c    AVANT :               CASE(4)
+c    AVANT :                  WRITE(SD,*)
+c    AVANT :      &'JD(-offset) Dec(mas) RA(mas) dDec(mas) dRA(mas)'
+c    AVANT :               CASE(5)
+c    AVANT :                  WRITE(SD,*)
+c    AVANT :      &'Day Month Year Sep(mas) PA(deg) dSep(mas) dPA(deg) Corr'
+c    AVANT :               CASE(6)
+c    AVANT :                  WRITE(SD,*)
+c    AVANT :      &'Day Month Year Sep(mas) PA(deg) dSep(mas) dPA(deg)'           
+c    AVANT :               CASE(7)
+c    AVANT :                  WRITE(SD,*)
+c    AVANT :      &'JD(-offest) Sep(mas) PA(deg) dSep(mas) dPA(deg) Corr'
+c    AVANT :               CASE(8)
+c    AVANT :                  WRITE(SD,*)
+c    AVANT :      &'JD(-offset) Sep(mas) PA(deg) dSep(mas) dPA(deg)'
+c    AVANT :               END SELECT     
               SELECT CASE (DATATYP(4))
               CASE(1)
                  WRITE(SD,*)
-     &'Day Month Year Dec(mas) RA(mas) dDec(mas) dRA(mas) Corr'
+     &'Day Month Year w(mas) dw(mas) psi(deg) fplx colour'
               CASE(2)
                  WRITE(SD,*)
-     &'Day Month Year Dec(mas) RA(mas) dDec(mas) dRA(mas)'           
-              CASE(3)
-                 WRITE(SD,*)
-     &'JD(-offset) Dec(mas) RA(mas) dDec(mas) dRA(mas) Corr'
-              CASE(4)
-                 WRITE(SD,*)
-     &'JD(-offset) Dec(mas) RA(mas) dDec(mas) dRA(mas)'
-              CASE(5)
-                 WRITE(SD,*)
-     &'Day Month Year Sep(mas) PA(deg) dSep(mas) dPA(deg) Corr'
-              CASE(6)
-                 WRITE(SD,*)
-     &'Day Month Year Sep(mas) PA(deg) dSep(mas) dPA(deg)'           
-              CASE(7)
-                 WRITE(SD,*)
-     &'JD(-offest) Sep(mas) PA(deg) dSep(mas) dPA(deg) Corr'
-              CASE(8)
-                 WRITE(SD,*)
-     &'JD(-offset) Sep(mas) PA(deg) dSep(mas) dPA(deg)'
-              END SELECT     
+     &'JD(-offset) w(mas) dw(mas) psi(deg) fplx colour'
+              END SELECT
+c<<< [MOD G001]
            END IF
 c... Distance or parallax
            WRITE(SD,*)
      &      'Distance of system (pc) or parallax (mas) (specify unit) ?'
-           READ(5,*)STAR%DIST,UNIT
+c>>> [MOD G020] Type de la distance sur une ligne avant ses valeurs,
+c    avec ou sans Gaia : 0 libre sans loi a priori (valeur, unite),
+c    1 loi a priori gaussienne (moyenne, ecart-type, unite), 2 fixee
+c    (valeur, unite). Une ligne seule "valeur unite", sans type
+c    (ancienne forme), se lit comme avant G018. Remplace l'incertitude
+c    apres l'unite (G018)
+c    AVANT : (avant G018)       READ(5,*)STAR%DIST,UNIT
+c    AVANT :           WRITE(SD,*)'(optional : its uncertainty after the unit,',
+c    AVANT :     &          ' for a free parallax)'
+c    AVANT :           READ(5,'(A)')LINE
+c    AVANT :           READ(LINE,*)STAR%DIST,UNIT
+c    AVANT :           READ(LINE,*,IOSTAT=IOS)STAR%DIST,UNIT,SIGD
+c    AVANT :           IF (IOS.NE.0) SIGD = 0.d0
+           WRITE(SD,*)'Preceded by its type on its own line :'
+           WRITE(SD,*)'   0 = Free, no prior : value + unit'
+           WRITE(SD,*)'   1 = Gaussian prior : mean, std + unit'
+           WRITE(SD,*)'   2 = Fixed : value + unit'
+           WRITE(SD,*)'(without type : fixed, fitted with Gaia)'
+           READ(5,'(A)')LINE
+           ITYPD = -1
+           SIGD = 0.d0
+           READ(LINE,*,IOSTAT=IOS)STAR%DIST,UNIT
+           IF (IOS.NE.0) THEN
+              READ(LINE,*,IOSTAT=IOS)ITYPD
+              IF ((IOS.NE.0).OR.(ITYPD.LT.0).OR.(ITYPD.GT.2)) THEN
+                 WRITE(SD,*)'Error : type of distance 0, 1 or 2 : ',
+     &                TRIM(LINE)
+                 STOP 1
+              END IF
+              IF (ITYPD.EQ.1) THEN
+                 READ(5,*)STAR%DIST,SIGD,UNIT
+              ELSE
+                 READ(5,*)STAR%DIST,UNIT
+              END IF
+           ELSE
+              READ(LINE,*,IOSTAT=IOSW)STAR%DIST,UNIT,WORD
+              IF (IOSW.EQ.0) WRITE(SD,*)'Warning : ',TRIM(WORD),
+     &             ' after the distance ignored (give its type',
+     &             ' on the line before)'
+           END IF
+c<<< [MOD G020]
            CALL UPCASE(UNIT)
            IF (TRIM(UNIT).EQ.'PC') STAR%PARX = 1.d3/STAR%DIST
            IF (UNIT.EQ.'MAS') THEN
               STAR%PARX = STAR%DIST
               STAR%DIST = 1.d3/STAR%PARX
            END IF
+c>>> [MOD M044] A7 : unite de distance inconnue -> arret explique
+c    (avant, la parallaxe restait indefinie, sans message)
+           IF ((UNIT.NE.'PC').AND.(UNIT.NE.'MAS')) THEN
+              WRITE(SD,*)'Error : unknown distance unit : ',TRIM(UNIT),
+     &                   ' (pc or mas)'
+              STOP 1
+           END IF
+c<<< [MOD M044]
+c>>> [MOD G020] SIGPLX selon le type : > 0 loi a priori gaussienne
+c    (mas, incertitude sur la distance convertie au premier ordre),
+c    < 0 libre sans loi a priori, 0 fixee. Avec Gaia, qui ajuste
+c    toujours la parallaxe : libre = Gaia seule, loi a priori sur la
+c    parallaxe de Gaia, fixee = loi de largeur relative 1e-6 (comme une
+c    masse fixee). Sans astrometrie (ni relative ni Gaia) : ignore
+c    AVANT : (G018)
+c    AVANT :           SIGPLX = 0.d0
+c    AVANT :           IF (SIGD.GT.0.d0) THEN
+c    AVANT :              SIGPLX = SIGD
+c    AVANT :              IF (UNIT.EQ.'PC') SIGPLX = 1.d3*SIGD/STAR%DIST**2
+c    AVANT :           ELSE IF (SIGD.LT.0.d0) THEN
+c    AVANT :              WRITE(SD,*)'Warning : negative parallax uncertainty,',
+c    AVANT :     &             ' parallax fixed'
+c    AVANT :           END IF
+c    AVANT :           IF ((SIGPLX.GT.0.d0).AND.ISDATA(4)) THEN
+c    AVANT :              WRITE(SD,*)'Warning : parallax uncertainty ignored,',
+c    AVANT :     &             ' the parallax is fitted to the Gaia data'
+c    AVANT :              SIGPLX = 0.d0
+c    AVANT :           END IF
+c    AVANT :           IF ((SIGPLX.GT.0.d0).AND.(.NOT.ISDATA(1))) THEN
+c    AVANT :              WRITE(SD,*)'Warning : parallax uncertainty ignored,',
+c    AVANT :     &             ' no relative astrometry depends on it'
+c    AVANT :              SIGPLX = 0.d0
+c    AVANT :           END IF
+c    AVANT :           PLXLIB = (SIGPLX.GT.0.d0)
+c    AVANT :           IF (PLXLIB) WRITE(SD,*)'Free parallax, gaussian prior',
+c    AVANT :     &          SNGL(STAR%PARX),' +/-',SNGL(SIGPLX),' mas'
+           SIGPLX = 0.d0
+           IF (ITYPD.EQ.0) SIGPLX = -1.d0
+           IF (ITYPD.EQ.1) THEN
+              IF (SIGD.LE.0.d0) THEN
+                 WRITE(SD,*)'Error : standard deviation of the',
+     &                ' distance prior not > 0'
+                 STOP 1
+              END IF
+              SIGPLX = SIGD
+              IF (UNIT.EQ.'PC') SIGPLX = 1.d3*SIGD/STAR%DIST**2
+           END IF
+           IF (ISDATA(4)) THEN
+              IF (ITYPD.EQ.0) SIGPLX = 0.d0
+              IF (ITYPD.EQ.1) WRITE(SD,*)
+     &             'Gaussian prior on the parallax fitted to the',
+     &             ' Gaia data : it must not come from Gaia itself'
+              IF (ITYPD.EQ.2) THEN
+                 SIGPLX = 1.d-6*STAR%PARX
+                 WRITE(SD,*)'Parallax fixed : the Gaia parallax is',
+     &                ' held by a prior of relative width 1e-6'
+              END IF
+           ELSE IF ((SIGPLX.NE.0.d0).AND.(.NOT.ISDATA(1))) THEN
+              WRITE(SD,*)'Warning : free distance ignored, no',
+     &             ' astrometry depends on it : fixed'
+              SIGPLX = 0.d0
+           END IF
+           PLXLIB = (SIGPLX.NE.0.d0).AND.(.NOT.ISDATA(4))
+           IF (PLXLIB.AND.(SIGPLX.GT.0.d0)) WRITE(SD,*)
+     &          'Free parallax, gaussian prior',
+     &          SNGL(STAR%PARX),' +/-',SNGL(SIGPLX),' mas'
+           IF (PLXLIB.AND.(SIGPLX.LT.0.d0)) WRITE(SD,*)
+     &          'Free parallax, no prior, starting at',
+     &          SNGL(STAR%PARX),' mas'
+c<<< [MOD G020]
 c... Central mass
            WRITE(SD,*)'Mass of central body (Msun) (Initial guess) ?'
            READ(5,*)STAR%MASS
@@ -338,6 +588,12 @@ c... Central mass
                  NPAR = NEL*NPLA
               END IF
               IF (ISDATA(2)) NPAR = NPAR+1+JITNUM
+c>>> [MOD G002] Gaia : 5 parametres juste avant la masse (P(NPAR))
+              IF (ISDATA(4)) NPAR = NPAR+NGAIA
+c<<< [MOD G002]
+c>>> [MOD G018] Parallaxe libre : un parametre juste avant la masse
+              IF (PLXLIB) NPAR = NPAR+1
+c<<< [MOD G018]
               NMOD = 0
 c...  If MULTIPLA=F then NPAR = NEL*NPLA (variables = params * nb of orbits)
 c...  If MULTIPLA=T but ISDATA(2)=F then NPAR=NEL*NPAR+1
@@ -347,10 +603,37 @@ c...       Variables #NPAR-1 = V0, #NPAR = ln(central mass)
 c...  If ISDATA(2)=T and jitter  NPAR = NEL*NPAR+3
 c...       Variables #NPAR-2 = V0, #NPAR-1=ln(Jitter), #NPAR = ln(central mass)
               ALLOCATE(PSTART(NPAR+2))
+c>>> [MOD M064] Taille de la reserve : ORACLE_NMODELS
+              CALL INIT_NMODELS()
+c<<< [MOD M064]
               ALLOCATE(PSAV(NPAR+2,NMAX))
 c...  NPAR+2 => #NPAR+1 = CHI2, #NPAR+2 = FMAP in output
               WRITE(SD,*)'Number of mass priors'
               READ(5,*)NPRIOR
+c>>> [MOD G022] Parallaxe libre sans loi a priori ni VR relatives :
+c    seule une loi a priori sur une masse peut fixer l'echelle (la
+c    parallaxe dynamique, a partir de la masse et de l'orbite en mas)
+              IF (PLXLIB.AND.(SIGPLX.LT.0.d0).AND.(.NOT.ISDATA(3))
+     &            .AND.(NPRIOR.LE.0)) WRITE(SD,*)
+     &          'Warning : free parallax without prior, relative',
+     &          ' radial velocities nor mass prior : the data do not',
+     &          ' measure it'
+c<<< [MOD G022]
+c>>> [MOD M032] Masses non determinees : sans astrometrie relative
+c    (type 1), sans VR du compagnon (type 3) et sans prior sur les
+c    masses (VR de l'etoile et/ou Gaia seules), rien ne fixe l'echelle
+c    des masses. Elles s'effondraient (0/0 dans CHI2SEUL) ou le run ne
+c    finissait pas. Run refuse.
+              IF ((.NOT.ISDATA(1)).AND.(.NOT.ISDATA(3))
+     &                            .AND.(NPRIOR.LE.0)) THEN
+                 WRITE(SD,*)'Error : the masses are not constrained'
+                 WRITE(SD,*)'by the data : stellar RV and/or Gaia'
+                 WRITE(SD,*)'astrometry alone (no relative astrometry,'
+                 WRITE(SD,*)'no companion RV). Add a prior on the'
+                 WRITE(SD,*)'stellar mass (or fix it : type 4).'
+                 STOP 1
+              END IF
+c<<< [MOD M032]
               IF (MULTIPLA) THEN
                  NPRIOR = NPRIOR+NPLA
               ELSE
@@ -456,6 +739,18 @@ c                                                #3--NFIL = data
            END SELECT
            OK=(ERROR.EQ.0)
            IF (OK) THEN   
+c>>> [MOD M059] C6 : au plus NMW dates, indice de compagnon controle
+c    (avant, ecriture hors des tableaux IPLW, JDW et PLA)
+              IF (NDAT.GE.NMW) THEN
+                 WRITE(SD,*)'Error : more than',NMW,' dates'
+                 STOP 1
+              END IF
+              IF ((IPLA.LT.1).OR.(IPLA.GT.NPLA)) THEN
+                 WRITE(SD,*)'Error : companion index',IPLA,
+     &                      ' but',NPLA,' orbit(s)'
+                 STOP 1
+              END IF
+c<<< [MOD M059]
               NDAT = NDAT+1
               PLA(IPLA)%NDATAS = PLA(IPLA)%NDATAS+1
               IPLW(NDAT) = IPLA
@@ -521,8 +816,11 @@ C -----------------------------------------------------------------------------
 C       Writing a dump file
 C -----------------------------------------------------------------------------
 C
+c>>> [MOD M049] Statut de l'ecriture renvoye a l'appelant (OKD)
+c    AVANT :     &           PROBINFER,CHN,DIRS,BETA0,FILES)
         SUBROUTINE WRITE_DUMP(NMOD,COUNTOK,LONG,NGEL,INFER,
-     &           PROBINFER,CHN,DIRS,BETA0,FILES)
+     &           PROBINFER,CHN,DIRS,BETA0,FILES,OKD)
+c<<< [MOD M049]
 
         USE DATA
 
@@ -540,11 +838,44 @@ C
         REAl*8 ::       PROBINFER,   ! Probability of retaining a model
      &                  DIRS(NPAR,NPAR), ! Directions
      &                  BETA0(NPAR)  ! Scale parameter vector
+c>>> [MOD M018] Commande de renommage
+        CHARACTER*1100 :: LINE       ! Command line
+c<<< [MOD M018]
+c>>> [MOD M041] Controle du dump ecrit
+        INTEGER*4 ::    ERRC         ! Status
+        INTEGER*8 ::    TSIZE        ! Size of the temporary dump
+        CHARACTER*12 :: TAIL         ! Its last 12 bytes
+        LOGICAL ::      DUMPOK       ! True if it is complete
+c<<< [MOD M041]
+c>>> [MOD M049] Statut renvoye
+        LOGICAL ::      OKD          ! True if the dump was written
+c<<< [MOD M049]
         
-        OPEN(18,FILE=FILES(2),STATUS='UNKNOWN')
+c>>> [MOD M018] Dump ecrit sous un nom temporaire puis renomme
+c    AVANT :         OPEN(18,FILE=FILES(2),STATUS='UNKNOWN')
+c<<< [MOD M018]
+c>>> [MOD M049] Pas encore ecrit
+        OKD = .FALSE.
+c<<< [MOD M049]
+c>>> [MOD M041] A8 : echec d'ouverture du dump temporaire (dossier
+c    protege, quota) : avertissement, le run continue, ancien dump garde
+c    AVANT : OPEN(18,FILE=TRIM(FILES(2))//'.tmp',STATUS='UNKNOWN')
+        OPEN(18,FILE=TRIM(FILES(2))//'.tmp',STATUS='UNKNOWN',
+     &       IOSTAT=ERROR)
+        IF (ERROR.NE.0) THEN
+           WRITE(SD,*)'Warning : dump file could not be opened,',
+     &                ' previous dump kept'
+           RETURN
+        END IF
+c<<< [MOD M041]
         WRITE(18,*,IOSTAT=ERROR)ISDATA(1:NDATATYP),CORR
+c>>> [MOD M064] Modeles gardes par chaine en fin de ligne (une reprise
+c    garde la meme reserve)
+c    AVANT :        WRITE(18,*,IOSTAT=ERROR)NPAR,NPLA,NPRIOR,JITNUM,
+c    AVANT :     &                          DATEINPUT,XYFORMAT,CORRNUM
         WRITE(18,*,IOSTAT=ERROR)NPAR,NPLA,NPRIOR,JITNUM,
-     &                          DATEINPUT,XYFORMAT,CORRNUM
+     &                          DATEINPUT,XYFORMAT,CORRNUM,NINFER
+c<<< [MOD M064]
         DO I=1,NLIM        
            WRITE(18,*,IOSTAT=ERROR)VPRIOR(I)%BOUND(1:2)
         END DO
@@ -583,7 +914,62 @@ C
         WRITE(18,*,IOSTAT=ERROR)INFER
         WRITE(18,*,IOSTAT=ERROR)PROBINFER
         WRITE(18,*,IOSTAT=ERROR)COUNTOK
-        CLOSE(18)  
+c>>> [MOD M015] B12 : remplissage apres convergence commence ou non
+        WRITE(18,*,IOSTAT=ERROR)REFILL
+c<<< [MOD M015]
+c>>> [MOD G005] Gaia : options du modele Gaia
+        WRITE(18,*,IOSTAT=ERROR)JITWNUM,COLNUM,SIGJW
+c<<< [MOD G005]
+c>>> [MOD G012] Gaia : fractions du flux des compagnons
+        IF (ISDATA(4)) WRITE(18,*,IOSTAT=ERROR)GBETA(1:NPLA)
+c<<< [MOD G012]
+c>>> [MOD P001] Type de parametrisation de chaque orbite
+        WRITE(18,*,IOSTAT=ERROR)PTYP(1:NPLA)
+c<<< [MOD P001]
+c>>> [MOD G018] Parallaxe libre : ecart-type de sa loi a priori
+        WRITE(18,*,IOSTAT=ERROR)SIGPLX
+c<<< [MOD G018]
+c>>> [MOD M041] A8 : un dump incomplet (disque plein, quota) ne
+c    remplace plus le dump precedent. gfortran ne signale pas le disque
+c    plein (IOSTAT reste 0, ecritures perdues) : une ligne temoin est
+c    ecrite en dernier, puis relue apres fermeture. READ_DUMP ne la lit
+c    pas : les dumps avec ou sans elle se relisent pareil.
+c    AVANT :        CLOSE(18)  
+        WRITE(18,'(a)',IOSTAT=ERROR)'END OF DUMP'
+        CLOSE(18,IOSTAT=ERRC)
+        DUMPOK = .FALSE.
+        TSIZE = -1
+        INQUIRE(FILE=TRIM(FILES(2))//'.tmp',SIZE=TSIZE)
+        IF (TSIZE.GE.12) THEN
+           OPEN(18,FILE=TRIM(FILES(2))//'.tmp',ACCESS='STREAM',
+     &          FORM='UNFORMATTED',STATUS='OLD',IOSTAT=ERRC)
+           IF (ERRC.EQ.0) THEN
+              READ(18,POS=TSIZE-11,IOSTAT=ERRC)TAIL
+              DUMPOK = ((ERRC.EQ.0).AND.(TAIL(1:11).EQ.'END OF DUMP'))
+              CLOSE(18,IOSTAT=ERRC)
+           END IF
+        END IF
+        IF (.NOT.DUMPOK) THEN
+           OPEN(18,FILE=TRIM(FILES(2))//'.tmp',STATUS='OLD',
+     &          IOSTAT=ERRC)
+           CLOSE(18,STATUS='DELETE',IOSTAT=ERRC)
+           WRITE(SD,*)'Warning : dump file could not be written',
+     &                ' (disk full ?), previous dump kept'
+           RETURN
+        END IF
+c<<< [MOD M041]
+c>>> [MOD M018] Dump ecrit sous un nom temporaire puis renomme : un run
+c    tue pendant l'ecriture laisse le dump precedent intact
+c<<< [MOD M018]
+c>>> [MOD M060] C3 : renommage par RENAME (rename(2), atomique), sans
+c    passer les noms au shell
+c    AVANT :        LINE = 'mv -f '//TRIM(FILES(2))//'.tmp '//TRIM(FILES(2))
+c    AVANT :        CALL SYSTEM(LINE)
+        CALL RENAME(TRIM(FILES(2))//'.tmp',TRIM(FILES(2)))
+c<<< [MOD M060]
+c>>> [MOD M049] Dump ecrit
+        OKD = .TRUE.
+c<<< [MOD M049]
 
         END
 C     
@@ -598,14 +984,34 @@ C
         IMPLICIT NONE
      
         CHARACTER*(*), DIMENSION(NFIL) :: FILES
+c>>> [MOD M064] Ligne du dump lue en entier
+        CHARACTER*256 :: LINE            ! Line of the dump
+c<<< [MOD M064]
         INTEGER*4 ::    ERROR,I,NP1,
      &                  NMOD             ! Number of models   
 
-        OPEN(18,FILE=FILES(2),STATUS='UNKNOWN')
+c>>> [MOD M041] A8 : arret clair si le dump a reprendre manque
+c    AVANT :        OPEN(18,FILE=FILES(2),STATUS='UNKNOWN')
+        OPEN(18,FILE=FILES(2),STATUS='OLD',IOSTAT=ERROR)
+        IF (ERROR.NE.0) THEN
+           WRITE(SD,*)'Error : dump file not found : ',TRIM(FILES(2))
+           STOP 1
+        END IF
+c<<< [MOD M041]
         READ(18,*,IOSTAT=ERROR)ISDATA(1:NDATATYP),CORR
         RADVEL = (ISDATA(2).OR.ISDATA(3))
-        READ(18,*,IOSTAT=ERROR)NPAR,NPLA,NPRIOR,JITNUM,
+c>>> [MOD M064] Modeles gardes par chaine en fin de ligne ; absent d'un
+c    dump d'avant M064 : 50 000 par chaine (400 000 modeles)
+c    AVANT :        READ(18,*,IOSTAT=ERROR)NPAR,NPLA,NPRIOR,JITNUM,
+c    AVANT :     &                         DATEINPUT,XYFORMAT,CORRNUM
+        READ(18,'(A)',IOSTAT=ERROR)LINE
+        READ(LINE,*,IOSTAT=ERROR)NPAR,NPLA,NPRIOR,JITNUM,
      &                         DATEINPUT,XYFORMAT,CORRNUM
+        READ(LINE,*,IOSTAT=ERROR)NPAR,NPLA,NPRIOR,JITNUM,
+     &                         DATEINPUT,XYFORMAT,CORRNUM,NINFER
+        IF (ERROR.NE.0) NINFER = 50000
+        NMAX = NINFER*NCH
+c<<< [MOD M064]
         MULTIPLA = (NPLA.GT.1)
         MULTIPLA = (MULTIPLA.OR.ISDATA(2).OR.ISDATA(4))
 
@@ -618,6 +1024,11 @@ C
         VPRIOR(3)%TYP = 3
         ALLOCATE(PSTART(NPAR+2))
         ALLOCATE(PLA(NPLA))
+c>>> [MOD P001] Type de parametrisation de chaque orbite (relu dans
+c    READ_DUMP ; 0 pour un dump d'avant P001)
+        ALLOCATE(PTYP(NPLA))
+        PTYP = 0
+c<<< [MOD P001]
         ALLOCATE(PSAV(NPAR+2,NMAX))
         READ(18,*,IOSTAT=ERROR)PLA%MUNIT
         IF (NPRIOR.GE.0) THEN
@@ -658,6 +1069,9 @@ C
         INTEGER*4 ::    C,I,         ! Indexes
      &                  COUNTOK,     ! Counter
      &                  NMOD               ! Number of models   
+c>>> [MOD M015] B12 : erreur de lecture
+        INTEGER*4 ::    ERROR        ! Error flag
+c<<< [MOD M015]
         INTEGER*8 ::    LONG,
      &                  NGEL         ! Time for Gelman-Rubin
         LOGICAL ::      INFER        ! Inference flag
@@ -681,6 +1095,41 @@ C
         READ(18,*)INFER
         READ(18,*)PROBINFER
         READ(18,*)COUNTOK
+c>>> [MOD M015] B12 : absent d'un ancien fichier => remplissage a refaire
+        READ(18,*,IOSTAT=ERROR)REFILL
+        IF (ERROR.NE.0) REFILL = .FALSE.
+c<<< [MOD M015]
+c>>> [MOD G005] Gaia : absent d'un ancien fichier => 5 parametres Gaia
+        READ(18,*,IOSTAT=ERROR)JITWNUM,COLNUM,SIGJW
+        IF (ERROR.NE.0) THEN
+           JITWNUM = 0
+           COLNUM = 0
+        END IF
+        NGAIA = 5+COLNUM+JITWNUM
+c<<< [MOD G005]
+c>>> [MOD G012] Gaia : absent d'un ancien fichier => compagnons sombres
+        IF (ISDATA(4)) THEN
+           IF (.NOT.ALLOCATED(GBETA)) ALLOCATE(GBETA(NPLA))
+           READ(18,*,IOSTAT=ERROR)GBETA(1:NPLA)
+           IF (ERROR.NE.0) GBETA = 0.d0
+        END IF
+c<<< [MOD G012]
+c>>> [MOD P001] Type de parametrisation de chaque orbite : absent d'un
+c    dump d'avant P001 (la ligne lue est alors 'END OF DUMP', ou la fin
+c    du fichier) => 0, la parametrisation d'avant la serie P
+        READ(18,*,IOSTAT=ERROR)PTYP(1:NPLA)
+        IF (ERROR.NE.0) PTYP = 0
+c<<< [MOD P001]
+c>>> [MOD G018] Parallaxe libre : absente d'un dump d'avant G018 (ligne
+c    'END OF DUMP' ou fin du fichier) => parallaxe fixee
+        READ(18,*,IOSTAT=ERROR)SIGPLX
+        IF (ERROR.NE.0) SIGPLX = 0.d0
+c<<< [MOD G018]
+c>>> [MOD G020] SIGPLX < 0 : libre sans loi a priori ; avec Gaia, loi
+c    a priori sur la parallaxe de Gaia (pas un parametre de plus)
+c    AVANT :         PLXLIB = (SIGPLX.GT.0.d0)
+        PLXLIB = (SIGPLX.NE.0.d0).AND.(.NOT.ISDATA(4))
+c<<< [MOD G020]
         CLOSE(18)        
 
         END
@@ -777,6 +1226,12 @@ C
  8      FORMAT(I1,1x,f11.3,5(1x,f9.3))
 
         OPEN(15,FILE=FILNAM,STATUS='UNKNOWN')                                   
+c>>> [MOD M059] C5 : en-tete lu par READ_DATAFILE (decalage JD, une
+c    ligne, numero du type), pour relire le fichier simule tel quel
+        WRITE(15,*)STAR%JDOFFSET
+        WRITE(15,'(a)')'----------------------------------------'
+        WRITE(15,'(a)')'1'
+c<<< [MOD M059]
         SELECT CASE(DATATYP(IDAT))
         CASE(1,2,5,6)
            WRITE(15,'(a)')
@@ -788,7 +1243,9 @@ C
      &    'I JD     DEC(mas)  RA(mas)  DDec(mas)  DRa(mas) Corr'
            WRITE(15,'(a)')
      &    '----------------------------------------------------'
-           WRITE(15,*)STAR%JDOFFSET        
+c>>> [MOD M059] C5 : decalage JD ecrit en tete (plus haut)
+c    AVANT :           WRITE(15,*)STAR%JDOFFSET        
+c<<< [MOD M059]
         END SELECT
         PX = STAR%PARX
         DO I = 1,NPLA
@@ -858,11 +1315,30 @@ C
         REAL*8 ::      XX,DXX   ! Declination
         REAL*8 ::      YY,DYY   ! Right Ascension
         REAL*8 ::      RHO      ! coef. correlation
+c>>> [MOD G001] Gaia : valeurs lues sur une ligne de type 4
+        REAL*8 ::      WW,DWW   ! Along-scan position & error (mas)
+        REAL*8 ::      PSI      ! Scan angle (deg)
+        REAL*8 ::      FPX      ! Along-scan parallax factor
+        REAL*8 ::      CLW      ! Colour factor
+c<<< [MOD G001]
         INTEGER*4 ::   I,ERROR
         LOGICAL ::     OK,OKF
         CHARACTER*80 :: LIG 
         
-        OPEN(15,FILE=FILNAM,STATUS='UNKNOWN')                                   
+c>>> [MOD M020] B18 : arret clair si le fichier de donnees manque
+c    AVANT :         OPEN(15,FILE=FILNAM,STATUS='UNKNOWN')                                   
+        OPEN(15,FILE=FILNAM,STATUS='OLD',IOSTAT=ERROR)
+        IF (ERROR.NE.0) THEN
+c<<< [MOD M020]
+c>>> [MOD M056] C2 : arret en erreur (code 1)
+c    AVANT :           WRITE(SD,*)'Data file not found : ',TRIM(FILNAM)
+c    AVANT :           STOP
+           WRITE(SD,*)'Error : data file not found : ',TRIM(FILNAM)
+           STOP 1
+c<<< [MOD M056]
+c>>> [MOD M020] (suite)
+        END IF
+c<<< [MOD M020]
 
         OKF = .TRUE.
         STAR%JDOFFSET = 0
@@ -884,6 +1360,15 @@ c... First reading to determine sizes
                  CALL READ_INPUTLINE(IDAT,IPLA,JD,XX,YY,DXX,DYY,
      &                                              RHO,VV,DVV,OK)
                  IF (OK) THEN
+c>>> [MOD M057] C4 : indice de compagnon hors de 1..NPLA (types 1 et 3)
+c    -> arret explique ; avant, ecriture hors du tableau PLA (plantage)
+                    IF (((IDAT.EQ.1).OR.(IDAT.EQ.3)).AND.
+     &                  ((IPLA.LT.1).OR.(IPLA.GT.NPLA))) THEN
+                       WRITE(SD,*)'Error : companion index',IPLA,
+     &                     ' in the data file, but',NPLA,' orbit(s)'
+                       STOP 1
+                    END IF
+c<<< [MOD M057]
                     SELECT CASE(IDAT)
                     CASE(1)
                        PLA(IPLA)%NDATAS = PLA(IPLA)%NDATAS+1
@@ -898,6 +1383,31 @@ c... First reading to determine sizes
               END DO
            END IF
         END DO
+c>>> [MOD M051] Avertissement : type annonce sans aucune mesure lue.
+c    La lecture s'arrete sans message des qu'un numero de type manque
+c    (par exemple deux lignes de tirets a la suite) : le run tournait
+c    alors sans ces donnees (chi2 nul sans aucune donnee).
+        DO I = 1,NDATATYP
+           SELECT CASE(I)
+           CASE(1)
+              NDAT = SUM(PLA%NDATAS)
+           CASE(2)
+              NDAT = STAR%NDATVR
+           CASE(3)
+              NDAT = SUM(PLA%NDATVR)
+           CASE(4)
+              NDAT = STAR%NDATAS
+           END SELECT
+           IF (ISDATA(I).AND.(NDAT.EQ.0)) THEN
+              WRITE(SD,*)'Warning : no data of type ',I,' read in ',
+     &                   TRIM(FILNAM)
+              WRITE(SD,*)'although this type was declared present.'
+              WRITE(SD,*)'Check the file : number of the type, two'
+              WRITE(SD,*)'header lines, then the data, and a line'
+              WRITE(SD,*)'that is not a number before the next type.'
+           END IF
+        END DO
+c<<< [MOD M051]
 c...  Allocate data arrays to the exact needed size
         DO I = 1,NPLA
            NDAT = PLA(I)%NDATAS
@@ -923,20 +1433,33 @@ c...  Allocate data arrays to the exact needed size
               ALLOCATE(PLA(I)%SIGV2(NDAT))
            END IF
         END DO
+c>>> [MOD G001] Gaia : mesures 1D le long du balayage (type 4)
+c    AVANT :         NDAT = STAR%NDATAS
+c    AVANT :         IF (NDAT.NE.0) THEN
+c    AVANT :            ALLOCATE(STAR%TAS(NDAT))
+c    AVANT :            ALLOCATE(STAR%X(NDAT))
+c    AVANT :            ALLOCATE(STAR%SIGX(NDAT))
+c    AVANT :            ALLOCATE(STAR%Y(NDAT))
+c    AVANT :            ALLOCATE(STAR%SIGY(NDAT))
+c    AVANT :            ALLOCATE(STAR%RHOXY(NDAT))
+c    AVANT :            ALLOCATE(STAR%SIGXM1(NDAT))
+c    AVANT :            ALLOCATE(STAR%SIGYM1(NDAT))
+c    AVANT :            ALLOCATE(STAR%SIGXM2(NDAT))
+c    AVANT :            ALLOCATE(STAR%SIGYM2(NDAT))
+c    AVANT :            ALLOCATE(STAR%UFAC(NDAT))
+c    AVANT :         END IF
         NDAT = STAR%NDATAS
         IF (NDAT.NE.0) THEN
            ALLOCATE(STAR%TAS(NDAT))
-           ALLOCATE(STAR%X(NDAT))
-           ALLOCATE(STAR%SIGX(NDAT))
-           ALLOCATE(STAR%Y(NDAT))
-           ALLOCATE(STAR%SIGY(NDAT))
-           ALLOCATE(STAR%RHOXY(NDAT))
-           ALLOCATE(STAR%SIGXM1(NDAT))
-           ALLOCATE(STAR%SIGYM1(NDAT))
-           ALLOCATE(STAR%SIGXM2(NDAT))
-           ALLOCATE(STAR%SIGYM2(NDAT))
-           ALLOCATE(STAR%UFAC(NDAT))
+           ALLOCATE(STAR%W(NDAT))
+           ALLOCATE(STAR%SIGW(NDAT))
+           ALLOCATE(STAR%SIGWM2(NDAT))
+           ALLOCATE(STAR%SPSI(NDAT))
+           ALLOCATE(STAR%CPSI(NDAT))
+           ALLOCATE(STAR%FPLX(NDAT))
+           ALLOCATE(STAR%COLW(NDAT))
         END IF
+c<<< [MOD G001]
         NDAT = STAR%NDATVR
         IF (NDAT.NE.0) THEN
            ALLOCATE(STAR%TVR(NDAT))
@@ -1003,21 +1526,34 @@ c...  Rewind file and reread to store data
                        PLA(IPLA)%SIGV2(NDAT) = PLA(IPLA)%SIGV(NDAT)**2
                        PLA(IPLA)%SIGVM2(NDAT) =
      &                            1.d0/PLA(IPLA)%SIGV2(NDAT)
+c>>> [MOD G001] Gaia : mesures 1D le long du balayage (type 4)
+c    AVANT :                     CASE(4)
+c    AVANT :                        STAR%NDATAS = STAR%NDATAS+1
+c    AVANT :                        NDAT = STAR%NDATAS
+c    AVANT :                        STAR%TAS(NDAT) = JD ! Time stored in JD-offset 
+c    AVANT :                        STAR%X(NDAT) = XX/STAR%PARX  
+c    AVANT :                        STAR%SIGX(NDAT) = DXX/STAR%PARX
+c    AVANT :                        STAR%Y(NDAT) = YY/STAR%PARX
+c    AVANT :                        STAR%SIGY(NDAT) = DYY/STAR%PARX
+c    AVANT :                        STAR%RHOXY(NDAT) = RHO
+c    AVANT :                        STAR%SIGXM1(NDAT) = 1.d0/STAR%SIGX(NDAT)
+c    AVANT :                        STAR%SIGYM1(NDAT) = 1.d0/STAR%SIGY(NDAT)
+c    AVANT :                        STAR%SIGXM2(NDAT) = STAR%SIGXM1(NDAT)**2
+c    AVANT :                        STAR%SIGYM2(NDAT) = STAR%SIGYM1(NDAT)**2
+c    AVANT :                        STAR%UFAC(NDAT) =
+c    AVANT :      &                           1.d0/(1.d0-STAR%RHOXY(NDAT)**2)       
                     CASE(4)
                        STAR%NDATAS = STAR%NDATAS+1
                        NDAT = STAR%NDATAS
-                       STAR%TAS(NDAT) = JD ! Time stored in JD-offset 
-                       STAR%X(NDAT) = XX/STAR%PARX  
-                       STAR%SIGX(NDAT) = DXX/STAR%PARX
-                       STAR%Y(NDAT) = YY/STAR%PARX
-                       STAR%SIGY(NDAT) = DYY/STAR%PARX
-                       STAR%RHOXY(NDAT) = RHO
-                       STAR%SIGXM1(NDAT) = 1.d0/STAR%SIGX(NDAT)
-                       STAR%SIGYM1(NDAT) = 1.d0/STAR%SIGY(NDAT)
-                       STAR%SIGXM2(NDAT) = STAR%SIGXM1(NDAT)**2
-                       STAR%SIGYM2(NDAT) = STAR%SIGYM1(NDAT)**2
-                       STAR%UFAC(NDAT) =
-     &                           1.d0/(1.d0-STAR%RHOXY(NDAT)**2)       
+                       STAR%TAS(NDAT) = JD ! Time stored in JD-offset
+                       STAR%W(NDAT) = WW
+                       STAR%SIGW(NDAT) = DWW
+                       STAR%SIGWM2(NDAT) = 1.d0/DWW**2
+                       STAR%SPSI(NDAT) = SIN(PSI/DR)
+                       STAR%CPSI(NDAT) = COS(PSI/DR)
+                       STAR%FPLX(NDAT) = FPX
+                       STAR%COLW(NDAT) = CLW
+c<<< [MOD G001]
                     END SELECT
                  END IF   
               END DO
@@ -1085,25 +1621,34 @@ c....... Internal routine : reading an input line.................
              CASE(2)
                 READ(15,*,IOSTAT=ERROR)IPLA,JD,VV,DVV    
              END SELECT
-          CASE(4)
+c>>> [MOD G001] Gaia : mesures 1D le long du balayage (type 4)
+c    AVANT :           CASE(4)
+c    AVANT :              SELECT CASE (DATATYP(4))
+c    AVANT :              CASE(1)
+c    AVANT :                 READ(15,*,IOSTAT=ERROR)JJ,MM,YR,XX,YY,DXX,DYY,RHO
+c    AVANT :              CASE(2)
+c    AVANT :                 READ(15,*,IOSTAT=ERROR)JJ,MM,YR,XX,YY,DXX,DYY    
+c    AVANT :              CASE(3)
+c    AVANT :                 READ(15,*,IOSTAT=ERROR)JD,XX,YY,DXX,DYY,RHO           
+c    AVANT :              CASE(4)
+c    AVANT :                 READ(15,*,IOSTAT=ERROR)JD,XX,YY,DXX,DYY    
+c    AVANT :              CASE(5)
+c    AVANT :                 READ(15,*,IOSTAT=ERROR)JJ,MM,YR,SEP,PA,DSEP,DPA,RHO 
+c    AVANT :              CASE(6)
+c    AVANT :                 READ(15,*,IOSTAT=ERROR)JJ,MM,YR,SEP,PA,DSEP,DPA    
+c    AVANT :              CASE(7)
+c    AVANT :                 READ(15,*,IOSTAT=ERROR)JD,SEP,PA,DSEP,DPA,RHO           
+c    AVANT :              CASE(8)
+c    AVANT :                 READ(15,*,IOSTAT=ERROR)JD,SEP,PA,DSEP,DPA    
+c    AVANT :              END SELECT
+          CASE(4)               ! Gaia along-scan data
              SELECT CASE (DATATYP(4))
              CASE(1)
-                READ(15,*,IOSTAT=ERROR)JJ,MM,YR,XX,YY,DXX,DYY,RHO
+                READ(15,*,IOSTAT=ERROR)JJ,MM,YR,WW,DWW,PSI,FPX,CLW
              CASE(2)
-                READ(15,*,IOSTAT=ERROR)JJ,MM,YR,XX,YY,DXX,DYY    
-             CASE(3)
-                READ(15,*,IOSTAT=ERROR)JD,XX,YY,DXX,DYY,RHO           
-             CASE(4)
-                READ(15,*,IOSTAT=ERROR)JD,XX,YY,DXX,DYY    
-             CASE(5)
-                READ(15,*,IOSTAT=ERROR)JJ,MM,YR,SEP,PA,DSEP,DPA,RHO 
-             CASE(6)
-                READ(15,*,IOSTAT=ERROR)JJ,MM,YR,SEP,PA,DSEP,DPA    
-             CASE(7)
-                READ(15,*,IOSTAT=ERROR)JD,SEP,PA,DSEP,DPA,RHO           
-             CASE(8)
-                READ(15,*,IOSTAT=ERROR)JD,SEP,PA,DSEP,DPA    
+                READ(15,*,IOSTAT=ERROR)JD,WW,DWW,PSI,FPX,CLW
              END SELECT
+c<<< [MOD G001]
           END SELECT
           OK = (ERROR.EQ.0)      
           IF (OK) THEN
@@ -1122,7 +1667,11 @@ c... Conversion (sep,PA) -> (dec,RA)
      &               -2.d0*SEP*CPA*SPA*CV)                 
                 DYY = SQRT(SPA*SPA*VSEP+SEP*SEP*CPA*CPA*VPA
      &               +2.d0*SEP*CPA*SPA*CV)
-                RHO = (CPA*SPA*VSEP-SEP*SPA*CPA*VPA
+c>>> [MOD M037] B27 : covariance = cs*Vsep - S^2*sc*Vpa + S(c2-s2)*Cov ;
+c    il manquait un facteur SEP devant VPA
+c    AVANT :                RHO = (CPA*SPA*VSEP-SEP*SPA*CPA*VPA
+                RHO = (CPA*SPA*VSEP-SEP*SEP*SPA*CPA*VPA
+c<<< [MOD M037]
      &               +(CPA*CPA-SPA*SPA)*SEP*CV)/(DXX*DYY)                
              END IF
              IF (DATEINPUT.EQ.1) THEN
@@ -1150,7 +1699,10 @@ C
      &                  ERROR,        ! Error flag
      &                  LOG_TO_INT    ! Conversion function
         CHARACTER*(*) :: DEV          ! Output file 
-        CHARACTER*80 :: LINE          ! Command line
+c>>> [MOD M020] B18 : noms de fichiers longs
+c    AVANT :         CHARACTER*80 :: LINE          ! Command line
+        CHARACTER*600 :: LINE         ! Command line
+c<<< [MOD M020]
         REAL*8, DIMENSION(:), ALLOCATABLE ::
      &                  NN,           ! Mean motion (wrt/q if univ. var.)
      &                  O,OM,         ! Omega's ± Pi
@@ -1159,9 +1711,27 @@ C
 
         REAL*4, DIMENSION(:,:,:), ALLOCATABLE :: DATA4
         INTEGER*4       I,J,DNPLA,IC
+c>>> [MOD M067] Copies (O,w)+Pi seulement sur demande : ORACLE_MIRROR=1
+        CHARACTER*8 ::  MIR           ! Value of ORACLE_MIRROR
+        INTEGER*4 ::    STM           ! Status of its reading
+c<<< [MOD M067]
         
+c>>> [MOD M067] Sans ORACLE_MIRROR=1, une seule copie de chaque modele
+c    (la page Analyze montre l'autre branche) ; avant : toujours 2**NPLA
+        CALL GET_ENVIRONMENT_VARIABLE('ORACLE_MIRROR',MIR,STATUS=STM)
+        IF ((STM.NE.0).OR.(MIR(1:1).NE.'1')) THEN
+           CALL WRITE_DISTRIB(NMOD,DEV)
+           RETURN
+        END IF
+c<<< [MOD M067]
         DNPLA = 2**NPLA
         NSAV = NEL+4
+c>>> [MOD G004] Gaia : 5 colonnes de plus (dRA*,dDec,muRA*,muDec,plx)
+        IF (ISDATA(4)) NSAV = NSAV+NGAIA
+c<<< [MOD G004]
+c>>> [MOD G018] Parallaxe libre : une colonne de plus (plx, mas)
+        IF (PLXLIB) NSAV = NSAV+1
+c<<< [MOD G018]
         ALLOCATE(DATA4(DNPLA*(NMOD+1),NSAV,NPLA))
         ALLOCATE(NN(NPLA))
         ALLOCATE(CI2(NPLA))
@@ -1181,14 +1751,41 @@ c...      Save everything into output file
         OPEN(18,FILE=DEV,STATUS='UNKNOWN')
         WRITE(18,*)METHOD,DATEINPUT,NPLA,LOG_TO_INT(MULTIPLA),
      &        LOG_TO_INT(RADVEL),JITNUM,NPRIOR,NLIM
-        WRITE(18,*)LOG_TO_INT(ISDATA(1)),LOG_TO_INT(ISDATA(2)),
-     &             LOG_TO_INT(ISDATA(3)),LOG_TO_INT(ISDATA(4))   
-        WRITE(18,*)STAR%JDOFFSET,STAR%DIST,STAR%PARX
+c>>> [MOD G007] Gaia : options jitter et couleur dans l'en-tete
+c    AVANT :         WRITE(18,*)LOG_TO_INT(ISDATA(1)),LOG_TO_INT(ISDATA(2)),
+c    AVANT :      &             LOG_TO_INT(ISDATA(3)),LOG_TO_INT(ISDATA(4))   
+c...  With Gaia data, flux fractions of the companions at the end (G014)
+        IF (ISDATA(4)) THEN
+          WRITE(18,*)LOG_TO_INT(ISDATA(1)),LOG_TO_INT(ISDATA(2)),
+     &             LOG_TO_INT(ISDATA(3)),LOG_TO_INT(ISDATA(4)),
+     &             JITWNUM,COLNUM,GBETA(1:NPLA)
+        ELSE
+          WRITE(18,*)LOG_TO_INT(ISDATA(1)),LOG_TO_INT(ISDATA(2)),
+     &             LOG_TO_INT(ISDATA(3)),LOG_TO_INT(ISDATA(4)),
+     &             JITWNUM,COLNUM
+        END IF
+c<<< [MOD G007]
+c>>> [MOD G018] Parallaxe libre : ecart-type de sa loi a priori ajoute
+c    a la fin de la ligne (lecteurs actuels : trois premiers nombres)
+c    AVANT :         WRITE(18,*)STAR%JDOFFSET,STAR%DIST,STAR%PARX
+        IF (PLXLIB) THEN
+           WRITE(18,*)STAR%JDOFFSET,STAR%DIST,STAR%PARX,SIGPLX
+        ELSE
+           WRITE(18,*)STAR%JDOFFSET,STAR%DIST,STAR%PARX
+        END IF
+c<<< [MOD G018]
         WRITE(18,*)STAR%NDATAS,STAR%NDATVR
+c>>> [MOD G001] Gaia : mesures 1D le long du balayage (type 4)
+c    AVANT :         DO I = 1,STAR%NDATAS
+c    AVANT :            WRITE(18,*)STAR%TAS(I),STAR%X(I),STAR%Y(I),
+c    AVANT :      &                            STAR%SIGX(I),STAR%SIGY(I)
+c    AVANT :         END DO
         DO I = 1,STAR%NDATAS
-           WRITE(18,*)STAR%TAS(I),STAR%X(I),STAR%Y(I),
-     &                            STAR%SIGX(I),STAR%SIGY(I)
+           WRITE(18,*)STAR%TAS(I),STAR%W(I),STAR%SIGW(I),
+     &          ATAN2(STAR%SPSI(I),STAR%CPSI(I))*DR,
+     &          STAR%FPLX(I),STAR%COLW(I)
         END DO
+c<<< [MOD G001]
         DO I = 1,STAR%NDATVR
            WRITE(18,*)STAR%TVR(I),STAR%V(I),STAR%SIGV(I)
         END DO
@@ -1219,7 +1816,10 @@ c... Only store relevant priors #n+1..nprior / #0..n just tell masses are >0
         WRITE(18,*)DNPLA*(NMOD+1),NSAV,NPLA
         WRITE(18,*)DATA4
         CLOSE(18)
-        LINE = 'gzip -9f '//TRIM(DEV)
+c>>> [MOD M060] C3 : nom entre apostrophes pour le shell (espaces)
+c    AVANT :        LINE = 'gzip -9f '//TRIM(DEV)
+        LINE = 'gzip -9f '''//TRIM(DEV)//''''
+c<<< [MOD M060]
         CALL SYSTEM(LINE)
         DEALLOCATE(DATA4)
         DEALLOCATE(NN)
@@ -1239,7 +1839,11 @@ c....... Internal routine : storing 1 solution .................
           IMPLICIT NONE
 
           INTEGER*4 :: DK       ! Position in DATA array
-          REAL*8 ::    P(NPAR)  ! Parameters of the solution
+c>>> [MOD M033] B24 : P contient aussi le chi2 et le MAP (NPAR+1 et
+c    NPAR+2), lus plus bas ; PSTART et PSAV ont bien NPAR+2 elements
+c    AVANT :          REAL*8 ::    P(NPAR)  ! Parameters of the solution
+          REAL*8 ::    P(NPAR+2)  ! Parameters, chi2, MAP
+c<<< [MOD M033]
           REAL*8, DIMENSION(NPLA) ::
      &                  NN,           ! Mean motion (wrt/q if univ. var.)
      &                  O,OM,         ! Omega's ± Pi
@@ -1249,6 +1853,9 @@ c....... Internal routine : storing 1 solution .................
      &                  FMAP         ! MAP
 
           INTEGER*4 :: IC,K
+c>>> [MOD G018] Parallaxe libre : indice (fonction)
+          INTEGER*4 :: IPLX
+c<<< [MOD G018]
           
           CALL ELEMENTS(P,NN,PLA%A,PLA%EXC,PLA%EXQ,
      &         PLA%CW,PLA%SW,CI2,SI2,PLA%CP,PLA%SP,CI,SI,
@@ -1275,11 +1882,22 @@ c...           the periastron is stored here in pla%a
                    OM(K) = PLA(K)%OM
                    O(K) = PLA(K)%O
                 END IF
-                DATA4(DK+IC,1:NSAV,K) = (/ SNGL(PLA(K)%A),
+c>>> [MOD G004] Gaia : colonnes d'Herve d'abord, parametres Gaia a la fin
+c    AVANT :                 DATA4(DK+IC,1:NSAV,K) = (/ SNGL(PLA(K)%A),
+                DATA4(DK+IC,1:NEL+4,K) = (/ SNGL(PLA(K)%A),
      &               SNGL(PLA(K)%PER),SNGL(PLA(K)%EXC),SNGL(OM(K)),
      &               SNGL(PLA(K)%INC),SNGL(O(K)),SNGL(PLA(K)%TP),
      &               SNGL(PLA(K)%MU/PLA(K)%MUNIT),SNGL(STAR%MASS/SMAS),
      &               SNGL(CHI2),SNGL(FMAP) /)
+                IF (ISDATA(4)) DATA4(DK+IC,NEL+5:NSAV,K) =
+     &               SNGL(P(NPAR-NGAIA:NPAR-1))
+                IF (ISDATA(4).AND.(JITWNUM.EQ.1))
+     &               DATA4(DK+IC,NSAV,K) = SNGL(EXP(P(NPAR-1))) ! G005
+c<<< [MOD G004]
+c>>> [MOD G018] Parallaxe libre : derniere colonne
+                IF (PLXLIB) DATA4(DK+IC,NSAV,K) =
+     &               SNGL(P(IPLX(NPAR)))
+c<<< [MOD G018]
              END DO
           END DO
 
@@ -1303,7 +1921,10 @@ C
      &                  ERROR,        ! Error flag
      &                  LOG_TO_INT    ! Conversion function
         CHARACTER*(*) :: DEV          ! Output file 
-        CHARACTER*80 :: LINE          ! Command line
+c>>> [MOD M020] B18 : noms de fichiers longs
+c    AVANT :         CHARACTER*80 :: LINE          ! Command line
+        CHARACTER*600 :: LINE         ! Command line
+c<<< [MOD M020]
         REAL*8, DIMENSION(:), ALLOCATABLE ::
      &                  NN,           ! Mean motion (wrt/q if univ. var.)
      &                  CI,SI,        ! cos(i),sin(i)
@@ -1316,6 +1937,12 @@ C
 
         STAR%SIGJV = 0.d0
         NSAV = NEL+6
+c>>> [MOD G004] Gaia : 5 colonnes de plus (dRA*,dDec,muRA*,muDec,plx)
+        IF (ISDATA(4)) NSAV = NSAV+NGAIA
+c<<< [MOD G004]
+c>>> [MOD G018] Parallaxe libre : une colonne de plus (plx, mas)
+        IF (PLXLIB) NSAV = NSAV+1
+c<<< [MOD G018]
         ALLOCATE(DATA4(NMOD+1,NSAV,NPLA))
         ALLOCATE(NN(NPLA))
         ALLOCATE(CI(NPLA))
@@ -1333,14 +1960,41 @@ c...      Save everything into output file
         OPEN(18,FILE=DEV,STATUS='UNKNOWN')
         WRITE(18,*)METHOD,DATEINPUT,NPLA,LOG_TO_INT(MULTIPLA),
      &        LOG_TO_INT(RADVEL),JITNUM,NPRIOR,NLIM
-        WRITE(18,*)LOG_TO_INT(ISDATA(1)),LOG_TO_INT(ISDATA(2)),
-     &             LOG_TO_INT(ISDATA(3)),LOG_TO_INT(ISDATA(4))   
-        WRITE(18,*)STAR%JDOFFSET,STAR%DIST,STAR%PARX
+c>>> [MOD G007] Gaia : options jitter et couleur dans l'en-tete
+c    AVANT :         WRITE(18,*)LOG_TO_INT(ISDATA(1)),LOG_TO_INT(ISDATA(2)),
+c    AVANT :      &             LOG_TO_INT(ISDATA(3)),LOG_TO_INT(ISDATA(4))   
+c...  With Gaia data, flux fractions of the companions at the end (G014)
+        IF (ISDATA(4)) THEN
+          WRITE(18,*)LOG_TO_INT(ISDATA(1)),LOG_TO_INT(ISDATA(2)),
+     &             LOG_TO_INT(ISDATA(3)),LOG_TO_INT(ISDATA(4)),
+     &             JITWNUM,COLNUM,GBETA(1:NPLA)
+        ELSE
+          WRITE(18,*)LOG_TO_INT(ISDATA(1)),LOG_TO_INT(ISDATA(2)),
+     &             LOG_TO_INT(ISDATA(3)),LOG_TO_INT(ISDATA(4)),
+     &             JITWNUM,COLNUM
+        END IF
+c<<< [MOD G007]
+c>>> [MOD G018] Parallaxe libre : ecart-type de sa loi a priori ajoute
+c    a la fin de la ligne (lecteurs actuels : trois premiers nombres)
+c    AVANT :         WRITE(18,*)STAR%JDOFFSET,STAR%DIST,STAR%PARX
+        IF (PLXLIB) THEN
+           WRITE(18,*)STAR%JDOFFSET,STAR%DIST,STAR%PARX,SIGPLX
+        ELSE
+           WRITE(18,*)STAR%JDOFFSET,STAR%DIST,STAR%PARX
+        END IF
+c<<< [MOD G018]
         WRITE(18,*)STAR%NDATAS,STAR%NDATVR
+c>>> [MOD G001] Gaia : mesures 1D le long du balayage (type 4)
+c    AVANT :         DO I = 1,STAR%NDATAS
+c    AVANT :            WRITE(18,*)STAR%TAS(I),STAR%X(I),STAR%Y(I),
+c    AVANT :      &                            STAR%SIGX(I),STAR%SIGY(I)
+c    AVANT :         END DO
         DO I = 1,STAR%NDATAS
-           WRITE(18,*)STAR%TAS(I),STAR%X(I),STAR%Y(I),
-     &                            STAR%SIGX(I),STAR%SIGY(I)
+           WRITE(18,*)STAR%TAS(I),STAR%W(I),STAR%SIGW(I),
+     &          ATAN2(STAR%SPSI(I),STAR%CPSI(I))*DR,
+     &          STAR%FPLX(I),STAR%COLW(I)
         END DO
+c<<< [MOD G001]
         DO I = 1,STAR%NDATVR
            WRITE(18,*)STAR%TVR(I),STAR%V(I),STAR%SIGV(I)
         END DO
@@ -1371,7 +2025,10 @@ c... Only store relevant priors #n+1..nprior / #0..n just tell masses are >0
         WRITE(18,*)NMOD+1,NSAV,NPLA
         WRITE(18,*)DATA4
         CLOSE(18)
-        LINE = 'gzip -9f '//TRIM(DEV)
+c>>> [MOD M060] C3 : nom entre apostrophes pour le shell (espaces)
+c    AVANT :        LINE = 'gzip -9f '//TRIM(DEV)
+        LINE = 'gzip -9f '''//TRIM(DEV)//''''
+c<<< [MOD M060]
         CALL SYSTEM(LINE)
         DEALLOCATE(DATA4)
         DEALLOCATE(NN)
@@ -1389,7 +2046,11 @@ c....... Internal routine : storing 1 solution .................
           IMPLICIT NONE
 
           INTEGER*4 :: DK       ! Position in DATA array
-          REAL*8 ::    P(NPAR)  ! Parameters of the solution
+c>>> [MOD M033] B24 : P contient aussi le chi2 et le MAP (NPAR+1 et
+c    NPAR+2), lus plus bas ; PSTART et PSAV ont bien NPAR+2 elements
+c    AVANT :          REAL*8 ::    P(NPAR)  ! Parameters of the solution
+          REAL*8 ::    P(NPAR+2)  ! Parameters, chi2, MAP
+c<<< [MOD M033]
           REAL*8, DIMENSION(NPLA) ::
      &                  NN,           ! Mean motion (wrt/q if univ. var.)
      &                  CI,SI,        ! cos(i),sin(i)
@@ -1398,29 +2059,65 @@ c....... Internal routine : storing 1 solution .................
      &                  FMAP         ! MAP
 
           INTEGER*4 :: IC,K
+c>>> [MOD G018] Parallaxe libre : indice (fonction)
+          INTEGER*4 :: IPLX
+c<<< [MOD G018]
           
           CALL ELEMENTS(P,NN,PLA%A,PLA%EXC,PLA%EXQ,
      &         PLA%CW,PLA%SW,CI2,SI2,PLA%CP,PLA%SP,CI,SI,
      &         PLA%COM,PLA%SOM,PLA%CO,PLA%SO,PLA%TP,PLA%MU)
 
-          STAR%MASS = EXP(P(NPAR))
-          STAR%V0 = P(NEL*NPLA+1)
-          IF (JITNUM.EQ.1) STAR%SIGJV = EXP(P(NEL*NPLA+2))
+c>>> [MOD M006] B4 : m0 lue seulement si ajustee, V0 et jitter si ISDATA(2)
+c    AVANT :    STAR%MASS = EXP(P(NPAR))
+c    AVANT :    STAR%V0 = P(NEL*NPLA+1)
+c    AVANT :    IF (JITNUM.EQ.1) STAR%SIGJV = EXP(P(NEL*NPLA+2))
+          IF (MULTIPLA) STAR%MASS = EXP(P(NPAR))
+          IF (ISDATA(2)) THEN
+             STAR%V0 = P(NEL*NPLA+1)
+             IF (JITNUM.EQ.1) STAR%SIGJV = EXP(P(NEL*NPLA+2))
+          END IF
+c<<< [MOD M006]
 
           PLA%PER = DPI/NN
-          PLA%OM = ATAN2(PLA%SOM,PLA%COM)
-          PLA%O = ATAN2(PLA%SO,PLA%CO)
-          PLA%INC = ATAN2(SI,CI)
+c>>> [MOD M069] Sans vitesses radiales (appel de M067), ELEMENTS ne donne
+c    ni Omega, ni omega, ni i seuls : angles tires de w = Omega+omega,
+c    phi = omega-Omega et i/2, comme dans WRITE_DISTRIB_DOUBLING
+c    AVANT :           PLA%OM = ATAN2(PLA%SOM,PLA%COM)
+c    AVANT :           PLA%O = ATAN2(PLA%SO,PLA%CO)
+c    AVANT :           PLA%INC = ATAN2(SI,CI)
+          IF (RADVEL) THEN
+             PLA%OM = ATAN2(PLA%SOM,PLA%COM)
+             PLA%O = ATAN2(PLA%SO,PLA%CO)
+             PLA%INC = ATAN2(SI,CI)
+          ELSE
+             PLA%W = ATAN2(PLA%SW,PLA%CW)
+             PLA%PHI = ATAN2(PLA%SP,PLA%CP)
+             PLA%OM = 0.5d0*(PLA%W+PLA%PHI)
+             PLA%O = 0.5d0*(PLA%W-PLA%PHI)
+             PLA%INC = 2.d0*ATAN2(SQRT(SI2),SQRT(CI2))
+          END IF
+c<<< [MOD M069]
           CHI2 = P(NPAR+1)
           FMAP = P(NPAR+2)
 
           DO K = 1,NPLA
-             DATA4(DK+1,1:NSAV,K) = (/ SNGL(PLA(K)%A),SNGL(PLA(K)%PER),
+c>>> [MOD G004] Gaia : colonnes d'Herve d'abord, parametres Gaia a la fin
+c    AVANT :              DATA4(DK+1,1:NSAV,K) = (/ SNGL(PLA(K)%A),SNGL(PLA(K)%PER),
+             DATA4(DK+1,1:NEL+6,K) = (/ SNGL(PLA(K)%A),SNGL(PLA(K)%PER),
      &            SNGL(PLA(K)%EXC),SNGL(PLA(K)%OM),SNGL(PLA(K)%INC),
      &            SNGL(PLA(K)%O),SNGL(PLA(K)%TP),
      &            SNGL(PLA(K)%MU/PLA(K)%MUNIT),SNGL(STAR%V0/MPS),
      &            SNGL(STAR%SIGJV/MPS),SNGL(STAR%MASS/SMAS),
      &            SNGL(CHI2),SNGL(FMAP) /)
+             IF (ISDATA(4)) DATA4(DK+1,NEL+7:NSAV,K) =
+     &            SNGL(P(NPAR-NGAIA:NPAR-1))
+             IF (ISDATA(4).AND.(JITWNUM.EQ.1))
+     &            DATA4(DK+1,NSAV,K) = SNGL(EXP(P(NPAR-1))) ! G005
+c<<< [MOD G004]
+c>>> [MOD G018] Parallaxe libre : derniere colonne
+             IF (PLXLIB) DATA4(DK+1,NSAV,K) =
+     &            SNGL(P(IPLX(NPAR)))
+c<<< [MOD G018]
           END DO
 
           END SUBROUTINE STORE_SOLUTION

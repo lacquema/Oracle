@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en" data-root="./">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Oracle Analyze</title>
+  <link rel="icon" href="assets/img/icon.svg" type="image/svg+xml">
+  <link rel="icon" href="assets/img/favicon-32.png" sizes="32x32" type="image/png">
+  <link rel="apple-touch-icon" href="assets/img/apple-touch-icon.png">
+  <link rel="manifest" href="manifest.webmanifest">
+  <script>try{var t=localStorage.getItem('oracle-theme');if(t)document.documentElement.dataset.theme=t}catch(e){}try{var v=+localStorage.getItem('oracle-nav')||0,k=(performance.getEntriesByType('navigation')[0]||{}).type;localStorage.removeItem('oracle-nav');if(!(Date.now()-v<1e4||((k==='back_forward'||k==='reload')&&Date.now()-(+localStorage.getItem('oracle-left')||0)<3e3))){sessionStorage.clear();var h=new URL((document.documentElement.dataset.root||'./')+'index.html',location.href);if(matchMedia('(display-mode: standalone)').matches&&h.pathname!==location.pathname&&h.pathname.replace(/index\.html$/,'')!==location.pathname)location.replace(h.href)}}catch(e){}</script>
+  <link rel="preload" href="assets/fonts/Cinzel.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="assets/css/style.css">
+</head>
+<body data-page="analyse">
+<header class="site-header">
+  <div class="bar">
+    <a class="brand" href="./index.html" aria-label="Oracle home">
+      <img class="logo-light" src="./assets/img/logo-light.svg" alt="Oracle" width="132" height="28">
+      <img class="logo-dark" src="./assets/img/logo-dark.svg" alt="Oracle" width="132" height="28">
+    </a>
+    <button class="menu-toggle" aria-expanded="false" aria-controls="site-nav">Menu</button>
+    <nav class="nav" id="site-nav"><a href="./docs/index.html">Documentation</a><a href="./prepare.html">Prepare</a><a href="./follow.html">Follow</a><a href="./analyse.html" aria-current="page">Analyze</a></nav>
+    <button class="theme-toggle" title="Switch light / dark theme" aria-label="Switch theme"></button>
+  </div>
+</header>
+<main>
+  <div class="page-head">
+    <h1>Analyze results</h1>
+    <button class="open-btn" type="button" id="open-other" hidden><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 4 V13.5 H14.5 V5.5 H7.5 L6 4 Z"/></svg>Open other results</button>
+  </div>
+  <div id="start">
+    <p class="muted">The results file of a run, also during the run. It is read in your browser and never uploaded.</p>
+    <label class="drop" id="drop" tabindex="0">
+      <input type="file">
+      <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle class="ring" cx="12" cy="12" r="10.6"/><use href="#i-analyser"/></svg>
+      <div class="big">Drop the results file here</div>
+      <div class="muted small"><code>.dat</code> or <code>.dat.gz</code> file, or click to choose it</div>
+    </label>
+  </div>
+
+  <div id="progress" class="card" style="margin-top:20px" hidden>
+    <div class="steps">
+      <div class="step-row" id="st-read"><span class="dot"></span><span class="txt">Reading the file</span><span class="val"></span></div>
+      <div class="progress-bar"><div class="fill" id="bar"></div></div>
+      <div class="step-row" id="st-analyse"><span class="dot"></span><span class="txt">Preparing the orbits</span><span class="val"></span></div>
+    </div>
+    <p class="msg err" id="err" hidden></p>
+  </div>
+
+  <div id="out" hidden>
+    <div class="file an-file" id="file"></div>
+    <div class="tabs an-tabs" id="tabs" role="tablist"></div>
+    <div class="an-grid">
+      <div class="an-plots" id="plots"></div>
+      <div class="an-side">
+        <section class="sel" id="sel" aria-label="Selection"></section>
+        <form class="ctl" id="ctl" onsubmit="return false"></form>
+      </div>
+    </div>
+  </div>
+</main>
+
+<dialog class="dialog cond" id="dlg-cond" aria-labelledby="dc-title"><form method="dialog" id="dc-form"></form></dialog>
+<dialog class="dialog cond" id="dlg-q" aria-labelledby="dq-title"><form method="dialog" id="dq-form"></form></dialog>
+<dialog class="dialog cond wide" id="dlg-uq" aria-labelledby="du-title"><form method="dialog" id="du-form"></form></dialog>
+<dialog class="dialog cont" id="dlg-clear" aria-labelledby="dcl-title">
+  <form method="dialog">
+    <h2 class="box-title" id="dcl-title">Clear the selection</h2>
+    <p class="small">Every family and all its conditions are removed. The plots show all orbits again.</p>
+    <div class="dialog-actions"><button class="btn cancel" value="close">Cancel</button><button class="btn danger" type="button" id="dc-go">Clear</button></div>
+  </form>
+</dialog>
+<pre id="check" hidden></pre>
+
+<script src="assets/js/layout.js"></script>
+<script src="assets/js/analyse.js"></script>
+</body>
+</html>

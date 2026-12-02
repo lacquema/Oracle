@@ -1,0 +1,293 @@
+<!doctype html>
+<html lang="en" data-root="./">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Oracle Prepare</title>
+  <link rel="icon" href="assets/img/icon.svg" type="image/svg+xml">
+  <link rel="icon" href="assets/img/favicon-32.png" sizes="32x32" type="image/png">
+  <link rel="apple-touch-icon" href="assets/img/apple-touch-icon.png">
+  <link rel="manifest" href="manifest.webmanifest">
+  <script>try{var t=localStorage.getItem('oracle-theme');if(t)document.documentElement.dataset.theme=t}catch(e){}try{var v=+localStorage.getItem('oracle-nav')||0,k=(performance.getEntriesByType('navigation')[0]||{}).type;localStorage.removeItem('oracle-nav');if(!(Date.now()-v<1e4||((k==='back_forward'||k==='reload')&&Date.now()-(+localStorage.getItem('oracle-left')||0)<3e3))){sessionStorage.clear();var h=new URL((document.documentElement.dataset.root||'./')+'index.html',location.href);if(matchMedia('(display-mode: standalone)').matches&&h.pathname!==location.pathname&&h.pathname.replace(/index\.html$/,'')!==location.pathname)location.replace(h.href)}}catch(e){}</script>
+  <link rel="preload" href="assets/fonts/Cinzel.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="assets/css/style.css">
+  <script>document.documentElement.classList.add('booting');setTimeout(function(){document.documentElement.classList.remove('booting')},1500)</script>
+</head>
+<body data-page="prepare">
+<header class="site-header">
+  <div class="bar">
+    <a class="brand" href="./index.html" aria-label="Oracle home">
+      <img class="logo-light" src="./assets/img/logo-light.svg" alt="Oracle" width="132" height="28">
+      <img class="logo-dark" src="./assets/img/logo-dark.svg" alt="Oracle" width="132" height="28">
+    </a>
+    <button class="menu-toggle" aria-expanded="false" aria-controls="site-nav">Menu</button>
+    <nav class="nav" id="site-nav"><a href="./docs/index.html">Documentation</a><a href="./prepare.html" aria-current="page">Prepare</a><a href="./follow.html">Follow</a><a href="./analyse.html">Analyze</a></nav>
+    <button class="theme-toggle" title="Switch light / dark theme" aria-label="Switch theme"></button>
+  </div>
+</header>
+<main>
+  <div class="page-head">
+    <h1>Prepare</h1>
+    <button class="open-btn" type="button" id="open" title="Fill the form from a parameter file, fit or simulation"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 1.5 H9.5 L12.5 4.5 V14.5 H3.5 Z M9.5 1.5 V4.5 H12.5 M6 8.5 H10 M6 11 H10"/></svg><span>Open a parameter file</span></button>
+    <input type="file" id="pick-toml" accept=".toml" hidden>
+  </div>
+  <div id="open-note"></div>
+  <div class="tabs" id="mode" role="tablist" aria-label="Kind of run">
+    <button class="tab on" type="button" role="tab" data-mode="fit" aria-selected="true">Fit</button>
+    <button class="tab" type="button" role="tab" data-mode="simulate" aria-selected="false">Simulate</button>
+  </div>
+
+  <div id="mode-fit">
+  <p class="muted">Fit orbits to real data. The form writes the parameter file of the run in the Parameter file box.</p>
+
+  <div class="two-col">
+    <form id="form" autocomplete="off" onsubmit="return false">
+      <fieldset>
+        <legend>Data</legend>
+        <label class="drop compact" id="drop" tabindex="0">
+          <input type="file" id="pick" accept=".csv,text/csv,.toml,.gz" multiple>
+          <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle class="ring" cx="12" cy="12" r="10.6"/><use href="#i-donnees"/></svg>
+          <div class="big">Drop your data files here</div>
+          <div class="muted small"><code>.csv</code> files, or click to choose them</div>
+        </label>
+        <p class="small muted data-note">The type of each file is recognized from its columns (<a href="docs/index.html#data">data files</a>). Nothing is uploaded, the files are read in the browser.</p>
+        <div id="files"></div>
+        <div id="qf-state" class="qf-state" hidden>
+          <div class="qf-line"><span id="qf-label"></span><span id="qf-pct"></span></div>
+          <div class="progress-bar"><div class="fill" id="qf-bar"></div></div>
+        </div>
+        <div id="qf-done"></div>
+      </fieldset>
+
+      <fieldset>
+        <legend>Priors</legend>
+        <!-- the distance (docs, The distance): needed when the data use it without measuring it (relative astrometry
+             without Gaia nor relative velocities), else an outer measurement added at will; none without astrometry -->
+        <div class="prior-list">   <!-- the priors that the data need first (CSS order), the distance before a mass -->
+        <div class="prior dist-prior" id="dist-prior" hidden>
+          <div class="prior-on"><label>Prior on</label>
+            <div class="p-on"><select class="p-target" id="dist-target" aria-label="What the prior bears on"></select><button class="btn p-del" type="button" id="dist-del" title="Remove this prior" aria-label="Remove this prior">✕</button></div></div>
+          <div class="prior-law">
+            <label><span>Law</span><select id="dlaw"><option value="fixed">Fixed</option><option value="normal">Normal</option></select></label>
+            <label><span id="dist-1-name">Value</span><input type="text" inputmode="decimal" id="dist" data-nonneg></label>
+            <label><span id="dist-2-name">σ</span><input type="text" inputmode="decimal" id="dsig" data-nonneg></label>
+            <label><span>Unit</span><select id="distunit"><option value="pc">pc</option><option value="mas">mas</option></select></label>
+          </div>
+          <p class="small muted dist-hint" id="dist-hint"></p>
+          <input type="checkbox" id="dprior" hidden>
+        </div>
+        <div id="priors"></div>
+        </div>
+        <div class="prior-add">
+          <button class="btn add" type="button" id="addprior" title="Add a prior, on a mass or on the distance" aria-label="Add a prior"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3.5 V12.5 M3.5 8 H12.5"/></svg></button>
+        </div>
+      </fieldset>
+
+      <fieldset>
+        <legend>Allowed ranges</legend>
+        <p class="small muted">Strict bounds, the same for every orbit.</p>
+        <div class="field" id="prange"><label><em>P</em> <span class="unit">days</span></label><div class="range"><input id="pmin" type="text" inputmode="decimal" value="1"><span>–</span><input id="pmax" type="text" inputmode="decimal" value="10000000"></div></div>
+        <div class="field"><label id="alabel"><em>a</em> <span class="unit">au</span></label><div class="range"><input id="amin" type="text" inputmode="decimal" value="0.01"><span>–</span><input id="amax" type="text" inputmode="decimal" value="10000"></div></div>
+        <div class="field"><label><em>e</em></label><div class="range"><input id="emin" type="text" inputmode="decimal" value="0"><span>–</span><input id="emax" type="text" inputmode="decimal" value="1.5"></div>
+          <div class="hint" id="ehint" hidden>Above 1 for unbound orbits.</div></div>
+      </fieldset>
+
+      <!-- the prior of the unbound orbits (M068, docs Bound or unbound): with universal variables, when e may reach 1 -->
+      <fieldset id="unbound" hidden>
+        <legend>Unbound orbits</legend>
+        <div class="field"><label for="flyeps">Encounter rate</label>
+          <input id="flyeps" type="text" inputmode="decimal" value="1e-4" data-nonneg>
+          <div class="hint">How rare a passing star is next to a bound companion (<a href="docs/index.html#bound">bound or unbound</a>).</div></div>
+        <div class="field"><label for="flysig">Velocity dispersion <span class="unit">km/s</span></label>
+          <input id="flysig" type="text" inputmode="decimal" value="2" data-nonneg>
+          <div class="hint">Of the stars around the system. 0 for no weight on the unbound orbits.</div></div>
+      </fieldset>
+
+      <fieldset>
+        <legend>First guess</legend>
+        <div id="qf-sols"></div>
+        <div class="field fg-m0"><label for="m0">Central mass <span class="unit">Msun</span></label>
+          <input id="m0" type="text" inputmode="decimal"></div>
+        <div class="field fg-m0" id="plx-field" hidden><label for="plx">Parallax <span class="unit">mas</span></label>
+          <input id="plx" type="text" inputmode="decimal" data-nonneg>
+          <div class="hint" id="plx-hint"></div></div>
+        <div class="orbit-wrap"><table class="orbit-table" id="orbits"></table></div>
+        <input id="norb" type="hidden">   <!-- orbits asked for beyond those of the data (added by hand, or from a parameter file) -->
+        <div class="prior-add" id="orbit-add" hidden>
+          <button class="btn add" type="button" id="addorbit" title="Add an orbit" aria-label="Add an orbit"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3.5 V12.5 M3.5 8 H12.5"/></svg></button>
+          <span class="small muted">For a companion seen only through the motion of another body.</span>
+        </div>
+        <p class="small muted orb-legend" id="orb-legend"></p>
+        <div id="fg-note"></div>
+      </fieldset>
+
+      <fieldset id="ptyp-box">
+        <legend>Parametrisation</legend>
+        <!-- universal variables, or elliptic elements when a parameter file opened asks for them (then no choice) -->
+        <select id="model" hidden><option value="auto" selected>Universal variables</option><option value="elliptic">Elliptic elements</option></select>
+        <div class="orbit-wrap" id="ptyps-wrap"><table class="orbit-table ptyp-table" id="ptyps"></table></div>
+        <p class="small muted" id="model-hint"></p>
+      </fieldset>
+
+      <fieldset>
+        <legend>Settings</legend>
+        <div class="field"><label for="method">Method</label>
+          <select id="method">
+            <option value="lm+mcmc" selected>Levenberg-Marquardt, then MCMC</option>
+            <option value="mcmc">MCMC only</option>
+            <option value="lm">Levenberg-Marquardt only</option>
+          </select></div>
+        <div class="field"><label for="refepoch">Reference epoch <span class="unit">MJD</span></label>
+          <input id="refepoch" type="text" inputmode="decimal">
+          <div class="hint">The middle of the data by default.</div></div>
+        <div class="field"><label for="precision">Precision</label>
+          <input id="precision" type="text" inputmode="numeric" value="7">
+          <div class="hint">Order of the L-M convergence, in powers of 10.</div></div>
+        <div class="field"><label for="threads">Threads</label>
+          <input id="threads" type="text" inputmode="numeric" value="8">
+          <div class="hint">Processor cores used by the run. Use 1, 2, 4 or 8, since the 8 chains of the MCMC are shared evenly only then.</div></div>
+        <div class="field"><label for="models">Sample size</label>
+          <input id="models" type="text" inputmode="numeric" value="50000">
+          <div class="hint">Orbits saved after convergence for the results.</div></div>
+        <div class="field"><label for="dumpfreq">Save every</label>
+          <input id="dumpfreq" type="text" inputmode="numeric" value="10000000">
+          <div class="hint">Iterations between two saves of the dump file.</div></div>
+        <div class="field"><label for="seed">Random seed</label>
+          <div class="range" style="grid-template-columns: 1fr auto">
+            <input id="seed" type="text" inputmode="numeric">
+            <button class="btn icon-btn" type="button" id="reseed" title="Draw a new random seed" aria-label="Draw a new random seed"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3"/><path d="M19.5 4.5v4h-4"/></svg></button>
+          </div>
+          <div class="hint">Drawn at random. The same seed repeats a run exactly.</div></div>
+        <input id="output" type="hidden">   <!-- the run name, given in the Run window -->
+        <div class="field"><label for="note">Note <span class="opt">optional</span></label>
+          <textarea id="note" rows="3"></textarea>
+          <div class="hint">Any comment, such as what this run tests and why.</div></div>
+      </fieldset>
+    </form>
+
+    <aside class="sticky-preview">
+      <div class="card">
+        <h2 class="box-title">Parameter file</h2>
+        <div id="checks"></div>
+        <div class="file">
+          <div class="file-name"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 1.5 H9.5 L12.5 4.5 V14.5 H3.5 Z M9.5 1.5 V4.5 H12.5"/></svg><span title="Named in the Run window">Preview</span></div>
+          <pre><code id="preview"></code></pre>
+        </div>
+        <div class="icon-row">
+          <button class="btn icon-btn" type="button" id="load" title="Open a parameter file" aria-label="Open a parameter file"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4M7 9l5-5 5 5M5 19.5h14"/></svg></button>
+          <div class="mid">
+          <button class="btn icon-btn" type="button" id="download" title="Download" aria-label="Download"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 19.5h14"/></svg></button>
+          <button class="btn icon-btn btn-swap" type="button" id="copy" title="Copy" aria-label="Copy"><span class="on" data-k="copy"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8.5" y="8.5" width="11" height="12" rx="2"/><path d="M15.5 8.5V6a2 2 0 0 0-2-2h-7a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h2"/></svg></span><span data-k="copied"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span><span data-k="failed"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></svg></span></button>
+          <button class="btn icon-btn" type="button" id="reset" title="Reset the form" aria-label="Reset the form"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3"/><path d="M4.5 4.5v4h4"/></svg></button>
+          </div>
+          <button class="btn icon-btn run" type="button" id="launch" title="Run" aria-label="Run"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 5.5v13l10-6.5z"/></svg></button>
+        </div>
+      </div>
+    </aside>
+  </div>
+  </div>
+
+  <div id="mode-simulate" hidden>
+    <p class="muted">Simulate the dynamics of a system. As for a fit, the form will write a parameter file, and <code>oracle run</code> will start the simulation code.</p>
+    <div class="note">The simulation input sheet is being designed. <span class="badge">planned</span></div>
+  </div>
+  <dialog id="sol-dialog" class="dialog sols-dialog" aria-labelledby="sol-title">
+    <form method="dialog">
+      <h2 class="box-title" id="sol-title">Orbits that fit the data</h2>
+      <p class="lead" id="sol-lead"></p>
+      <div class="sols" id="sols"></div>
+      <p class="sol-note" id="sol-note"></p>
+      <div class="dialog-actions"><button class="btn cancel" value="cancel">Cancel</button><button class="btn primary" value="use">Use this orbit</button></div>
+    </form>
+  </dialog>
+  <dialog id="plot-dialog" class="dialog plot" aria-labelledby="plot-title">
+    <form method="dialog">
+      <h2 class="box-title" id="plot-title"></h2>
+      <div class="plot-file" id="plot-file"></div>
+      <div id="plot-body"></div>
+      <div class="dialog-actions"><button class="btn cancel" value="close" autofocus>Cancel</button></div>
+    </form>
+  </dialog>
+  <dialog id="reset-dialog" class="dialog" aria-labelledby="reset-title">
+    <form method="dialog">
+      <h2 class="box-title" id="reset-title">Reset the form?</h2>
+      <p>Everything you entered is cleared and the form goes back to its first state.</p>
+      <div class="dialog-actions"><button class="btn cancel" value="cancel" autofocus>Cancel</button><button class="btn danger" value="reset">Reset</button></div>
+    </form>
+  </dialog>
+  <dialog id="gaia-dialog" class="dialog gaia" aria-labelledby="g-title">
+    <form method="dialog">
+      <h2 class="box-title" id="g-title">Gaia DR4 epoch astrometry</h2>
+      <p class="g-file" id="g-file"></p>
+      <div class="field"><label for="g-src">Source</label>
+        <div><div class="g-one" id="g-one"></div><select id="g-src"></select></div></div>
+      <div class="field"><label>Measurements kept</label>
+        <div><div class="gchoice">
+          <label><input type="radio" name="g-sel" value="esa" checked><span>As Gaia’s own solution</span>
+            <small>The CCDs that the astrometric solution of Gaia used, with their uncertainties. The usual choice for a star on its own.</small></label>
+          <label><input type="radio" name="g-sel" value="binarys"><span>Cleaned as in Binarys</span>
+            <small>The detection CCD and the CCDs far from their transit (5 MAD) left out, so are blended transits and those of odd quality. Uncertainties raised by the TUWE above 1.1. Made for stars polluted by a neighbor.</small></label>
+        </div>
+          <div class="hint">How each choice treats the measurements (<a href="docs/index.html#gaia-dr4" target="_blank" rel="noopener">Gaia DR4 data in the fit</a>).</div></div></div>
+      <div class="field"><label>One line per</label>
+        <div class="gchoice">
+          <label><input type="radio" name="g-per" value="transit" checked><span>Transit</span>
+            <small>The CCDs of a transit averaged, weighted by their uncertainties. Recommended, as the CCDs of a transit share part of their errors.</small></label>
+          <label><input type="radio" name="g-per" value="ccd"><span>CCD</span>
+            <small>Every measurement on its own, 8 or 9 per transit.</small></label>
+        </div></div>
+      <details class="g-more">
+        <summary><span>Perspective acceleration<span class="opt">optional</span></span><svg class="chev" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3.5 L10.5 8 L6 12.5"/></svg></summary>
+        <p class="g-help">For the nearest stars that cross the sky fast, within some 10 pc and moving about 1″ a year. For the others it stays below 0.01 mas, so leave both fields empty.</p>
+        <div class="field"><label for="g-vr">Radial velocity<span class="unit">km/s</span></label><div class="g-in"><input type="text" id="g-vr" inputmode="decimal">
+          <div class="hint">The velocity of the system along the line of sight, from spectroscopy (the Gaia catalog or SIMBAD give it for most bright stars).</div></div></div>
+        <div class="field"><label for="g-plx">Parallax<span class="unit">mas</span></label><div class="g-in"><input type="text" id="g-plx" inputmode="decimal" data-nonneg>
+          <div class="hint">The parallax of the star. A rounded value is enough.</div></div></div>
+      </details>
+      <details class="g-more">
+        <summary><span>Parallax zero point<span class="opt">optional</span></span><svg class="chev" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3.5 L10.5 8 L6 12.5"/></svg></summary>
+        <p class="g-help">The parallaxes of Gaia are offset by a few hundredths of a mas, depending on the magnitude, color and position of the star. Oracle cannot fit this offset apart from the parallax itself. Given here, it is taken out, and the fitted parallax, which sets the distance and the masses, is the true one. Left empty, the parallax stays that of Gaia.</p>
+        <div class="field"><label for="g-zp">Bias<span class="unit">mas</span></label><div class="g-in"><input type="text" id="g-zp" inputmode="decimal">
+          <div class="hint">How much the parallax of Gaia exceeds the true one, as published with the catalog for each star.</div></div></div>
+      </details>
+      <p class="g-sum" id="g-sum"></p>
+      <div class="dialog-actions"><button class="btn cancel" value="close">Cancel</button><button class="btn primary" value="make" id="g-make">Make astrometry_gaia.csv</button></div>
+    </form>
+  </dialog>
+  <dialog id="run-dialog" class="dialog run" aria-labelledby="run-title">
+    <form method="dialog">
+      <h2 class="box-title" id="run-title">Run the fit</h2>
+      <div id="run-warn"></div>
+      <div id="run-serve" hidden>
+        <p>Oracle makes the folder of the run in the folder of the system, with the parameter file and the measurements it uses, keeps your data files whole in the <code>data</code> folder there, then starts the fit in the background. Follow shows it at once.</p>
+      </div>
+      <div class="run-where">
+        <div class="field" id="run-sys"><label>System <span class="unit">its folder</span></label><div class="run-dir"><code id="run-dir"></code><button class="btn" type="button" id="run-choose">Choose</button></div></div>
+        <div class="field"><label for="run-name">Run name</label><input type="text" id="run-name" autocomplete="off" spellcheck="false">
+          <div class="hint">The folder of the run and its parameter file.</div></div>
+      </div>
+      <div id="run-terminal">
+        <p><strong>Download <span data-zip>fit.zip</span></strong>, the folder of the run, with its parameter file and the measurements it uses, all it needs to run.</p>
+        <ol class="run-steps">
+          <li>Unzip it in the folder of the system. Keep your data files whole in a <code>data</code> folder there.</li>
+          <li>In a terminal, in the folder of the system, run
+            <div class="file run-cmd"><pre><code>oracle run <span data-run-cmd>fit/fit.toml</span></code></pre></div></li>
+          <li>Follow its progress in <a href="follow.html">Follow</a>.</li>
+        </ol>
+      </div>
+      <div class="run-tree" id="run-tree"></div>
+      <div id="run-err"></div>
+      <p class="small muted" id="run-later">With <code>oracle serve</code> running (<a href="docs/index.html#install">installation</a>), this page writes the folder of the run and starts the fit itself.</p>
+      <div class="dialog-actions"><button class="btn cancel" value="close">Cancel</button><button class="btn" type="button" id="run-zip">Download <span data-zip>fit.zip</span></button><button class="btn primary" type="button" id="run-go" hidden>Run and follow it</button></div>
+    </form>
+  </dialog>
+</main>
+<script src="assets/js/layout.js"></script>
+<script src="assets/js/quickfit.js"></script>
+<script src="assets/js/parametrisation.js"></script>
+<script src="assets/js/dataplot.js"></script>
+<script src="assets/js/toml.js"></script>
+<script src="assets/js/gaia-dr4.js"></script>
+<script src="assets/js/prepare.js"></script>
+</body>
+</html>
