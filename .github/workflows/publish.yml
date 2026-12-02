@@ -30,6 +30,8 @@ jobs:
         env:
           CIBW_BUILD: cp312-*                       # the wheel holds no Python extension: one build serves every Python 3
           CIBW_SKIP: "*-musllinux_*"
+          CIBW_MANYLINUX_X86_64_IMAGE: manylinux_2_28       # the default one is too old (no dnf)
+          CIBW_MANYLINUX_AARCH64_IMAGE: manylinux_2_28
           CIBW_BEFORE_ALL_LINUX: dnf install -y gcc-gfortran
           CIBW_ENVIRONMENT_MACOS: MACOSX_DEPLOYMENT_TARGET=15.0
           CIBW_TEST_COMMAND: oracle --version
