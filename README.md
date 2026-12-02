@@ -1,5 +1,7 @@
 # Oracle
 
+[Website](https://lacquema.github.io/Oracle/) · [Documentation](https://lacquema.github.io/Oracle/docs/index.html)
+
 Oracle (Hervé Beust and Antoine Lacquement) fits the orbits of stellar and planetary companions by Markov chain Monte Carlo. It combines relative astrometry from imaging, radial velocities of the star and of the companions, and the epoch astrometry of Gaia DR4, for one or several companions, bound or unbound.
 
 ## Install
