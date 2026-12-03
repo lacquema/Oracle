@@ -115,6 +115,10 @@
     if (!rows.length) throw new Error(`No source ${o.source} in this file.`);
     const r = o.selection === 'binarys' ? binarys(rows) : esa(rows);
     let data = r.data;
+    // a value missing (the color factor, the parallax factor) would stop the reading of the file made: its CCD is left out,
+    // and without any color factor the column is not written
+    const color = data.some((x) => Number.isFinite(x[5]));
+    data = data.filter((x) => x.slice(0, color ? 6 : 5).every(Number.isFinite) && x[2] > 0);
     const ccds = data.length;
     if (!ccds) throw new Error('No measurement kept for this source.');
     if (o.per === 'transit') data = binTransits(data);
@@ -124,8 +128,8 @@
     }
     if (o.zp !== undefined && o.zp !== null) data = data.map((x) => [x[0], x[1] - x[4] * o.zp, x[2], x[3], x[4], x[5], x[6]]);
     const f = (x, n) => (Number.isFinite(x) ? x.toFixed(n) : 'nan');
-    const csv = 'index, mjd, w_mas, dw_mas, psi_deg, fplx, color\n'
-      + data.map((x) => `0, ${f(x[0] - 2400000.5, 8)}, ${f(x[1], 9)}, ${f(x[2], 9)}, ${f(x[3], 9)}, ${f(x[4], 9)}, ${f(x[5], 9)}`).join('\n') + '\n';
+    const csv = 'index, mjd, w_mas, dw_mas, psi_deg, fplx' + (color ? ', color' : '') + '\n'
+      + data.map((x) => `0, ${f(x[0] - 2400000.5, 8)}, ${f(x[1], 9)}, ${f(x[2], 9)}, ${f(x[3], 9)}, ${f(x[4], 9)}${color ? `, ${f(x[5], 9)}` : ''}`).join('\n') + '\n';
     return { csv, lines: data.length, ccds, transitsKept: r.kept, transits: rows.length };
   }
 

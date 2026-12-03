@@ -12,7 +12,33 @@
 // A folder may be the folder of a system (its run folders inside), a folder of several systems, or one run folder.
 (function () {
   const $ = (id) => document.getElementById(id);
-  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+  const esc = Oracle.esc;
+  // what a status.json holds goes into the page: every text is escaped here, but those escaped where they are written
+  // (or used as names of files), and what must be a number is one, or nothing
+  const AS_IS = new Set(['note', 'name', 'host', 'message', 'file', 'phase', 'method', 'variables', 'started', 'updated', 'parametrisation', 'version', 'steps', 'unit']);
+  const NUMBERS = new Set(['elapsed_s', 'elapsed_before_s', 'lm_chi2', 'iterations', 'models', 'models_max', 'continued', 'n', 'countok']);
+  function clean(v, key) {
+    if (typeof v === 'string') return NUMBERS.has(key) ? null : AS_IS.has(key) ? v : esc(v);
+    if (v && typeof v === 'object' && key === 'chi2_chains') return Array.isArray(v) && v.length === 2 && v.every(Number.isFinite) ? v : null;
+    if (key === 'version') return v;                                  // escaped in version()
+    if (Array.isArray(v)) return NUMBERS.has(key) ? null : v.map((x) => clean(x, ''));
+    if (v && typeof v === 'object') return NUMBERS.has(key) ? null : Object.fromEntries(Object.entries(v).map(([k, x]) => [/^[\w -]*$/.test(k) ? k : esc(k), clean(x, k)]));
+    return v;
+  }
+  const isDate = (x) => typeof x === 'string' && /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?(Z|[+-]\d\d:\d\d)?$/.test(x);
+  function cleanStatus(o) {
+    if (!o || typeof o !== 'object' || Array.isArray(o)) throw new Error('not a status');
+    const st = clean(o, '');
+    if (!isDate(st.started)) throw new Error('not a status');
+    if (st.updated != null && !isDate(st.updated)) throw new Error('not a status');
+    st.steps = Object.fromEntries(Object.entries(st.steps || {}).filter(([, t]) => isDate(t)));
+    const s = st.setup = st.setup && typeof st.setup === 'object' ? st.setup : {};
+    for (const k of ['file', 'method', 'variables']) if (s[k] != null) s[k] = String(s[k]);
+    s.priors = (Array.isArray(s.priors) ? s.priors : []).filter((p) => p && Array.isArray(p.coefficients));
+    if (Array.isArray(st.ptyp)) st.ptyp = st.ptyp.map((x) => (Number.isInteger(x) ? x : null)); else delete st.ptyp;
+    if (s.method && !METHOD[s.method]) delete s.method;
+    return st;
+  }
   const ICON = (n) => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle class="ring" cx="12" cy="12" r="10.6"/><use href="#i-${n}"/></svg>`;
   const FOLDER = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 4.5 V12.5 H14.5 V5.5 H7.5 L6 3.5 H1.5 Z"/></svg>';
   const EVERY = 5000;            // ms between two readings of a live folder
@@ -50,7 +76,7 @@
       return { name: root, live: false, reread: true, list: async () => list };
     },
     serve: (x) => ({ name: x.name, live: true, list: async () => (await api(`api/list?folder=${x.id}`)).files.map((y) => ({
-      path: y.path, full: x.path + '/' + y.path, mtime: y.mtime, url: `api/file?folder=${x.id}&path=${encodeURIComponent(y.path)}`,
+      path: y.path, full: x.path + '/' + y.path, mtime: y.mtime, size: y.size, url: `api/file?folder=${x.id}&path=${encodeURIComponent(y.path)}`,
       file: async () => {
         const r = await fetch(`api/file?folder=${x.id}&path=${encodeURIComponent(y.path)}`, { cache: 'no-store' });
         if (!r.ok) throw new Error(`${y.path} cannot be read`);
@@ -61,6 +87,15 @@
 
   // ---------- Reading ----------
   // runs grouped by system: the folder above each run folder ('' when the folder added is a system, or a run)
+  // the text of a small file, read again only when it has changed (oracle serve gives its date and its size)
+  const TEXTS = new Map();
+  async function textOf(x) {
+    const key = x.full, stamp = `${x.size}:${x.mtime}`, old = key && TEXTS.get(key);
+    if (old && x.mtime && Date.now() / 1000 - x.mtime > 5 && old.stamp === stamp) return old.text;
+    const text = await (await x.file()).text();
+    if (key) TEXTS.set(key, { stamp, text });
+    return text;
+  }
   async function read(src) {
     const files = await src.list();
     const byPath = new Map(files.map((x) => [x.path, x]));
@@ -70,7 +105,7 @@
       const dir = x.path.replace(/(^|\/)?status\.json$/, '');      // 'sys/run', 'run' or ''
       const parts = dir ? dir.split('/') : [];
       try {
-        const st = JSON.parse(await (await x.file()).text());
+        const st = cleanStatus(JSON.parse(await textOf(x)));
         const has = (n) => byPath.get(dir ? `${dir}/${n}` : n);
         const sysDir = parts.slice(0, -1).join('/');
         const inSys = (n) => byPath.get(sysDir ? `${sysDir}/${n}` : n);
@@ -112,9 +147,12 @@
   const logWarns = new Map();
   async function warnsFromLog(x) {
     if (!x) return [];
-    const key = x.full || x.url || x.path;
+    const key = x.full || x.url || x.path, old = logWarns.get(key);
+    const at = x.mtime ? `${x.size}:${x.mtime}` : null;              // with oracle serve: known before the file is read
+    // a log that grows (a run under way) is read again every 30 s at most, its warnings can wait
+    if (old && at && (old.stamp === at || Date.now() - old.read < 30000)) return old.list;
     try {
-      const f = await x.file(), stamp = `${f.size}:${x.mtime || f.lastModified}`, old = logWarns.get(key);
+      const f = await x.file(), stamp = at || `${f.size}:${f.lastModified}`;
       if (old && old.stamp === stamp) return old.list;
       const CUT = 3000000;
       const text = f.size <= 2 * CUT ? await f.text() : (await f.slice(0, CUT).text()) + '\n' + (await f.slice(f.size - CUT).text());
@@ -123,7 +161,7 @@
         const w = m[1].replace(/\s+/g, ' ').trim();
         if (w && !list.includes(w)) list.push(w);
       }
-      logWarns.set(key, { stamp, list });
+      logWarns.set(key, { stamp, list, read: Date.now() });
       return list;
     } catch (e) { return []; }
   }
@@ -186,7 +224,10 @@
     f.text = text; f.runs = runs;
     renderZone(f);
   }
-  async function refreshLive() { for (const f of folders) { if (f.src && f.src.live) await refreshOne(f); else tick(f); } }
+  let refreshing = null;                                             // one reading at a time: a slow one is not overtaken by the next
+  const refreshLive = () => (refreshing = refreshing || (async () => {
+    try { for (const f of [...folders]) { if (f.src && f.src.live) await refreshOne(f); else tick(f); } } finally { refreshing = null; }
+  })());
   function save() {                                                  // the folders kept for the next visits (handles only)
     if (serve) return;                                               // oracle serve keeps them itself
     Oracle.store.set('follow-folders', folders.filter((f) => f.handle).map((f) => ({ handle: f.handle, open: f.el ? f.el.open : true, closed: [...f.closed] })));
@@ -245,11 +286,11 @@
   const nmax = (st) => st.models_max || (st.setup && st.setup.models) || 400000;
   const big = (n) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');   // thousands: a narrow no-break space, never a comma
   const dur = (s) => (s < 60 ? `${s} s` : s < 3600 ? `${Math.round(s / 60)} min` : `${Math.floor(s / 3600)} h ${String(Math.round(s % 3600 / 60)).padStart(2, '0')}`);
-  const since = (iso) => Math.max(0, Math.round((Date.now() - Date.parse(iso)) / 1000));   // the times of status.json are local
+  const since = (iso) => Math.max(0, Math.round((Date.now() - Date.parse(iso)) / 1000)) || 0;   // with their time zone; local in the older runs
   const ago = (iso) => { const s = since(iso); return s < 90 ? 'just now' : s < 5400 ? `${Math.round(s / 60)} min ago` : s < 86400 * 1.5 ? `${Math.round(s / 3600)} h ago` : `${Math.round(s / 86400)} days ago`; };
-  const day = (iso) => new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) + ', ' + iso.slice(11, 16);
-  const dayOf = (ms) => { const t = new Date(ms); return t.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) + ', ' + String(t.getHours()).padStart(2, '0') + ':' + String(t.getMinutes()).padStart(2, '0'); };
-  const hm = (iso) => (iso ? iso.slice(11, 16) : '');
+  const day = (iso) => dayOf(Date.parse(iso));                       // every time in the time zone of the reader
+  const dayOf = (ms) => { const t = new Date(ms); return t.toLocaleDateString('en-US', { day: 'numeric', month: 'short' }) + ', ' + String(t.getHours()).padStart(2, '0') + ':' + String(t.getMinutes()).padStart(2, '0'); };
+  const hm = (iso) => (iso ? dayOf(Date.parse(iso)).slice(-5) : '');
   const silent = (st) => UNDER_WAY.includes(st.phase) && since(st.updated) > SILENT;
   // the step a stopped or failed run was in: the last step it began
   const lastStep = (st) => { const s = stepsOf(st.setup.method).filter((k) => (st.steps || {})[k]); return s.length ? s[s.length - 1] : (st.phase === 'stopped' ? stepsOf(st.setup.method)[0] : 'starting'); };
@@ -314,6 +355,7 @@
     const usesDist = data.includes('relative_astrometry') || data.includes('gaia');
     if (d && usesDist && (d.law === 'normal' || d.law === 'fixed'))
       out.push(`distance: ${d.value}${d.law === 'normal' && d.uncertainty ? ` ± ${d.uncertainty}` : ''} ${esc(d.unit || '')} (${d.law})`);
+    if (Array.isArray(s.flux)) s.flux.forEach((b, k) => { if (typeof b === 'number' && (b > 0 || k === 0)) out.push(`flux of companion ${k + 1}: β = ${b} (fixed)`); });
     const u = s.unbound, e = (s.ranges || {}).e;
     if (u && s.variables === 'universal' && !(e && e[1] < 1))
       out.push(u.dispersion > 0 ? `unbound orbits: rate ${u.rate}, dispersion ${u.dispersion} km/s` : 'unbound orbits: no weight');
@@ -353,7 +395,7 @@
     const c = state(st)[0], miss = missed.get(runKey(z, r));
     if (miss === 'stop' && c === 'running') out.push(['err', 'invalide', 'The run did not stop. Try again, or run <code>oracle stop</code> in a terminal on its computer.']);
     if (miss === 'continue' && (c === 'stopped' || c === 'silent')) out.push(['err', 'invalide', 'The run did not start again. Try again, or run <code>oracle continue</code> in a terminal on its computer.']);
-    if (silent(st)) out.push(['warn', 'attention', `No news from ${esc(st.host || 'its computer')} since ${day(st.updated)}. The run writes every 30 s, so it no longer runs, because the computer slept or the job was stopped. Continue it from its last save.`]);
+    if (silent(st)) out.push(['warn', 'attention', `No news from ${esc(st.host || 'its computer')} since ${day(st.updated)}. The run writes every 30 s, so it was stopped, its computer sleeps, or its files no longer reach this one.${r.saved ? ' If it no longer runs, continue it from its last save.' : ' It saved nothing yet, so it can only be run again.'}`]);
     if (st.phase === 'failed') out.push(['err', 'invalide', esc(st.message || 'The run stopped, see the log.')]);
     if (st.version && st.version.stale) out.push(['warn', 'attention', 'The Fortran program was compiled before the last changes of its sources, so this run used an older code than its commit says. Run <code>make compile</code> in the clone.']);
     return out.map(([c, i, t]) => `<p class="msg ${c} why">${ICON(i)}<span>${t}</span></p>`).join('');
@@ -367,7 +409,7 @@
     if (serve && serve.desktop !== false && zf && zf.serveId) b.push(`<button class="btn" type="button" data-act="open" data-z="${z}" data-k="${k}">Open its folder</button>`);
     // on the right, apart from the others: Continue the run, Analyze the results, and Stop the run in red
     const right = [];
-    if (st.phase === 'stopped' || silent(st)) right.push(waiting(z, r, 'continue')
+    if ((st.phase === 'stopped' || silent(st)) && r.has('dump.dat')) right.push(waiting(z, r, 'continue')
       ? '<button class="btn primary" type="button" disabled>Continuing the run…</button>'
       : `<button class="btn primary" type="button" data-act="continue" data-z="${z}" data-k="${k}">Continue the run</button>`);
     if (r.has('results.dat.gz')) right.push(`<button class="btn${st.phase === 'done' ? ' primary' : ''}" type="button" data-act="analyze" data-z="${z}" data-k="${k}">Analyze the results</button>`);
@@ -414,7 +456,7 @@
           ${s.method ? `<h4>The model</h4>
           <dl class="kv">
             <dt>Method</dt><dd>${METHOD[s.method] || esc(s.method)}, ${esc(s.variables)}</dd>
-            ${r.ptyp && r.ptyp.length ? `<dt>Parametrisation</dt><dd class="prose">${ptypText(r.ptyp)}</dd>` : ''}
+            ${r.ptyp && r.ptyp.length ? `<dt>Parametrization</dt><dd class="prose">${ptypText(r.ptyp)}</dd>` : ''}
             ${r.warns && r.warns.length ? `<dt>Warnings</dt><dd class="prose warn-list">${r.warns.map((w) => esc(w.charAt(0).toUpperCase() + w.slice(1))).join('<br>')}</dd>` : ''}
             <dt>Data</dt><dd>${Object.values(s.data || {}).map((d) => `${esc(d.file)} (${d.n})`).join('<br>')}</dd>
             <dt>Measurements</dt><dd>${nobs(s)}</dd>
@@ -514,6 +556,12 @@
     f.el.querySelectorAll('[data-when]').forEach((el) => { const r = f.shown[+el.dataset.when]; if (r) el.textContent = state(r.st)[2]; });
   }
 
+  // an error of a button of the page: under its introduction, until the next one
+  function complain(m) {
+    const p = $('page-err');
+    p.innerHTML = `${ICON('invalide')}<span>${esc(m)}</span>`;
+    p.hidden = false; p.scrollIntoView({ block: 'nearest' });
+  }
   // ---------- Buttons ----------
   const cont = $('cont-dialog'), logd = $('log-dialog'), stopd = $('stop-dialog'), trashd = $('trash-dialog');
   // open a run in another page of the site, in this tab: references to its files (an address, a handle), or the files
@@ -528,7 +576,7 @@
       }
       await Oracle.send(page, items);
     } catch (e) {
-      alert(`This browser could not open the run in ${page === 'analyse.html' ? 'Analyze' : 'Prepare'} (${e.message || e}). Drop the files there yourself, or use oracle serve.`);
+      complain(`This browser could not open the run in ${page === 'analyse.html' ? 'Analyze' : 'Prepare'} (${e.message || e}). Drop the files there yourself, or use oracle serve.`);
     }
   }
   let rereading = null;                                              // the zone whose folder is chosen again (Firefox, Safari)
@@ -537,6 +585,7 @@
     if (zb) {                                                        // the buttons of a zone header: not a click on the header
       e.preventDefault();
       const f = folders.find((x) => x.el === zb.closest('.fzone'));
+      $('page-err').hidden = true;
       if (zb.dataset.zact === 'forget') forget(f);
       if (zb.dataset.zact === 'allow') allow(f);
       if (zb.dataset.zact === 'reread') { rereading = f; $('pick-dir').click(); }
@@ -639,7 +688,7 @@
   function choose(note, paths) {
     Oracle.choose({ title: 'Add a folder', note: note || 'The folder of a system, or a folder holding several systems.',
       dirs: true, needRuns: true, go: 'Add this folder', key: 'follow', paths, fallback: chooseLocal })
-      .then((r) => r && addPath(r.dir)).catch((err) => alert(err.message));
+      .then((r) => r && addPath(r.dir)).catch((err) => complain(err.message));
   }
   function chooseLocal() {
     if (!canHandle) { rereading = null; $('pick-dir').click(); return; }
@@ -682,7 +731,7 @@
     const dirName = h && h.kind === 'directory' ? h.name : entry && entry.isDirectory ? entry.name : null;
     if (serve && dirName) {                                          // its path, found by oracle serve from its name
       const { paths } = await api(`api/find?name=${encodeURIComponent(dirName)}`).catch(() => ({ paths: [] }));
-      if (paths.length === 1) { addPath(paths[0]).catch((err) => alert(err.message)); return; }
+      if (paths.length === 1) { addPath(paths[0]).catch((err) => complain(err.message)); return; }
       choose(paths.length ? `Several folders are named ${dirName}. Which one?` : `${dirName} was not found under your home folder. Choose it here.`, paths.length ? paths : null);
       return;
     }
@@ -713,17 +762,16 @@
     });
   }
   (async () => {
-    try {
-      const c = new AbortController(); setTimeout(() => c.abort(), 1500);
-      const r = await fetch('api/hello', { cache: 'no-store', signal: c.signal });
-      if (r.ok) serve = await r.json();
-    } catch (e) { serve = null; }
+    await Oracle.ready;
+    serve = Oracle.hello;
     $('serve-note').innerHTML = serve
       ? `${ICON('valide')}<span>Read by <code>oracle serve</code> on ${esc(serve.host)}. The folders are kept by their path on that computer.</span>`
       : `${ICON('info')}<span>To follow the runs live and keep the folders, start <code>oracle serve</code> in a terminal and open the page it gives.</span>`;
     $('serve-note').hidden = false;
     if (serve) atLogin();
-    if (!serve && location.port !== '8765') {
+    // (asking needs a permission in some browsers: not asked for, only used when given)
+    const net = !Oracle.local && navigator.permissions ? await navigator.permissions.query({ name: 'local-network-access' }).catch(() => null) : null;
+    if (!serve && location.port !== '8765' && (!net || net.state === 'granted')) {
       // oracle serve may run on this computer while this page comes from elsewhere: then say where it is. A request
       // without CORS only says that something answers there, which is all that is needed.
       try {

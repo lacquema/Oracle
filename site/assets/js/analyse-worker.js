@@ -4,7 +4,7 @@
 // 2. Reads the header written by io.f (data, distance, units, priors, ranges), as TransferData.py of the former
 //    Python interface did, translated and checked against it, with the corrections noted where they are.
 // 3. Hands the page the orbits as columns, for a random sample of them, with the best orbit (lowest chi2 of the
-//    whole file) and the L-M solution (the first orbit of the file: io.f stores PSTART first).
+//    whole file) and the starting solution (the first orbit of the file: io.f stores PSTART first).
 // Everything stays in the browser, without Python.
 const thousands = (n) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, '\u202f');   // site convention: a narrow no-break space between thousands (SI)
 const post = (type, data) => self.postMessage(Object.assign({ type }, data));

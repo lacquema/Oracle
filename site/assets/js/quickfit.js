@@ -1,5 +1,5 @@
 // Oracle site: quick fit of all the data in the browser, to start the L-M of oracle run from a good first guess.
-// It is not the Oracle fit: Keplerian orbits in Jacobi coordinates, no jitter, no priors, no correlations.
+// It is not the Oracle fit: Keplerian orbits in Jacobi coordinates, the jitters held, not fitted with the orbits; elliptic orbits only.
 // The model follows tests/model.py, itself checked against the Fortran (positions: x toward north, y toward east;
 // z toward the observer; masses in the units of the code).
 //
@@ -51,9 +51,12 @@
     for (let j = 0; j < k; j++) v -= sys[j].frac * state(sys[j].o, sys[j].sigma, t)[2];
     return v / MPS;
   }
+  // what Gaia sees, from the barycenter: the central body, moved toward each companion by its flux fraction o.beta
+  // times its position from the central body (the photocenter, GAIA_STAR in gaia.f)
   function starPos(sys, t) {
     let x = 0, y = 0;
     sys.forEach((s) => { const p = state(s.o, s.sigma, t); x -= s.frac * p[0]; y -= s.frac * p[1]; });
+    sys.forEach((s, k) => { if (s.o.beta) { const r = relPos(sys, k, t); x += s.o.beta * r[0]; y += s.o.beta * r[1]; } });
     return [x, y];
   }
   function gaiaW(sys, g, t0, d) {
@@ -237,6 +240,32 @@
     return out;
   }
 
+  // the same for Gaia, with the shape of the orbits that the relative astrometry draws (Thiele-Innes constants, mas): one
+  // factor c per such orbit, that of its Jacobi vector in the motion of the photocenter, instead of four constants; its
+  // deviation s follows the scatter of the residuals
+  function gaiaScalars(data, orb, tis, t0) {
+    const at = [];
+    let m = 5;
+    tis.forEach((t) => { at.push(m); m += t ? 1 : 4; });
+    const rows = data.gaia.map((d) => {
+      const s = Math.sin(d.psi * D2R), c = Math.cos(d.psi * D2R), T = (d.t - t0) / YR;
+      return [s, c, T * s, T * c, d.fplx].concat(...orb.map((o, k) => { const b = basis(o.P, o.e, o.tp, d.t), t = tis[k];
+        return t ? [c * (t.A * b.X + t.F * b.Y) + s * (t.B * b.X + t.G * b.Y)] : [c * b.X, c * b.Y, s * b.X, s * b.Y]; }));
+    });
+    const f = lls(rows, data.gaia.map((d) => d.w), data.gaia.map((d) => d.s)), scale = Math.sqrt(Math.max(1, f.chi2 / Math.max(1, rows.length - m)));
+    const A = Array.from({ length: m }, (_, i) => Array.from({ length: m }, (_, j) => rows.reduce((t, r, k) => t + r[i] * r[j] / data.gaia[k].s ** 2, 0)));
+    const sd = (j) => { const e = Array(m).fill(0); e[j] = 1; const x = solve(A, e); return x && x[j] > 0 ? scale * Math.sqrt(x[j]) : Infinity; };
+    return { plx: f.x[4], c: tis.map((t, k) => (t ? { v: f.x[at[k]], s: sd(at[k]) } : null)) };
+  }
+
+  // the jitter that makes residuals agree with their error bars (maximum likelihood), 0 when they already do
+  function mlJitter(res, err) {
+    const g = (j2) => res.reduce((a, r, k) => { const v = err[k] ** 2 + j2; return a + r * r / (v * v) - 1 / v; }, 0);
+    if (!(g(0) > 0)) return 0;
+    let lo = 0, hi = Math.max(...res.map((r) => r * r));
+    for (let n = 0; n < 60; n++) { const mid = (lo + hi) / 2; if (g(mid) > 0) lo = mid; else hi = mid; }
+    return Math.sqrt(lo);
+  }
   // ---------- From the linear constants to the elements ----------
   function thieleInnes(A, B, F, G) {                                   // the convention of the model: x north, y east
     const k1 = Math.hypot(A + G, B - F), k2 = Math.hypot(A - G, B + F);
@@ -279,7 +308,7 @@
     const M = p.c.reduce((s, c, j) => s + c * (masses[j] || 0), 0);
     if (p.law === 'normal') return (M - p.a) / p.b;
     if (p.law === 'lognormal') return M > 0 ? (Math.log(M) - Math.log(p.a)) / (p.b / p.a) : 1e3;
-    if (p.law === 'fixed') return (M - p.a) / (1e-3 * p.a);                       // a steep normal law of 0.1 %, as the run
+    if (p.law === 'fixed') return (M - p.a) / (1e-3 * p.a);                       // a steep normal law (0.1 % here, 1e-6 in the run)
     const w = 0.01 * (p.b - p.a);                                                  // uniform: flat between its bounds
     return M < p.a ? (p.a - M) / w : M > p.b ? (M - p.b) / w : 0;
   }
@@ -294,7 +323,8 @@
   // ---------- The fit ----------
   // data: { astro: [{ k, t, x, y, sx, sy }] (mas, x = dec, y = ra), rvStar: [{ t, v, s }], rvRel: [{ k, t, v, s }],
   //         gaia: [{ t, w, s, psi, fplx }] } ; opt: { ncomp, dist (pc), m0 (Msun), pmin, pmax, emax, t0, priors,
-  //         plxPrior: { mean, sigma } (mas) }
+  //         plxPrior: { mean, sigma } (mas), jitter: { rvStar, gaia } true where the run fits one,
+  //         beta: [β1, ...] the flux fractions of the companions, with Gaia (0 if none) }
   function quickFit(data, opt) {
     // progress, from 0 to 1, through phases of given weights: opt.onProgress(fraction, what is being done)
     const phase = (k, label) => (f) => { if (opt.onProgress) opt.onProgress((k + Math.min(1, f) * (k < opt.ncomp ? 1 : 0.6)) / (opt.ncomp + 0.6), label); };
@@ -302,6 +332,9 @@
     const allT = [].concat(data.astro, data.rvStar, data.rvRel, data.gaia).map((d) => d.t), tref = Math.min(...allT);
     const nc = opt.ncomp, hasGaia = data.gaia.length > 0, hasRV = data.rvStar.length > 0;
     const relData = data.astro.length + data.rvRel.length > 0;
+    // Gaia sees, along the Jacobi vector of orbit k, c_k = β_k − f_k (1 − Σ β of the orbits outside), f_k = m_k / (mass inside)
+    const beta = Array.from({ length: nc }, (_, k) => (hasGaia && opt.beta && opt.beta[k] > 0 ? opt.beta[k] : 0));
+    const lit = beta.map((_, k) => 1 - beta.slice(k + 1).reduce((a, b) => a + b, 0));
     // the parallax is fitted when the data measure it: Gaia, or relative astrometry with relative radial velocities
     // (a in mas by the positions, a sin i in au by the velocities)
     // (a in mas by the positions, a sin i in au by the velocities), or relative astrometry with a prior on a mass that
@@ -370,7 +403,25 @@
     // step 2: every combination of candidates (at most 3 per companion), scored with all the data
     let combos = [[]];
     cands.forEach((c) => { combos = combos.flatMap((cb) => c.map((x) => cb.concat([x]))); });
-    combos = combos.slice(0, 81).map((cb) => { const st = starLinear(data, cb, t0); return { orb: cb, st, chi2: cb.reduce((s, x) => s + x.chi2, 0) + st.chi2 }; })
+    combos = combos.slice(0, 81);
+    // the jitter of the data of the star (opt.jitter: those that the run fits one for): when they scatter well beyond their
+    // errors around the best linear fit (reduced chi2 above 2), the one that brings it to 1, added to these errors for the first L-M only (its residuals give the jitter kept, below)
+    const raw = data;                                                  // the error bars as given
+    const jitter = {};
+    ['rvStar', 'gaia'].forEach((key) => {
+      const rows = data[key], dof = rows.length - (key === 'gaia' ? 5 + 4 * nc : 1 + 2 * nc);
+      if (!(opt.jitter && opt.jitter[key]) || dof < 3) return;
+      const at = (cb, J) => starLinear(Object.assign({ rvStar: [], gaia: [] }, { [key]: rows.map((d) => Object.assign({}, d, { s: Math.hypot(d.s, J) })) }), cb, t0).chi2;
+      const cb = combos.map((x) => [x, at(x, 0)]).sort((a, b) => a[1] - b[1])[0][0];
+      if (!(at(cb, 0) > 2 * dof)) return;
+      let lo = 1e-4 * Math.min(...rows.map((d) => d.s)), hi = 10 * Math.max(...rows.map((d) => d.s));
+      while (at(cb, hi) > dof && hi < 1e12) hi *= 4;
+      for (let it = 0; it < 40; it++) { const J = Math.sqrt(lo * hi); if (at(cb, J) > dof) lo = J; else hi = J; }
+      jitter[key] = hi;
+    });
+    const withJitter = () => Object.assign({}, raw, ...Object.entries(jitter).map(([k, J]) => ({ [k]: raw[k].map((d) => Object.assign({}, d, { s: Math.hypot(d.s, J) })) })));
+    data = withJitter();
+    combos = combos.map((cb) => { const st = starLinear(data, cb, t0); return { orb: cb, st, chi2: cb.reduce((s, x) => s + x.chi2, 0) + st.chi2 }; })
       .sort((a, b) => a.chi2 - b.chi2);
     // step 3: elements from the linear constants, then the L-M on everything
     const plx0 = hasGaia ? Math.max(0.01, combos[0].st.gaia[4]) : 1000 / opt.dist;
@@ -380,23 +431,35 @@
     const separate = !starOnly && ((relData && (hasRV || hasGaia)) || nc > 1);   // the masses separate (or the Jacobi coupling helps)
     const fixM1 = !separate && !starOnly;                              // relative data alone: only m0 + m1 is fitted, through m0
     const starts = [];
-    combos.slice(0, nc === 1 ? 3 : 2).forEach((cb) => {
-      const plx = hasGaia ? Math.max(0.01, cb.st.gaia[4]) : plx0;
+    // a companion that shines, whose orbit Gaia alone draws: the photocenter may be on the side of the central body (the
+    // companion heavier than its light) or on its own side (lighter): both are tried (far: 1 for its own side)
+    const lone = beta.map((b, k) => (b > 0 && !own[k].astro.length ? k : -1)).filter((k) => k >= 0).slice(0, 2);
+    combos.slice(0, nc === 1 ? 3 : 2).forEach((cb) => { for (let far = 0; far < 1 << lone.length; far++) {
+      const onOwn = (k) => lone.includes(k) && ((far >> lone.indexOf(k)) & 1) === 1;
+      let noRoot = false;                                              // no mass gives this side
+      const shapes = cb.orb.map((c, k) => { own[k].inner = cb.orb.slice(0, k); return ownChi2(own[k], c.P, c.e, c.tp, true); });
+      const gs = hasGaia && shapes.some((o) => o.ti) ? gaiaScalars(data, cb.orb, shapes.map((o) => o.ti), t0) : null;
+      // the parallax to start from: its prior if any, else that of Gaia
+      const plx = hasGaia ? (opt.plxPrior ? opt.plxPrior.mean : Math.max(0.01, gs ? gs.plx : cb.st.gaia[4])) : plx0;
       const base = cb.orb.map((c, k) => {
         own[k].inner = cb.orb.slice(0, k);
-        const o = ownChi2(own[k], c.P, c.e, c.tp, true);
+        const o = shapes[k];
         let el;
         if (o.ti) { el = thieleInnes(o.ti.A, o.ti.B, o.ti.F, o.ti.G); if (o.flip) { el.W += 180; el.w += 180; } }
-        else if (hasGaia) { const g = cb.st.gaia.slice(5 + 4 * k, 9 + 4 * k); el = thieleInnes(-g[0], -g[2], -g[1], -g[3]); el.a = NaN; }
+        else if (hasGaia) { const g = cb.st.gaia.slice(5 + 4 * k, 9 + 4 * k); el = thieleInnes(-g[0], -g[2], -g[1], -g[3]); el.a = NaN; if (onOwn(k)) el.W += 180; }
         else el = { a: NaN, i: 60, W: 0, w: 0 };
-        if (!o.ti && hasRV) { const q = cb.st.rv.slice(1 + 2 * k, 3 + 2 * k); el.w = Math.atan2(q[0], q[1]) / D2R; }
+        if (!o.ti && hasRV) {
+          const q = cb.st.rv.slice(1 + 2 * k, 3 + 2 * k), w = Math.atan2(q[0], q[1]) / D2R;
+          if (hasGaia && Math.cos((w - el.w) * D2R) < 0) el.W += 180;   // Gaia gives (Ω, ω) or both + 180: the one of the velocities
+          el.w = w;
+        }
         // a in au: from the relative orbit, or from Kepler's third law with the central mass
         const aAU = Number.isFinite(el.a) && o.ti ? el.a / plx : Math.cbrt(opt.m0 * SMAS * (c.P / TAU) ** 2);
         const Mtot = (TAU / c.P) ** 2 * aAU ** 3 / SMAS;
         // the share of the companion in the mass, from the motion of the star when there is one
         let frac = null;
         if (hasRV) { const q = cb.st.rv.slice(1 + 2 * k, 3 + 2 * k), n = TAU / c.P, si = Math.sin(el.i * D2R); if (si > 0.05) frac = Math.hypot(q[0], q[1]) * MPS / (aAU * n * si); }
-        else if (hasGaia && o.ti) { const g = cb.st.gaia.slice(5 + 4 * k, 9 + 4 * k); frac = thieleInnes(-g[0], -g[2], -g[1], -g[3]).a / el.a; }
+        else if (gs && gs.c[k] && gs.c[k].s < 0.2) frac = (beta[k] - gs.c[k].v) / lit[k];   // when Gaia tells it (an orbit much longer than its data looks like a proper motion)
         return { P: c.P, e: c.e, tp: c.tp, a: aAU, i: el.i, W: el.W, w: el.w, Mtot, ti: o.ti, reflex: o.reflex,
           frac: frac !== null && frac > 0 && frac < 0.9 ? frac : null };
       });
@@ -420,13 +483,18 @@
           else if (hasRV) { const q = cb.st.rv.slice(1 + 2 * k, 3 + 2 * k); a1 = Math.hypot(q[0], q[1]) * MPS / (n * si); }
           const f = n * n * a1 ** 3 / SMAS;
           let lo = 1e-7, hi = 1e4 * opt.m0;
-          if (Number.isFinite(f) && f > 0) for (let it = 0; it < 200; it++) { const m = Math.sqrt(lo * hi); if (m ** 3 / (inside + m) ** 2 < f) lo = m; else hi = m; }
+          if (hasGaia && (beta[k] > 0 || lit[k] < 1)) {                // with light: a (f_k (1 − Σ β outside) − β_k) = ±a1, rising with m
+            const g1 = (m) => Math.cbrt((inside + m) * SMAS / (n * n)) * (m / (inside + m) * lit[k] - beta[k]), to = onOwn(k) ? -a1 : a1;
+            if (g1(lo) > to || g1(hi) < to) noRoot = true;
+            else for (let it = 0; it < 200; it++) { const m = Math.sqrt(lo * hi); if (g1(m) < to) lo = m; else hi = m; }
+          } else if (Number.isFinite(f) && f > 0) for (let it = 0; it < 200; it++) { const m = Math.sqrt(lo * hi); if (m ** 3 / (inside + m) ** 2 < f) lo = m; else hi = m; }
           b.m = Number.isFinite(f) && f > 0 ? Math.sqrt(lo * hi) : 1e-3 * opt.m0;
           b.Mtot = inside + b.m;
           b.a = Math.cbrt(b.Mtot * SMAS / (n * n));
           inside += b.m;
         });
       }
+      if (noRoot && far > 0) continue;
       // masses, inner to outer
       let m0 = opt.m0;
       if (base[0].frac !== null && separate) m0 = Math.max(0.01, base[0].Mtot * (1 - base[0].frac));
@@ -435,10 +503,16 @@
       if (fixM1) { base[0].m = Math.min(base[0].m, 1e-3); m0 = Math.max(0.01, base[0].Mtot - base[0].m); }
       // both (Omega, omega) and (Omega + 180, omega + 180) for each companion
       for (let flip = 0; flip < 1 << Math.min(nc, 3); flip++) {
-        starts.push({ m0, plx, V0: cb.st.rv ? cb.st.rv[0] : 0, g: cb.st.gaia ? cb.st.gaia.slice(0, 4) : [0, 0, 0, 0],
-          orb: base.map((b, k) => Object.assign({}, b, (flip >> k) & 1 ? { W: b.W + 180, w: b.w + 180 } : {})) });
+        const st = { m0, plx, V0: cb.st.rv ? cb.st.rv[0] : 0, g: cb.st.gaia ? cb.st.gaia.slice(0, 4) : [0, 0, 0, 0],
+          orb: base.map((b, k) => Object.assign({}, b, (flip >> k) & 1 ? { W: b.W + 180, w: b.w + 180 } : {})) };
+        if (gs) {                                                      // the offsets and the proper motion that go with this orbit
+          const sys = system(m0, st.orb.map((o, k) => Object.assign({ beta: beta[k] }, o)));
+          const rows = data.gaia.map((d) => { const s = Math.sin(d.psi * D2R), c = Math.cos(d.psi * D2R), T = (d.t - t0) / YR; return [s, c, T * s, T * c]; });
+          st.g = lls(rows, data.gaia.map((d) => d.w - gaiaW(sys, { dra: 0, ddec: 0, mura: 0, mudec: 0, plx }, t0, d)), data.gaia.map((d) => d.s)).x;
+        }
+        starts.push(st);
       }
-    });
+    } });
     // the parameters of the L-M: per companion ln a, sqrt(e) cos omega, sqrt(e) sin omega, i, Omega, tp, ln m;
     // then ln m0, V0, Gaia
     // e starts at 0.02 at least: at e = 0 exactly, sqrt(e) cos omega and sqrt(e) sin omega give no gradient
@@ -450,7 +524,7 @@
       const L = fixM1 ? 6 : 7;
       let k = L * nc;
       const orbits = Array.from({ length: nc }, (_, j) => { const q = p.slice(L * j, L * j + L);
-        return { a: Math.exp(q[0]), e: Math.min(q[1] * q[1] + q[2] * q[2], 0.99), w: Math.atan2(q[2], q[1]) / D2R, i: q[3], W: q[4], tp: q[5], m: fixM1 ? m1fixed() : Math.exp(q[6]) }; });
+        return { a: Math.exp(q[0]), e: Math.min(q[1] * q[1] + q[2] * q[2], 0.99), w: Math.atan2(q[2], q[1]) / D2R, i: q[3], W: q[4], tp: q[5], m: fixM1 ? m1fixed() : Math.exp(q[6]), beta: beta[j] }; });
       const m0 = starOnly && !freeStarM0 ? opt.m0 : Math.exp(p[k++]), V0 = hasRV ? p[k++] : 0;
       const plx = hasGaia ? p[k++] : 1000 / opt.dist, g = hasGaia ? { plx, dra: p[k++], ddec: p[k++], mura: p[k++], mudec: p[k++] } : null;
       return { orbits, m0, V0, plx: fitPlx ? Math.exp(p[k++]) : plx, g };
@@ -462,7 +536,8 @@
     // on their data, to be shown, not hidden)
     const dataResid = (u) => {
       const sys = system(u.m0, u.orbits), r = [];
-      data.astro.forEach((d) => { const [x, y] = relPos(sys, d.k - 1, d.t); r.push((d.x - u.plx * x) / d.sx, (d.y - u.plx * y) / d.sy); });
+      data.astro.forEach((d) => { const [x, y] = relPos(sys, d.k - 1, d.t); const X = (d.x - u.plx * x) / d.sx, Y = (d.y - u.plx * y) / d.sy, rho = d.rho || 0;
+        r.push(X, rho ? (Y - rho * X) / Math.sqrt(1 - rho * rho) : Y); });      // the correlation, so that the sum of the squares is the χ² of the run
       data.rvStar.forEach((d) => r.push((d.v - starRV(sys, u.V0, d.t)) / d.s));
       data.rvRel.forEach((d) => r.push((d.v - relRV(sys, d.k - 1, d.t)) / d.s));
       data.gaia.forEach((d) => r.push((d.w - gaiaW(sys, u.g, t0, d)) / d.s));
@@ -482,6 +557,23 @@
     const lmReport = phase(nc, 'Fitting all the data together');
     const sols = starts.map((s, j) => { lmReport(j / starts.length); const f = lm(resid, pack(s), 200); return Object.assign(unpack(f.p), { chi2: f.chi2 }); })
       .filter((s) => Number.isFinite(s.chi2)).sort((a, b) => a.chi2 - b.chi2);
+    // the jitter of each type, from the residuals of the best orbit (the first guess of the run), and that orbit again,
+    // until both agree; then every solution with it
+    const jkeys = ['rvStar', 'gaia'].filter((k) => opt.jitter && opt.jitter[k] && raw[k].length);
+    if (jkeys.length && sols.length) {
+      const again = (s) => { const f = lm(resid, pack({ orb: s.orbits, m0: s.m0, V0: s.V0, plx: s.plx, g: s.g ? [s.g.dra, s.g.ddec, s.g.mura, s.g.mudec] : null }), 200);
+        return Number.isFinite(f.chi2) ? Object.assign(s, unpack(f.p), { chi2: f.chi2 }) : s; };
+      const b = Object.assign({}, sols[0]);
+      let moved = jkeys.some((k) => jitter[k] > 0);
+      for (let it = 0; it < 12; it++) {
+        const sys = system(b.m0, b.orbits), was = Object.assign({}, jitter);
+        jkeys.forEach((k) => { jitter[k] = mlJitter(raw[k].map((d) => (k === 'gaia' ? d.w - gaiaW(sys, b.g, t0, d) : d.v - starRV(sys, b.V0, d.t))), raw[k].map((d) => d.s)); });
+        if (jkeys.every((k) => Math.abs(jitter[k] - (was[k] || 0)) < 0.01 * Math.max(jitter[k], 0.1 * Math.min(...raw[k].map((d) => d.s))))) break;
+        data = withJitter(); moved = true;
+        again(b);
+      }
+      if (moved) { data = withJitter(); sols.forEach(again); sols.sort((x, y) => x.chi2 - y.chi2); }
+    }
     // the elements in their usual ranges: i in [0, 180] ((-i, Omega + 180, omega + 180) is the same orbit), tp near t0
     // (after the aliases below, for all the solutions at once)
     // the orbits that the mass windows set aside (aliases of the sampling): fitted on all the data from there, without
@@ -523,6 +615,9 @@
       const masses = [s.m0].concat(s.orbits.map((o) => o.m));
       s.broken = priors.map((q, j) => [j, priorResid(q, masses)]).filter(([, r]) => Math.abs(r) > 3).map(([j]) => j);
       s.mass = masses.reduce((a, b) => a + b, 0);
+      // a companion that shines is brighter than it weighs (its flux fraction above its mass fraction): shown after the
+      // others, the light of a star rising faster than its mass
+      s.bright = system(s.m0, s.orbits).filter((x, k) => beta[k] > 0 && x.frac < beta[k]).length;
     });
     const groups = [];
     sols.slice().sort((a, b) => a.chi2data - b.chi2data).forEach((s) => {
@@ -533,7 +628,7 @@
     let list = groups.filter((g) => g.chi2data - top < tol);
     // first those that agree with the priors; among them, of those that fit as well (within 9), the lightest first
     const part = (gs) => { if (!gs.length) return []; const m = Math.min(...gs.map((g) => g.chi2data));
-      const near = gs.filter((g) => g.chi2data - m < 9).sort((a, b) => a.mass - b.mass), rest = gs.filter((g) => !near.includes(g)).sort((a, b) => a.chi2data - b.chi2data);
+      const near = gs.filter((g) => g.chi2data - m < 9).sort((a, b) => a.bright - b.bright || a.mass - b.mass), rest = gs.filter((g) => !near.includes(g)).sort((a, b) => a.chi2data - b.chi2data);
       return near.concat(rest); };
     list = part(list.filter((g) => !g.broken.length)).concat(part(list.filter((g) => g.broken.length))).slice(0, 6);
     const solutions = list.map((g) => ({ s: g, mirror: mirrored ? Object.assign(flipOf(g), { chi2data: g.chi2data, chi2: g.chi2 }) : null, dchi2: g.chi2data - list[0].chi2data,
@@ -593,12 +688,12 @@
     // each solution its own (a mirror the same: Omega and omega shifted by 180 degrees only)
     solutions.forEach((x) => { x.weigh = weighOf(x.s); });
     const weigh = solutions[0].weigh;
-    return { best, solutions, mirrored, alt, aliases, nobs, npar: pack(starts[0]).length, freeM0: separate, starOnly, t0, cands, coarse: R.coarse || 0,
+    return { best, solutions, jitter, mirrored, alt, aliases, nobs, npar: pack(starts[0]).length, freeM0: separate, starOnly, t0, cands, coarse: R.coarse || 0,
       fitPlx: hasGaia || fitPlx, weigh };
   }
 
   // in the page and in a worker (quickfit-worker.js): self is the window in a page
   // the five constants of Gaia alone, without orbit (offsets, proper motion, parallax): a first parallax from the data
   const gaiaLinear = (gaia, t0) => starLinear({ rvStar: [], gaia }, [], t0).gaia;
-  self.OracleQuickFit = { quickFit, gaiaLinear, MJUP_PER_MSUN: SMAS / MJUP, model: { system, relPos, starRV, relRV, gaiaW, starPos } };
+  self.OracleQuickFit = { mlJitter, quickFit, gaiaLinear, MJUP_PER_MSUN: SMAS / MJUP, model: { system, relPos, starRV, relRV, gaiaW, starPos } };
 })();

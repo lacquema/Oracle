@@ -22,6 +22,7 @@ terminal is free at once, and closing it does not stop the run (its own session)
 (Slurm, OAR, PBS, LSF, SGE), or with --foreground, they stay in the foreground: the job lasts as long as the run.
 """
 
+import datetime
 import gzip
 import hashlib
 import json
@@ -234,6 +235,11 @@ def new_folder(base, name):
     return path
 
 
+def now_iso():
+    """The time now, local, with its time zone: the pages may be open in another one."""
+    return datetime.datetime.now().astimezone().isoformat(timespec="seconds")
+
+
 class Status:
     """The progress of the run, kept in status.json (written to a temporary file, then renamed)."""
 
@@ -241,7 +247,7 @@ class Status:
         self.path = os.path.join(folder, "status.json")
         self.s = dict(name=name or os.path.basename(folder), note=run.note if run else None,
                       setup=run.setup() if run else None, phase="starting",
-                      started=time.strftime("%Y-%m-%dT%H:%M:%S"), updated=None, elapsed_s=0, seed=None, lm_chi2=None,
+                      started=now_iso(), updated=None, elapsed_s=0, seed=None, lm_chi2=None,
                       iterations=None, chi2_chains=None, models=0, models_max=None, countok=0, message=None,
                       steps={})                                       # when each phase began, for the Follow page
         if run is None and os.path.exists(self.path):         # a continued run keeps what it was, and why
@@ -322,7 +328,7 @@ class Status:
 
     def write(self, **kw):
         with self.lock:                                               # the heartbeat writes too
-            now = time.strftime("%Y-%m-%dT%H:%M:%S")
+            now = now_iso()
             self.s.update(kw, elapsed_s=round(time.time() - self.t0), updated=now)
             steps = self.s.setdefault("steps", {})                    # the first time in each phase; the last stop
             if self.s["phase"] not in steps or self.s["phase"] in ("stopped", "failed", "done"):

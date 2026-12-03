@@ -20,5 +20,8 @@ preferred-citation:
     - {family-names: Dutrey, given-names: A.}
   journal: "Astronomy & Astrophysics"
   year: 2026
+  volume: 714
+  start: A247
+  doi: 10.1051/0004-6361/202662146
   identifiers:
     - {type: other, value: "arXiv:2609.17322"}

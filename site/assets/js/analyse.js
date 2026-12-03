@@ -1,6 +1,6 @@
 /* =====================================================================================================================
    Oracle site, Analyze page. The results file is read in a worker (analyse-worker.js), which hands over a random sample
-   of the orbits as columns, the best orbit, the L-M solution and the data. Everything else happens here:
+   of the orbits as columns, the best orbit, the starting solution (the first of the file) and the data. Everything else happens here:
      1. orbit model (Kepler, Jacobi coordinates, reflex of the star, radial velocities, Gaia along the scan)
      2. quantities (parameters, derived ones written as formulas, the user's) and the formula compiler
      3. selection: families of conditions, hard (interval, outline, formula) or soft (a measurement, a χ²), as weights
@@ -13,7 +13,7 @@
 (function () {
   'use strict';
   const $ = (id) => document.getElementById(id);
-  const esc = (x) => String(x).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+  const esc = Oracle.esc;
   const D2R = Math.PI / 180, MPS = 86400 / 1.495978707e8, TAU = 2 * Math.PI, YR = 365.25;
   const thousands = (n) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
   const cssVar = (n) => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
@@ -144,7 +144,7 @@
     // more on each side, as in Prepare; over the longest period without data
     if (!(only > 0) && NB > 1) {
       const ts = (DATA.gaia.length ? DATA.gaia : [...DATA.rel, ...DATA.rv, ...DATA.rvp]).map((d) => d.t);
-      if (ts.length) { const a = Math.min(...ts), b = Math.max(...ts), m = .15 * ((b - a) || span * .1); t0 = a - m; span = b - a + 2 * m; }
+      if (ts.length) { const a = Oracle.min(ts), b = Oracle.max(ts), m = .15 * ((b - a) || span * .1); t0 = a - m; span = b - a + 2 * m; }
     }
     // a bound companion with other orbits: its own period does not close, since the outer ones move its pair meanwhile.
     // Its turn is centred on the middle of its data (of all the data without its own), so that its two ends, where
@@ -225,7 +225,7 @@
     sqrt: Math.sqrt, exp: Math.exp, log: Math.log, log10: Math.log10, abs: Math.abs, min: Math.min, max: Math.max, pow: Math.pow, hypot: Math.hypot,
   };
   const CONST = { nan: NaN, pi: Math.PI, G: 6.6743e-11, Msun: 1.98847e30, Mjup: 1.89818e27, au: 1.495978707e11, pc: 3.0857e16, yr: 3.15576e7, day: 86400 };
-  // the variables of the Qt interface: P a e i W w tp m with [n] for the orbit, then m0, chi2…; angles in degrees
+  // the variables of a formula: P a e i W w tp m with [n] for the orbit, then m0, chi2…; angles in degrees
   function compile(src) {
     const used = new Set(), js = exprJs(src, used, 0);
     let f;
@@ -258,36 +258,53 @@
     if (/^[A-Za-z][A-Za-z0-9_]*\s*=(?!=)/.test(lines[lines.length - 1])) throw new Error('The last line gives the value, with no name.');
     return toJs(lines[lines.length - 1], used, depth, locals);
   }
+  // a power and its exponent in parentheses, from the last one (2^3^2 is 2^(3^2)): JavaScript refuses -x**2, which is -(x**2)
+  function powers(t) {
+    const end = (i) => { let d = 0; do { if (t[i] === '(') d++; if (t[i] === ')') d--; i++; } while (d > 0 && i < t.length); return i; };
+    for (let i = t.length - 1; i > 0; i--) {
+      if (t[i] !== '**') continue;
+      let a = i - 1, d = 0;
+      if (t[a] === ')') { d = 1; while (d && a > 0) { a--; if (t[a] === ')') d++; if (t[a] === '(') d--; } }
+      if (t[a] === '(' && /^F\./.test(t[a - 1] || '')) a--;            // the function the parenthesis belongs to
+      let z = i + 1; while (/^[-+!]$/.test((t[z] || '').trim())) z++;
+      if (/^F\./.test(t[z] || '')) z++;
+      z = end(z);
+      t.splice(a, z - a, '(' + powers(t.slice(a, i)).join('') + '**(' + t.slice(i + 1, z).join('') + '))');
+      i = a + 1;
+    }
+    return t;
+  }
   function toJs(src, used, depth, locals = {}) {
     const s = String(src || '').trim();
     if (!s) throw new Error('Write a formula.');
-    const re = /\s*(?:(\d+\.?\d*(?:e[+-]?\d+)?|\.\d+(?:e[+-]?\d+)?)|([A-Za-z_][A-Za-z0-9_]*)\s*(?:\[\s*(\d*)\s*\])?|(<=|>=|==|!=|&&|\|\||\*\*|[-+*/^(),<>!%?:])|(=)|(\S))/g;
-    let js = '', m;
+    const re = /\s*(?:(\d+\.?\d*(?:[eE][+-]?\d+)?|\.\d+(?:[eE][+-]?\d+)?)|([A-Za-z_][A-Za-z0-9_]*)\s*(?:\[\s*(\d*)\s*\])?|(<=|>=|==|!=|&&|\|\||\*\*|[-+*/^(),<>!%?:])|(=)|(\S))/g;
+    const out = { list: [] }, add = (x) => out.list.push(x);
+    let m;
     while ((m = re.exec(s))) {
       const [, num, id, idx, op, eq, bad] = m;
-      if (num) js += num;
+      if (num) add(num);
       else if (id) {
         const after = s.slice(re.lastIndex).trimStart();
-        if (idx === undefined && locals[id]) js += locals[id];
-        else if (id === 'and') js += ' && '; else if (id === 'or') js += ' || '; else if (id === 'not') js += ' !';
-        else if (FN[id] && after[0] === '(' && idx === undefined) js += `F.${id}`;
-        else if (CONST[id] !== undefined && idx === undefined) js += `(${CONST[id]})`;
+        if (idx === undefined && locals[id]) add(locals[id]);
+        else if (id === 'and') add(' && '); else if (id === 'or') add(' || '); else if (id === 'not') add(' !');
+        else if (FN[id] && after[0] === '(' && idx === undefined) add(`F.${id}`);
+        else if (CONST[id] !== undefined && idx === undefined) add(`(${CONST[id]})`);
         else if (ORBVARS.includes(id)) {
           const n = idx === undefined || idx === '' ? (NB === 1 ? 1 : null) : +idx;
           if (n === null) throw new Error(`Give the orbit of ${id} in brackets.`);
           if (n < 1 || n > NB) throw new Error(`There ${NB === 1 ? 'is only one orbit' : `are only ${NB} orbits`}.`);
-          js += `c.${id}${n}[k]`; used.add(id + n);
-        } else if (SYSVARS.includes(id)) { js += `c.${id}[k]`; used.add(id); }
-        else if (id === 'plx' && HAS_DIST) js += `(${S.info.plxMas})`;           // the parallax of the header when Gaia does not fit it
-        else if (id === 'dist' && HAS_DIST) js += has('plx') ? `(1000/c.plx[k])` : `(${S.info.distPc})`;
-        else if (idx === undefined && userNamed(id)) { if (depth > 8) throw new Error(`“${id}” refers to itself.`); js += `(${exprJs(userNamed(id).formula, used, depth + 1)})`; }
-        else if (derivedKey(id, idx)) { if (depth > 8) throw new Error(`“${id}” refers to itself.`); js += `(${exprJs(Q[derivedKey(id, idx)].formula, used, depth + 1)})`; }
+          add(`c.${id}${n}[k]`); used.add(id + n);
+        } else if (SYSVARS.includes(id)) { add(`c.${id}[k]`); used.add(id); }
+        else if (id === 'plx' && HAS_DIST) add(`(${S.info.plxMas})`);           // the parallax of the header when Gaia does not fit it
+        else if (id === 'dist' && HAS_DIST) add(has('plx') ? `(1000/c.plx[k])` : `(${S.info.distPc})`);
+        else if (idx === undefined && userNamed(id)) { if (depth > 8) throw new Error(`“${id}” refers to itself.`); add(`(${exprJs(userNamed(id).formula, used, depth + 1)})`); }
+        else if (derivedKey(id, idx)) { if (depth > 8) throw new Error(`“${id}” refers to itself.`); add(`(${exprJs(Q[derivedKey(id, idx)].formula, used, depth + 1)})`); }
         else throw new Error(`“${id}” is not a parameter of this run, a function or a constant.`);
-      } else if (op) js += op === '^' ? '**' : op;
+      } else if (op) add(op === '^' ? '**' : op);
       else if (eq) throw new Error('Use == to compare.');
       else if (bad) throw new Error(`“${bad}” cannot be read here.`);
     }
-    return js;
+    return powers(out.list).join('');
   }
   function addFormula(key, parts, name, unit, group, formula) {
     const c = compile(formula);
@@ -313,7 +330,7 @@
     }
     const SYS = [['m0', [['m', 'i'], ['0', 's']], 'Central mass', 'Msun'], ['plx', [['ϖ', 'i']], 'Parallax', 'mas'],
       ['pmRA', [['μ', 'i'], ['α*', 's']], 'Proper motion in RA*', 'mas/yr'], ['pmDec', [['μ', 'i'], ['δ', 's']], 'Proper motion in Dec', 'mas/yr'],
-      ['dRA', [['Δα*', 'i']], 'Offset in RA*', 'mas'], ['dDec', [['Δδ', 'i']], 'Offset in Dec', 'mas'], ['dnu', [['Δν', 'i'], ['eff', 's']], 'Colour term', 'μm⁻¹'],
+      ['dRA', [['Δα*', 'i']], 'Offset in RA*', 'mas'], ['dDec', [['Δδ', 'i']], 'Offset in Dec', 'mas'], ['dnu', [['Δν', 'i'], ['eff', 's']], 'Color term', 'μm⁻¹'],
       ['V0', [['V', 'i'], ['0', 's']], 'Systemic velocity', 'km/s'], ['Jitter', [['σ', 'i'], ['RV', 's']], 'Radial velocity jitter', 'km/s'],
       ['JitGaia', [['σ', 'i'], ['w', 's']], 'Gaia jitter', 'mas'], ['chi2', [['χ²', 'i']], 'Chi square', '']].filter(([k]) => has(k));
     SYSVARS = SYS.map((s) => s[0]);
@@ -342,49 +359,7 @@
     }
     if (HAS_HEAD && NDATA > NPAR) addFormula('chi2r', [['χ²', 'i'], ['red', 's']], `Reduced chi square (${NDATA} data, ${NPAR} parameters)`, '', 'Derived', `chi2/${NDATA - NPAR}`);
     BUILTIN = Object.keys(Q);
-    st.user = st.user || [];
-    const rcavDesc = (j) => `Inner edge of a disk around ${j === 1 ? 'the central body and companion 1' : `the bodies 0 to ${j}`} (Pichardo et al. 2008)`;
-    st.user.forEach((u) => { const m = /^uRcav(\d)$/.exec(u.key); if (m && u.desc === 'Inner edge of a circumbinary disk (Pichardo et al. 2008)') u.desc = rcavDesc(+m[1]); });   // one description per orbit
-    let seededNow = false;
-    st.user.forEach((u) => { const m = /^(R_cav|a_res)_?(\d+)$/.exec(u.name); if (!m) return;   // the names given before: R_cav_1, R_cav1
-      const nw = `${m[1]},${m[2]}`, re = new RegExp(`(^|[^A-Za-z0-9_])${u.name}(?![A-Za-z0-9_])`, 'g');
-      st.user.forEach((v) => { v.formula = v.formula.replace(re, (x, pre) => pre + nw); }); st.families.forEach((f) => f.conds.forEach((c) => { if (c.expr) c.expr = c.expr.replace(re, (x, pre) => pre + nw); }));
-      u.name = nw; seededNow = true; });
-    // the formulas put at first, written over several lines as an example of what a formula can hold
-    const rcavF = (j) => [
-      '# Pichardo, Sparke & Aguilar 2008, eq. 6',
-      `# the binary: the bodies 0 to ${j - 1} (Msun), and body ${j}`,
-      `Min = ${mSum(j - 1).slice(1, -1)}`,
-      `mj = ${mS(j)}`,
-      '# mass ratio of the binary',
-      'q = mj/(Min + mj)',
-      `1.93*a[${j}]*(1 + 1.01*e[${j}]^0.32)*(q*(1 - q))^0.043`].join('\n');
-    const aresF = (j) => [
-      `# where a particle of a disk outside orbit ${j + 1} precesses as orbit ${j + 1} does under orbit ${j} (quadrupole)`,
-      `# masses (Msun): the bodies 0 to ${j - 1}, body ${j}, body ${j + 1}`,
-      `Min = ${mSum(j - 1).slice(1, -1)}`,
-      `mj = ${mS(j)}`,
-      `mk = ${mS(j + 1)}`,
-      `# cosine of the mutual inclination of orbits ${j} and ${j + 1}`,
-      `cI = cos(i[${j}])*cos(i[${j + 1}]) + sin(i[${j}])*sin(i[${j + 1}])*cos(W[${j}] - W[${j + 1}])`,
-      `x = 2*mk*(Min + mj)^3/(Min*mj*(Min + mj + mk)^2) * a[${j + 1}]^5.5/a[${j}]^2 * (2 + 3*e[${j + 1}]^2)*(1 - e[${j + 1}]^2)^2/(2 + 3*e[${j}]^2)`,
-      '# the precession of the outer orbit goes as 3 cos² I − 1: backwards below 1/3, and then no resonance',
-      'p = 3*cI^2 - 1',
-      '# a negative number to the power 2/7 is not a number: left out',
-      '(x/p)^(2/7)'].join('\n');
-    const aresF1 = (j) => aresF(j).split('\n').slice(0, -4).concat('# none (not a number) when cos² I < 1/3: the outer orbit precesses backwards', 'x/(3*cI^2 - 1) > 0 ? (x/(3*cI^2 - 1))^(2/7) : 0/0').join('\n');
-    // the one-line versions put before, replaced when left as they were
-    const rcavOld = (j) => `1.93*a[${j}]*(1 + 1.01*e[${j}]^0.32)*(${mSum(j - 1)}*${mS(j)}/${mSum(j)}^2)^0.043`;
-    const aresOld = (j) => { const cI = `(cos(i[${j}])*cos(i[${j + 1}]) + sin(i[${j}])*sin(i[${j + 1}])*cos(W[${j}]-W[${j + 1}]))`;
-      return `(2*${mS(j + 1)}*${mSum(j)}^3/(${mSum(j - 1)}*${mS(j)}*${mSum(j + 1)}^2) * a[${j + 1}]^5.5/a[${j}]^2 * (2 + 3*e[${j + 1}]^2)*(1 - e[${j + 1}]^2)^2/(2 + 3*e[${j}]^2) / (3*${cI}^2 - 1))^(2/7)`; };
-    st.user.forEach((u) => { let m = /^uRcav(\d)$/.exec(u.key); if (m && u.formula === rcavOld(+m[1])) { u.formula = rcavF(+m[1]); seededNow = true; }
-      m = /^uares(\d)\d$/.exec(u.key); if (m && (u.formula === aresOld(+m[1]) || u.formula === aresF1(+m[1]))) { u.formula = aresF(+m[1]); seededNow = true; } });
-    if (!st.seeded) {                                                   // formulas added once, as the user would: theirs to keep or remove
-      st.seeded = seededNow = true;
-      for (let j = 1; j <= NB; j++) st.user.push({ key: `uRcav${j}`, name: `R_cav,${j}`, unit: 'au', desc: rcavDesc(j), formula: rcavF(j) });
-      for (let j = 1; j < NB; j++) st.user.push({ key: `uares${j}${j + 1}`, name: `a_res,${j}${j + 1}`, unit: 'au', desc: `Secular resonance of a disk outside orbit ${j + 1}, driven by orbit ${j}`, formula: aresF(j) });
-    }
-    if (seededNow) persistFormulas(false);
+    st.user = oneEach(st.user || []);
     for (const u of st.user) { try { addFormula(u.key, nameParts(u.name), u.desc || u.name, u.unit, 'Added', u.formula); } catch (e) { /* another run: kept, not shown */ } }
   }
   let BUILTIN = [];
@@ -448,15 +423,15 @@
 
   // the added formulas outlive the session: in this browser (localStorage), and in ~/.oracle/formulas.json through
   // oracle serve, outside the code, so that no update of Oracle touches them. t (ms) dates the last change made by
-  // hand: the newest list wins, so that a page left open cannot undo what another one did; the formulas put at first
-  // (Pichardo, the secular resonance) keep t = 0 and never win over a list kept elsewhere
+  // hand: the newest list wins, so that a page left open cannot undo what another one did
   const FKEY = 'oracle-formulas';
   let fTime = 0;
   const fLocal = () => { try { const o = JSON.parse(localStorage.getItem(FKEY) || 'null'); return o && Array.isArray(o.formulas) ? o : null; } catch (e) { return null; } };
-  const fOut = () => ({ version: 1, t: fTime, seeded: !!st.seeded, formulas: st.user.map((u) => ({ key: u.key, name: u.name, unit: u.unit || '', formula: u.formula, desc: u.desc || '' })) });
+  const oneEach = (l) => [...new Map(l.map((u) => [u.key, u])).values()];   // a key once (lists of older versions repeat some)
+  const fOut = () => ({ version: 1, t: fTime, formulas: st.user.map((u) => ({ key: u.key, name: u.name, unit: u.unit || '', formula: u.formula, desc: u.desc || '' })) });
   function fApply(o) {
-    st.user = o.formulas.map((x) => ({ key: x.key, name: x.name, unit: x.unit || '', formula: x.formula, desc: x.desc || '' }));
-    st.seeded = !!o.seeded; fTime = +o.t || 0; save();
+    st.user = oneEach(o.formulas).map((x) => ({ key: x.key, name: x.name, unit: x.unit || '', formula: x.formula, desc: x.desc || '' }));
+    fTime = +o.t || 0; save();
     try { localStorage.setItem(FKEY, JSON.stringify(fOut())); } catch (e) { /* private mode */ }
   }
   function persistFormulas(edited) {
@@ -472,8 +447,8 @@
     if (!Oracle.served) return;
     try {
       const r = await Oracle.api('api/formulas'), rt = +r.t || 0;
-      if (r.none || rt < fTime) { if (st.user.length || st.seeded) persistFormulas(false); }
-      else if (rt > fTime || (rt === 0 && fTime === 0 && r.seeded && !st.seeded)) { fApply(r); if (S) { buildQuantities(); all(); } }
+      if (r.none || rt < fTime) { if (st.user.length) persistFormulas(false); }
+      else if (rt > fTime || (rt === 0 && fTime === 0 && !st.user.length)) { fApply(r); if (S) { buildQuantities(); all(); } }
     } catch (e) { /* oracle serve too old: the browser keeps them */ }
   });
 
@@ -722,7 +697,7 @@
   // the two reference solutions: on the orbits, in the color of the body, best fit solid and L-M dashed; elsewhere, in
   // raspberry, a cross and a circle. Each on a halo of the background so that they stand out of densities and drawn orbits
   const refIn = (k) => (k === 'lm' ? REF.lm.name : REF[k].name.toLowerCase());
-  const REF = { best: { color: 'var(--best)', dash: '', w: 2.6, name: 'Best fit' }, lm: { color: 'var(--best)', dash: '6 4', w: 1.5, name: 'L-M solution' } };
+  const REF = { best: { color: 'var(--best)', dash: '', w: 2.6, name: 'Best fit' }, lm: { color: 'var(--best)', dash: '6 4', w: 1.5, name: 'Starting solution' } };
   const BEST_M = (x, y) => `<path d="M${x - 6} ${y}H${x + 6}M${x} ${y - 6}V${y + 6}" stroke="var(--bg)" stroke-width="5" stroke-linecap="round"/><path d="M${x - 6} ${y}H${x + 6}M${x} ${y - 6}V${y + 6}" stroke="var(--best)" stroke-width="2.4" stroke-linecap="round"/>`;
   const LM_M = (x, y) => `<circle cx="${x}" cy="${y}" r="5" fill="none" stroke="var(--bg)" stroke-width="4.5"/><circle cx="${x}" cy="${y}" r="5" fill="none" stroke="var(--best)" stroke-width="2"/>`;
   // a median and its interval: violet, or the color of the family when several are compared
@@ -986,7 +961,7 @@
       if (!drag) {
         const t = e.target.closest && e.target.closest('[data-tip]');
         if (t && tip) {
-          tip.hidden = false; tip.innerHTML = t.dataset.tip.split('|').map((x, i) => (i ? `<div class="muted">${x}</div>` : `<div>${x}</div>`)).join('');
+          tip.hidden = false; tip.innerHTML = t.dataset.tip.split('|').map((x, i) => (i ? `<div class="muted">${Oracle.tipHtml(x)}</div>` : `<div>${Oracle.tipHtml(x)}</div>`)).join('');
           const b = svg.parentElement.getBoundingClientRect(); let x = e.clientX - b.left + 12; const y = e.clientY - b.top + 12;
           if (x + tip.offsetWidth > b.width) x = e.clientX - b.left - tip.offsetWidth - 12; tip.style.left = x + 'px'; tip.style.top = y + 'px';
         } else if (tip) tip.hidden = true;
@@ -1101,8 +1076,8 @@
   let TABS = TABS_ALL;
   const GROUPS = () => [...Array.from({ length: NB }, (_, j) => `Orbit ${j + 1}`), 'System', 'Derived', ...(st.user.some((u) => Q[u.key]) ? ['Added'] : [])];
   const keysOf = (g) => Object.keys(Q).filter((k) => Q[k].group === g);
-  // at the top of the added formulas: add one, edit them
-  const ADD_ITEMS = () => `<option value="__new">Add a formula…</option>${st.user.length ? '<option value="__manage">Edit the formulas…</option>' : ''}`;
+  // at the top of the added formulas: the window that adds, changes, and removes them
+  const ADD_ITEMS = () => '<option value="__manage">Formulas…</option>';
   const ADD_OPTS = () => `<optgroup label="Added">${ADD_ITEMS()}</optgroup>`;
   // a menu of quantities: the list gives each name with its description; once chosen, the name alone, and below it
   // the description and the formula (qInfo)
@@ -1183,14 +1158,18 @@
   // an eye on each line of the summary: a line hidden stays on screen, dimmed, but leaves the CSV and the LaTeX
   const EYE = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 8 C3.5 4.5 6 3.5 8 3.5 C10 3.5 12.5 4.5 14.5 8 C12.5 11.5 10 12.5 8 12.5 C6 12.5 3.5 11.5 1.5 8 Z"/><circle cx="8" cy="8" r="2"/></svg>', EYE_OFF = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 8 C3.5 4.5 6 3.5 8 3.5 C10 3.5 12.5 4.5 14.5 8 C12.5 11.5 10 12.5 8 12.5 C6 12.5 3.5 11.5 1.5 8 Z"/><circle cx="8" cy="8" r="2"/><path d="M2.5 2.5 L13.5 13.5"/></svg>';
   const hiddenRow = (k) => (st.summary.hidden || []).includes(k);
+  // Summary always offers Added, where the formulas are managed, even when there is none yet
+  const sumGroups = () => { const g = GROUPS(); return g.includes('Added') ? g : g.concat('Added'); };
+  const sumGroup = () => (sumGroups().includes(st.summary.group) ? st.summary.group : 'Orbit 1');
   function drawSummary() {
-    const P = sets(), L = level(st.summary.level), g = GROUPS().includes(st.summary.group) ? st.summary.group : 'Orbit 1';
+    const P = sets(), L = level(st.summary.level), g = sumGroup();
     const keys = sumKeys(g), cmp = P.compare;
+    if (!keys.length) { $('plots').innerHTML = '<div class="plot-box"><p class="plot-note">No formula added.</p></div>'; return; }
     // modes of every family, first: a second mode anywhere in the table gives it a second pair of columns (value, errors),
     // so that both modes have the same gap between value and errors; the title over the whole
     const MD = new Map(keys.map((k) => [k, P.list.map((s) => { const t = stats(Q[k].arr, s.w, L); return { s, t, md: t.n ? modes(Q[k].arr, s.w, L) : null }; })]));
     const two = [...MD.values()].some((fs) => fs.some((x) => x.md && x.md.length > 1));
-    const head = `<tr><th>Parameter</th><th colspan="${two ? 4 : 2}">Median and ${L}%</th>${st.summary.best ? `<th><span class="ref-key">${refSw('best')}</span>Best fit</th>` : ''}${st.summary.lm ? `<th><span class="ref-key">${refSw('lm')}</span>L-M</th>` : ''}<th>Distribution</th><th></th></tr>`;
+    const head = `<tr><th>Parameter</th><th colspan="${two ? 4 : 2}">Median and ${L}%</th>${st.summary.best ? `<th><span class="ref-key">${refSw('best')}</span>Best fit</th>` : ''}${st.summary.lm ? `<th><span class="ref-key">${refSw('lm')}</span>Start</th>` : ''}<th>Distribution</th><th></th></tr>`;
     const rows = keys.map((k, row) => {
       const q = Q[k], a = q.arr, sAll = stats(a, null, L), d = dec(Math.min(sAll.hi - sAll.med, sAll.med - sAll.lo));
       // the median and its errors in two columns: the values aligned on their right, the errors on their left, the
@@ -1213,24 +1192,29 @@
         <td class="e">${fams.map(errCell).join('')}</td>${two ? `<td class="v v2">${fams.map(val2).join('')}</td><td class="e">${fams.map(err2).join('')}</td>` : ''}${st.summary.best ? `<td class="c">${fx(q.at('best'), d)}</td>` : ''}${st.summary.lm ? `<td class="c">${fx(q.at('lm'), d)}</td>` : ''}<td class="c">${spark(k, P)}</td><td class="eye-c"><button type="button" class="eye" data-eye="${k}" title="${off ? 'Show this line, and put it back in the CSV and the LaTeX' : 'Hide this line from the CSV and the LaTeX'}" aria-label="${off ? 'Show' : 'Hide'} this line" aria-pressed="${off}">${off ? EYE_OFF : EYE}</button></td></tr>`;
     }).join('');
     $('plots').innerHTML = `<div class="plot-box"><div class="sum-wrap"><table class="sumtab">${head}${rows}</table></div>
-      <p class="plot-note">Values rounded to two digits of their error${anySelection() ? ', weighted when a condition weighs the orbits' : ''}. The best fit has the lowest χ² of the whole file; the L-M solution is where the chains started.${S.info.foldAngles ? ' Without radial velocities, (Ω, ω) and (Ω + 180°, ω + 180°) fit equally well.' : ''} Ω in <span class="oracle">Oracle</span> = Ω of most catalogs + 180° (<a href="docs/index.html#conventions">conventions</a>).</p></div>`;
+      <p class="plot-note">Values rounded to two digits of their error${anySelection() ? ', weighted when a condition weighs the orbits' : ''}. The best fit has the lowest χ² of the whole file; the starting solution is where the chains started, the result of the L-M, or the first guess of a run without L-M.${S.info.foldAngles ? ' Without radial velocities, (Ω, ω) and (Ω + 180°, ω + 180°) fit equally well.' : ''} Ω in <span class="oracle">Oracle</span> = Ω of most catalogs + 180° (<a href="docs/index.html#conventions">conventions</a>).</p></div>`;
     $('plots').querySelectorAll('[data-eye]').forEach((b) => b.addEventListener('click', (e) => { e.stopPropagation(); const k = b.dataset.eye, h = st.summary.hidden || [];
       st.summary.hidden = h.includes(k) ? h.filter((x) => x !== k) : h.concat(k); save(); drawSummary(); }));
     $('plots').querySelectorAll('tr.row').forEach((tr) => tr.addEventListener('click', (e) => { st.hist.q = tr.dataset.q; st.hist.x0 = st.hist.x1 = st.hist.bins = null; go('hist'); }));
   }
   const sumKeys = keysOf;
   function ctlSummary() {
-    return `<legend>Settings</legend>${field('Quantities of', '', sel('summary.group', GROUPS().map((g) => [g, g])))}${field('Credible level', '%', num('summary.level', 68))}
-      <div class="ctl-sub">Columns:</div><div class="checks">${check('summary.best', 'Best fit (lowest χ²)')}${check('summary.lm', 'L-M solution')}</div>
+    const fml = sumGroup() === 'Added', grp = sel('summary.group', sumGroups().map((g) => [g, g]));
+    return `<legend>Settings</legend>${field('Quantities of', '', fml ? `<span class="sel-btn">${grp}<button type="button" class="btn" id="fml-open">Formulas…</button></span>` : grp)}
+      ${field('Credible level', '%', num('summary.level', 68))}
+      <div class="ctl-sub">Columns</div><div class="checks">${check('summary.best', 'Best fit (lowest χ²)')}${check('summary.lm', 'Starting solution')}</div>
       <div class="row-btns"><button type="button" class="btn" id="copy-tex">Copy as LaTeX</button><button type="button" class="btn" id="dl-csv">Download CSV</button></div>
       <p class="msg ok small" id="copied" hidden>${ICON('valide')}<span>Copied, one line per parameter${sets().compare ? ', one column per family' : ''}.</span></p>`;
   }
+  const SUPS = '⁰¹²³⁴⁵⁶⁷⁸⁹⁻';
+  const texUnit = (u) => u.replace(/°/g, '$^\\circ$').replace(/μm/g, '$\\mu$m').replace(/[⁰¹²³⁴-⁹⁻]+/g, (x) => `$^{${[...x].map((c) => '0123456789-'[SUPS.indexOf(c)]).join('')}}$`)
+    .replace(/Msun/g, 'M$_\\odot$').replace(/Mjup/g, 'M$_\\mathrm{Jup}$').replace(/%/g, '\\%');
   function texLines() {
     const L = level(st.summary.level), P = sets();
     const sym = (k) => Q[k].parts.map(([t, f]) => (f === 's' ? `_{\\mathrm{${t}}}` : t.replace('Ω', '\\Omega').replace('ω', '\\omega').replace('ϖ', '\\varpi').replace('μ', '\\mu').replace('χ²', '\\chi^2').replace('σ', '\\sigma').replace('Δ', '\\Delta ').replace('α', '\\alpha').replace('δ', '\\delta').replace('ν', '\\nu').replace(' sin ', '\\sin '))).join('');
-    return sumKeys(GROUPS().includes(st.summary.group) ? st.summary.group : 'Orbit 1').filter((k) => !hiddenRow(k)).map((k) => {
+    return sumKeys(sumGroup()).filter((k) => !hiddenRow(k)).map((k) => {
       const cells = P.list.map((s) => { const t = stats(Q[k].arr, s.w, L), d = dec(Math.min(t.hi - t.med, t.med - t.lo)); return `$${t.med.toFixed(d)}^{+${(t.hi - t.med).toFixed(d)}}_{-${(t.med - t.lo).toFixed(d)}}$`; });
-      return `$${sym(k)}$${Q[k].unit ? ` (${Q[k].unit})` : ''} & ${cells.join(' & ')} \\\\`;
+      return `$${sym(k)}$${Q[k].unit ? ` (${texUnit(Q[k].unit)})` : ''} & ${cells.join(' & ')} \\\\`;
     }).join('\n');
   }
 
@@ -1423,12 +1407,12 @@
       ${famFields()}
       ${field('View', '', sel('sky.view', [['sky', 'On the sky'], ['side', 'From the side'], ['3d', 'In 3D']]))}
       ${field('Frame', '', sel('sky.origin', [['star', 'Central body'], ['bary', 'Barycenter']]))}
-      ${o.origin === 'bary' ? field('Residuals of', '', sel('sky.ref', [['best', 'Best fit'], ['lm', 'L-M solution']])) : ''}
+      ${o.origin === 'bary' ? field('Residuals of', '', sel('sky.ref', [['best', 'Best fit'], ['lm', 'Starting solution']])) : ''}
       ${field(P.compare ? 'Orbit' : 'Orbits', '', P.compare ? orbitPills('orbit', false) : skyPills())}
       ${field('Orbits drawn', '', numE('sky.n', 150, 2000))}
       ${HAS_DIST ? field('Unit', '', sel('sky.unit', [['mas', 'mas'], ['au', 'au']])) : ''}
       ${o.view === '3d' ? field('Azimuth', '°', num('sky.az', 35)) + field('Elevation', '°', num('sky.el', 22)) : ''}
-      <div class="ctl-sub">Show:</div><div class="checks">${check('sky.best', 'Best fit')}${check('sky.lm', 'L-M solution')}${check('sky.data', 'Data', o.view !== 'sky' || !(DATA.rel.length || (o.origin === 'bary' && DATA.gaia.length)))}${check('sky.dates', 'Years of the data', o.view !== 'sky' || !o.data || !DATA.rel.length)}${NB > 1 && o.origin !== 'bary' ? check('sky.jacobi', 'Jacobi ellipses') : ''}</div>`;
+      <div class="ctl-sub">Show</div><div class="checks">${check('sky.best', 'Best fit')}${check('sky.lm', 'Starting solution')}${check('sky.data', 'Data', o.view !== 'sky' || !(DATA.rel.length || (o.origin === 'bary' && DATA.gaia.length)))}${check('sky.dates', 'Years of the data', o.view !== 'sky' || !o.data || !DATA.rel.length)}${NB > 1 && o.origin !== 'bary' ? check('sky.jacobi', 'Jacobi ellipses') : ''}</div>`;
   }
 
   // ---- Time (Temporal view) ----
@@ -1471,12 +1455,13 @@
     return what === 'dra' ? e : what === 'ddec' ? n : what === 'sep' ? Math.hypot(n, e) : ((Math.atan2(e, n) / D2R) + 360) % 360;
   }
   // a position (north n, east e) as the quantity plotted, with its error bar from the errors along north and east
-  // (sn, se, independent) or along a single direction (dir = [north, east] of a Gaia scan, of length σ)
-  function posQ(what, n, e, sn, se, dir) {
+  // (sn, se, of correlation rho) or along a single direction (dir = [north, east] of a Gaia scan, of length σ)
+  function posQ(what, n, e, sn, se, dir, rho) {
     const sep = Math.hypot(n, e), y = what === 'dra' ? e : what === 'ddec' ? n : what === 'sep' ? sep : ((Math.atan2(e, n) / D2R) + 360) % 360;
     let s;
     if (dir) s = what === 'dra' ? Math.abs(dir[1]) : what === 'ddec' ? Math.abs(dir[0]) : what === 'sep' ? Math.abs(n * dir[0] + e * dir[1]) / sep : Math.abs(n * dir[1] - e * dir[0]) / (sep * sep) / D2R;
-    else s = what === 'dra' ? se : what === 'ddec' ? sn : what === 'sep' ? Math.hypot(se, sn) / Math.SQRT2 : Math.hypot(se, sn) / Math.SQRT2 / sep / D2R;
+    else if (what === 'dra' || what === 'ddec') s = what === 'dra' ? se : sn;
+    else { const p = Oracle.polar.of(n, e, sn, se, rho); s = what === 'sep' ? p.ssep : p.spa / D2R; }
     return { y, s };
   }
   function timeData(what, j, unit) {
@@ -1500,7 +1485,7 @@
     // relative positions, as measured, or around the barycenter placed on the central body of the reference
     return DATA.rel.filter((d) => d.j === j).map((d) => {
       const c = bary ? starBody(ref, d.t) : [0, 0];
-      return { t: d.t, ...posQ(what, d.dec * f + c[0] * sc, d.ra * f + c[1] * sc, d.sdec * f, d.sra * f) };
+      return { t: d.t, ...posQ(what, d.dec * f + c[0] * sc, d.ra * f + c[1] * sc, d.sdec * f, d.sra * f, null, d.rho) };
     });
   }
   // the time span of a zoom, rounded to a thousandth of its width (to the day when it is wide): a span shorter than a
@@ -1541,7 +1526,7 @@
     const ys = [], lines = curves.map((c) => { const pts = ts.map((t, i) => { const y = wrapPA(timeModel(what, c.k, j, t, unit), refC[i]); ys.push(y); return [xOf(t), y]; }); return { pts, c }; });
     data.forEach((d) => { d.ref = timeModel(what, ref, j, d.t, unit); d.y = wrapPA(d.y, d.ref); ys.push(d.y - d.s, d.y + d.s); });
     refC.forEach((y) => ys.push(y));
-    let [y0, y1] = pad(Math.min(...ys), Math.max(...ys), .06);
+    let [y0, y1] = pad(Oracle.min(ys), Oracle.max(ys), .06);
     const zk = `time-${what}-${unit}-${j}-${frm}`; const z = st.views[zk]; if (z) [y0, y1] = z;
     const x0 = fold ? 0 : T0, x1 = fold ? 1 : T1, W = 760;
     const dl = '<tspan font-style="italic" font-family="var(--serif)" font-size="13">δ</tspan>';
@@ -1558,7 +1543,7 @@
     const kept = last60(lines);
     const rl = kept.map((L) => L.pts.map(([x, y], i) => { const v = y - refC[i]; rs.push(v); return [x, v]; }));
     data.forEach((d) => rs.push(d.y - d.ref - d.s, d.y - d.ref + d.s));
-    const ra = Math.max(...rs.map(Math.abs), 1e-9) * 1.1;
+    const ra = Oracle.max(rs.map(Math.abs), 1e-9) * 1.1;
     const fr2 = frame({ W, H: 150, x0, x1, y0: -ra, y1: ra, ylab: `Residual (${U})`, xlab: fold ? `Phase, from the periastron of the ${refIn(ref)}` : 'MJD', yt: 3 });
     rl.forEach((pts, i) => { for (const seg of cut(pts)) rb += `<path d="${poly(seg, fr2.X, fr2.Y)}" fill="none" stroke="${kept[i].c.c}" stroke-opacity="${kept[i].c.op}" stroke-width="1"/>`; });
     rb += `<line x1="${fr2.m.l}" x2="${fr2.m.l + fr2.pw}" y1="${r1(fr2.Y(0))}" y2="${r1(fr2.Y(0))}" stroke="${color}" stroke-width="1.4" ${REF[ref].dash ? `stroke-dasharray="${REF[ref].dash}"` : ''}/>`;
@@ -1591,8 +1576,8 @@
     const ticks = curves.map((c) => ({ c, v: DATA.gaia.map((g, i) => model(c.k, g) - rows[i].m) }));
     const other = ['lm', 'best'].filter((k) => o[k] && k !== ref).map((kind) => ({ kind, v: DATA.gaia.map((g, i) => model(kind, g) - rows[i].m) }));
     const ys = rows.flatMap((r) => [r.res - r.g.s, r.res + r.g.s]);
-    last60(ticks).forEach((L) => ys.push(...L.v)); other.forEach((L) => ys.push(...L.v));
-    const ra = Math.max(...ys.map(Math.abs), 1e-9) * 1.1;
+    last60(ticks).concat(other).forEach((L) => { for (const v of L.v) ys.push(v); });
+    const ra = Oracle.max(ys.map(Math.abs), 1e-9) * 1.1;
     let [y0, y1] = [-ra, ra];
     const zk = 'time-gaia'; const z = st.views[zk]; if (z) [y0, y1] = z;
     const fr = frame({ W, H: 330, x0: T0, x1: T1, y0, y1, ylab: `Residual along the scan (${U})`, xlab: 'MJD' });
@@ -1631,9 +1616,9 @@
       ${what !== 'gaia' && j > 0 ? field('Frame', '', sel('time.origin', [['star', 'Central body'], ['bary', 'Barycenter']])) : ''}
       ${field('Orbits drawn', '', numE('time.n', 100, 1000))}
       ${['dra', 'ddec', 'sep'].includes(what) && HAS_DIST ? field('Unit', '', sel('time.unit', [['mas', 'mas'], ['au', 'au']])) : ''}
-      ${field('Residuals of', '', sel('time.ref', [['best', 'Best fit'], ['lm', 'L-M solution']]))}
+      ${field('Residuals of', '', sel('time.ref', [['best', 'Best fit'], ['lm', 'Starting solution']]))}
       ${fold ? '' : field('Time span', 'MJD', rangeF('time.t0', d0, 'time.t1', d1))}
-      <div class="ctl-sub">Show:</div><div class="checks">${check('time.best', 'Best fit')}${check('time.lm', 'L-M solution')}${check('time.data', 'Data')}${check('time.fold', 'Fold on the period', noFold(what))}</div>`;
+      <div class="ctl-sub">Show</div><div class="checks">${check('time.best', 'Best fit')}${check('time.lm', 'Starting solution')}${check('time.data', 'Data')}${check('time.fold', 'Fold on the period', noFold(what))}</div>`;
   }
 
   // ---- Histogram ----
@@ -1726,7 +1711,7 @@
       ${field('Bins', '', numE('hist.bins', histAuto(), 500))}
       ${field('Range', esc(q.unit), rangeF('hist.x0', +d0.toPrecision(4), 'hist.x1', +d1.toPrecision(4)))}
       ${field('Credible level', '%', num('hist.level', 68))}
-      <div class="ctl-sub">Show:</div><div class="checks">${check('hist.med', 'Median and interval')}${check('hist.best', 'Best fit')}${check('hist.lm', 'L-M solution')}${check('hist.log', 'Logarithmic axis', !(s.min > 0))}${check('hist.norm', 'Each set scaled to its peak', !anySelection())}</div>`;
+      <div class="ctl-sub">Show</div><div class="checks">${check('hist.med', 'Median and interval')}${check('hist.best', 'Best fit')}${check('hist.lm', 'Starting solution')}${check('hist.log', 'Logarithmic axis', !(s.min > 0))}${check('hist.norm', 'Each set scaled to its peak', !anySelection())}</div>`;
   }
 
   // ---- Histogram 2D ----
@@ -1794,7 +1779,7 @@
       ${field('Bins', '', numE('h2.bins', h2Auto(), 300))}
       ${field('Horizontal range', esc(Q[kx].unit), rangeF('h2.x0', +sx0.toPrecision(4), 'h2.x1', +sx1.toPrecision(4)))}
       ${field('Vertical range', esc(Q[ky].unit), rangeF('h2.y0', +sy0.toPrecision(4), 'h2.y1', +sy1.toPrecision(4)))}
-      <div class="ctl-sub">Show:</div><div class="checks">${check('h2.contours', 'Contour lines at 1σ and 2σ', o.style === 'contours')}${check('h2.best', 'Best fit')}${check('h2.lm', 'L-M solution')}${check('h2.equal', 'Same scale on both axes')}</div>`;
+      <div class="ctl-sub">Show</div><div class="checks">${check('h2.contours', 'Contour lines at 1σ and 2σ', o.style === 'contours')}${check('h2.best', 'Best fit')}${check('h2.lm', 'Starting solution')}${check('h2.equal', 'Same scale on both axes')}</div>`;
   }
 
   // ---- Corner ----
@@ -1849,7 +1834,7 @@
       ${field('Add', '', `<select id="cadd"><option value="">Another quantity…</option>${others.map((k) => `<option value="${k}">${esc(qTxt(k))}  ${esc(Q[k].name)}</option>`).join('')}${ADD_OPTS()}</select>`)}
       ${field('Bins', '', numE('corner.bins', cornerAuto(vars.filter((k) => Q[k])), 150))}
       ${field('Ranges of', '', sel('corner.ranges', [['all', 'All orbits'], ['kept', 'Selected orbits']]))}
-      <div class="ctl-sub">Show:</div><div class="checks">${check('corner.density', 'Density')}${check('corner.contours', 'Contour lines at 1σ and 2σ')}${check('corner.titles', 'Median and 68%')}${check('corner.best', 'Best fit')}${check('corner.lm', 'L-M solution')}</div>`;
+      <div class="ctl-sub">Show</div><div class="checks">${check('corner.density', 'Density')}${check('corner.contours', 'Contour lines at 1σ and 2σ')}${check('corner.titles', 'Median and 68%')}${check('corner.best', 'Best fit')}${check('corner.lm', 'Starting solution')}</div>`;
   }
 
   // ---- Prediction (the position at a date) ----
@@ -1897,9 +1882,7 @@
       const f = unit === 'mas' ? 1 : 1 / S.info.plxMas, r = d.ra * f, de_ = d.dec * f, [x, y] = toXY(r, de_);
       // the errors in PA and separation, from those in δRA and δDec
       // (the correlation rho of the two errors included: PA = atan2(δRA, δDec), Sep = hypot(δRA, δDec))
-      const sr = d.sra * f, sd = d.sdec * f, cr = 2 * (d.rho || 0) * r * de_ * sr * sd;
-      const ex = polar ? Math.sqrt(Math.max(0, de_ * de_ * sr * sr + r * r * sd * sd - cr)) / (y * y) / D2R : sr;
-      const ey = polar ? Math.sqrt(Math.max(0, r * r * sr * sr + de_ * de_ * sd * sd + cr)) / y : sd;
+      const p = Oracle.polar.of(de_, r, d.sdec * f, d.sra * f, d.rho), ex = polar ? p.spa / D2R : d.sra * f, ey = polar ? p.ssep : d.sdec * f;
       b += errBars(x, y, ex, ey, X, Y) + marker(bodyShape(j), bodyColor(j), r1(X(x)), r1(Y(y)), 3.6) + hit(X(x), Y(y), `${mjdDate(d.t)}`);
     }
     for (const kind of ['best', 'lm']) if (o[kind]) { const r = rel(kind, j, t), f = f0(kind), [x, y] = toXY(r[1] * f, r[0] * f); b += REF_M[kind](r1(X(x)), r1(Y(y))) + hit(X(x), Y(y), `${REF[kind].name}|${polar ? `PA ${fx((x % 360 + 360) % 360, 2)}°, separation ${fx(y, 2)} ${U}` : `δRA ${fx(x, 2)}, δDec ${fx(y, 2)} ${U}`}`); }
@@ -1908,7 +1891,7 @@
     REG['c-date'] = { defaultMode: 'pan', regions: [{ box: fr.box, ix: fr.ix, iy: fr.iy, zoom: (xr2, yr) => setView([xr2[0], xr2[1], ...(yr || [fr.y0, fr.y1])]), reset: () => { delete st.views[vk]; save(); drawPlot(); } }] };
     // the predicted values of the two axes, in a table under the plot, as the table of the medians
     const qs = polar ? [['PA', 'Position angle', paW, '°', true], ['Sep', 'Separation', sep, U]] : [['δRA', 'Offset in right ascension', ra, U], ['δDec', 'Offset in declination', de, U]];
-    // the best fit and the L-M solution at that date, in the coordinates of the table, when shown on the plot
+    // the best fit and the starting solution at that date, in the coordinates of the table, when shown on the plot
     const refAt = {}; for (const kind of ['best', 'lm']) if (o[kind]) { const r = rel(kind, j, t), f = f0(kind), dx = r[1] * f, dy = r[0] * f; refAt[kind] = polar ? [(Math.atan2(dx, dy) / D2R + 360) % 360, Math.hypot(dx, dy)] : [dx, dy]; }
     const trs = qs.map(([sym, name, arr, u, angle], row) => {
       const per = P.list.map((s) => ({ s, t: stats(arr, s.w, 68) }));
@@ -1931,7 +1914,7 @@
       ${field('MJD', '', num('date.mjd', todayMJD()))}
       ${field('Bins', '', numE('date.bins', 60, 300))}
       ${HAS_DIST ? field('Unit', '', sel('date.unit', [['mas', 'mas'], ['au', 'au']])) : ''}
-      <div class="ctl-sub">Show:</div><div class="checks">${check('date.best', 'Best fit')}${check('date.lm', 'L-M solution')}${check('date.orbitLine', 'Orbit of the best fit', !o.best)}${check('date.data', 'Data', !DATA.rel.length)}</div>`;
+      <div class="ctl-sub">Show</div><div class="checks">${check('date.best', 'Best fit')}${check('date.lm', 'Starting solution')}${check('date.orbitLine', 'Orbit of the best fit', !o.best)}${check('date.data', 'Data', !DATA.rel.length)}</div>`;
   }
 
   // ---------------------------------------------------------------------------------------------------------------
@@ -1977,7 +1960,7 @@
       };
       if (x.type === 'checkbox') x.addEventListener('change', () => { set(path, x.checked); renderCtl(); drawPlot(); });
       else if (x.tagName === 'SELECT') x.addEventListener('change', () => {
-        if (x.value === '__new' || x.value === '__manage') { const v = x.value; x.value = get(path) || ''; if (v === '__new') openQuantity(null, (k) => pick(k)); else openDerived(null, (k) => pick(k)); return; }
+        if (x.value === '__manage') { x.value = get(path) || ''; openDerived(null, (k) => pick(k)); return; }
         pick(x.value);
       });
       else {
@@ -2019,20 +2002,22 @@
     F.querySelectorAll('[data-cvar]').forEach((b) => b.addEventListener('click', () => { const v = (st.corner.vars || cornerDefault(st.corner.group)).slice(), k = b.dataset.cvar; st.corner.vars = v.includes(k) ? v.filter((x) => x !== k) : v.concat(k); save(); renderCtl(); drawPlot(); }));
     const cadd = $('cadd'); if (cadd) cadd.addEventListener('change', () => { const v = cadd.value; if (!v) return; cadd.value = '';
       const addVar = (k) => { st.corner.vars = (st.corner.vars || cornerDefault(st.corner.group)).concat(k); save(); renderCtl(); drawPlot(); };
-      if (v === '__new') openQuantity(null, addVar); else if (v === '__manage') openDerived(null, addVar); else addVar(v); });
+      if (v === '__manage') openDerived(null, addVar); else addVar(v); });
+    const fb = $('fml-open'); if (fb) fb.addEventListener('click', () => openDerived(null, (k) => { st.summary.group = 'Added'; save(); all(); }));
     // the swap button halfway between the two menus, whatever is written under each
     const sp = F.querySelector('.swap-pair'); if (sp) { const [a, b] = sp.querySelectorAll('select'), btn = sp.querySelector('#swap');
       if (a && b && btn) { const r0 = sp.getBoundingClientRect(), ra = a.getBoundingClientRect(), rb = b.getBoundingClientRect();
         btn.style.top = `${(ra.top + ra.bottom + rb.top + rb.bottom) / 4 - r0.top - btn.offsetHeight / 2}px`; } }
     const sw = $('swap'); if (sw) sw.addEventListener('click', () => { const o = st.h2, [kx, ky] = h2Keys(); [o.x, o.y, o.x0, o.y0, o.x1, o.y1] = [ky, kx, o.y0, o.x0, o.y1, o.x1]; const T = (st.typed ||= {}); [T['h2.x0'], T['h2.y0'], T['h2.x1'], T['h2.y1']] = [T['h2.y0'], T['h2.x0'], T['h2.y1'], T['h2.x1']]; save(); renderCtl(); drawPlot(); });
     const dd = $('d-date'); if (dd) dd.addEventListener('input', () => { const m = toMJD(dd.value.trim()); dd.classList.remove('auto'); if (Number.isFinite(m)) { st.date.mjd = m; save(); const mi = F.querySelector('[data-s="date.mjd"]'); mi.value = m; mi.classList.remove('auto'); drawPlot(); } });
-    const tex = $('copy-tex'); if (tex) tex.addEventListener('click', () => { if (navigator.clipboard) navigator.clipboard.writeText(texLines()).catch(() => {}); $('copied').hidden = false; setTimeout(() => { const c = $('copied'); if (c) c.hidden = true; }, 2500); });
+    const tex = $('copy-tex'); if (tex) tex.addEventListener('click', () => { const said = (ok) => { const c = $('copied'); if (!c) return; c.hidden = !ok; $('copy-tex').textContent = ok ? 'Copy as LaTeX' : 'Could not copy'; setTimeout(() => { const d = $('copied'); if (d) { d.hidden = true; $('copy-tex').textContent = 'Copy as LaTeX'; } }, 2500); };
+      (navigator.clipboard ? navigator.clipboard.writeText(texLines()) : Promise.reject(new Error('no clipboard'))).then(() => said(true), () => said(false)); });
     const csv = $('dl-csv'); if (csv) csv.addEventListener('click', () => {
       const L = level(st.summary.level), P = sets(), head = ['name', 'symbol', 'unit'];
       P.list.forEach((s) => head.push(...['median', 'lo' + L, 'hi' + L].map((x) => P.compare ? `${x}_${s.tag}` : x)));
       const lines = [head.concat('best', 'lm').join(',')];
-      for (const g of GROUPS()) for (const k of keysOf(g).filter((x) => !hiddenRow(x))) { const row = [k, `"${qTxt(k)}"`, Q[k].unit]; P.list.forEach((s) => { const t = stats(Q[k].arr, s.w, L); row.push(t.med, t.lo, t.hi); }); row.push(Q[k].at('best'), Q[k].at('lm')); lines.push(row.join(',')); }
-      const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([lines.join('\n')], { type: 'text/csv' })); a.download = 'summary.csv'; a.click();
+      for (const g of GROUPS()) for (const k of keysOf(g).filter((x) => !hiddenRow(x))) { const cell = (x) => (/[",\n]/.test(x) ? `"${x.replace(/"/g, '""')}"` : x), row = [cell(k), `"${qTxt(k).replace(/"/g, '""')}"`, cell(Q[k].unit || '')]; P.list.forEach((s) => { const t = stats(Q[k].arr, s.w, L); row.push(t.med, t.lo, t.hi); }); row.push(Q[k].at('best'), Q[k].at('lm')); lines.push(row.join(',')); }
+      const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([lines.join('\n')], { type: 'text/csv' })); a.download = 'summary.csv'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
     });
   }
 
@@ -2073,7 +2058,7 @@
   }
 
   // ---- the orbits, to work on elsewhere ----
-  // A CSV (gzip when the browser can): one row per orbit, then the best fit and the L-M solution (column kind); every
+  // A CSV (gzip when the browser can): one row per orbit, then the best fit and the starting solution (column kind: best, lm); every
   // quantity of the page (parameters on the branch shown, derived ones, the user's) with its unit in its name. From All
   // orbits: every orbit analyzed, and one column per family with conditions, its weight (0 or 1, or the weight of a
   // measurement). From a family: its orbits only, and their weight.
@@ -2222,7 +2207,7 @@
       const fms = form.querySelector('#dc-fm'); if (fms) fms.addEventListener('change', () => { fmode = fms.value; const ex = form.querySelector('#dc-expr').value; draw(); form.querySelector('#dc-expr').value = ex; live(); });
       const ex_ = form.querySelector('#dc-expr'); if (ex_) insWire(form, ex_, live);
       const qsel = form.querySelector('#dc-q'); if (qsel) qsel.addEventListener('change', () => { const v = qsel.value; qsel.value = q;
-        if (v === '__new') openQuantity(null, (k) => { q = k; draw(); }); else if (v === '__manage') openDerived(draw, (k) => { q = k; draw(); }); else { q = v; draw(); } });
+        if (v === '__manage') openDerived(draw, (k) => { q = k; draw(); }); else { q = v; draw(); } });
       ['#dc-lo', '#dc-hi', '#dc-expr', '#dc-mu', '#dc-sig'].forEach((id) => { const x = form.querySelector(id); if (x) x.addEventListener('input', () => { x.classList.remove('auto'); live(); }); });
       form.querySelector('#dc-ok').addEventListener('click', ok);
       live();
@@ -2250,7 +2235,7 @@
   // ---- pop-up: an added formula (new, or edited when editKey is given) ----
   const tokRe = (nm) => new RegExp(`(^|[^A-Za-z0-9_])${nm}(?![A-Za-z0-9_]|\\s*\\[)`, 'g');
   const mentions = (expr, nm) => tokRe(idOf(nm)).test(String(expr || '').split(nm).join(idOf(nm)));
-  function openQuantity(editKey, onDone, inManager) {
+  function openQuantity(editKey, onDone) {
     const D = $('dlg-q'), form = $('dq-form'), old = editKey ? st.user.find((u) => u.key === editKey) : null;
     const defName = old ? old.name : '';
     form.innerHTML = `<h2 class="box-title" id="dq-title">${old ? 'Formula' : 'New formula'}</h2>
@@ -2261,9 +2246,8 @@
       ${insList(['^', '<', '>', '==', 'and', 'or'], editKey)}
       ${field('Unit', '<span class="opt">optional</span>', `<input type="text" id="dq-u" spellcheck="false" value="${esc(old ? old.unit : '')}">`)}
       <p class="count" id="dq-count"></p>
-      <div class="dialog-actions">${inManager ? '' : '<button type="button" class="btn" id="dq-all" style="margin-right:auto">All formulas</button>'}<button class="btn" value="cancel" autofocus>Cancel</button><button type="button" class="btn primary" id="dq-ok">${old ? 'Save' : 'Add'}</button></div>`;
+      <div class="dialog-actions"><button class="btn" value="cancel" autofocus>Cancel</button><button type="button" class="btn primary" id="dq-ok">${old ? 'Save' : 'Add'}</button></div>`;
     const fx2 = form.querySelector('#dq-f'), nm = form.querySelector('#dq-name');
-    const allB = form.querySelector('#dq-all'); if (allB) allB.addEventListener('click', () => { D.close(); openDerived(null, onDone); });
     const check = () => {
       const name = nm.value.trim();
       if (!name) throw new Error('Give a name.');
@@ -2333,8 +2317,8 @@
         </div>
         <div class="dialog-actions"><button class="btn" value="cancel" autofocus>Close</button></div>`;
       form.querySelectorAll('[data-rmq]').forEach((b) => b.addEventListener('click', (e) => { e.stopPropagation(); removeQ(b.dataset.rmq); draw(); }));
-      form.querySelectorAll('[data-edit]').forEach((r) => { const go_ = () => openQuantity(r.dataset.edit, () => { all(); draw(); }, true); r.addEventListener('click', go_); r.addEventListener('keydown', (e) => { if (e.key === 'Enter') go_(); }); });
-      form.querySelector('#du-new').addEventListener('click', () => openQuantity(null, (k) => { if (onNew) { D.close(); onNew(k); } else { all(); draw(); } }, true));
+      form.querySelectorAll('[data-edit]').forEach((r) => { const go_ = () => openQuantity(r.dataset.edit, () => { all(); draw(); }); r.addEventListener('click', go_); r.addEventListener('keydown', (e) => { if (e.key === 'Enter') go_(); }); });
+      form.querySelector('#du-new').addEventListener('click', () => openQuantity(null, (k) => { if (onNew) { D.close(); onNew(k); } else { all(); draw(); } }));
     };
     draw(); D.showModal();
     D.onclick = (e) => { if (e.target === D) D.close(); };
@@ -2346,7 +2330,7 @@
   // ---------------------------------------------------------------------------------------------------------------
   let worker = null, pendingInfo = null, fileName = '', filePath = '', fileDir = '';
   function setStep(id, state, v) { const el = $(id); el.className = 'step-row ' + state; if (v !== undefined) el.querySelector('.val').textContent = v; }
-  const showError = (m) => { $('err').hidden = false; $('err').innerHTML = `${ICON('invalide')}<span>${esc(m)}</span>`; document.querySelectorAll('#progress .step-row.active').forEach((el) => { el.className = 'step-row failed'; }); };
+  const showError = (m) => { $('progress').hidden = false; $('err').hidden = false; $('err').innerHTML = `${ICON('invalide')}<span>${esc(m)}</span>`; document.querySelectorAll('#progress .step-row.active').forEach((el) => { el.className = 'step-row failed'; }); };
   function requestSample(n) { if (worker) { setStep('st-analyse', 'active', `${thousands(Math.min(n, pendingInfo.NbOrbits))} orbits`); $('progress').hidden = false; worker.postMessage({ sample: n }); } }
   // The file open is kept for the session (as the form of Prepare): its path when oracle serve read it, else a copy in
   // IndexedDB, and opened again when the page is reloaded. A new session starts without it.
@@ -2361,11 +2345,12 @@
     rq.onsuccess = () => { const tx = rq.result.transaction('files', mode), r = f(tx.objectStore('files')); tx.oncomplete = () => ok(r && r.result); tx.onerror = () => ko(tx.error); };
   });
   function remember(file) {
+    const id = `${Date.now()}-${Math.random()}`;
     try {
       if (file.path) { sessionStorage.setItem(OPEN_KEY, JSON.stringify({ path: file.path })); return; }
-      sessionStorage.setItem(OPEN_KEY, JSON.stringify({ idb: true, name: file.name, dir: dirOf(file) }));
+      sessionStorage.setItem(OPEN_KEY, JSON.stringify({ idb: true, id, name: file.name, dir: dirOf(file) }));
       // the bytes, not the File: WebKit does not store a File in IndexedDB
-      file.arrayBuffer().then((buf) => idb('readwrite', (os) => os.put(buf, 'last'))).catch(() => { try { sessionStorage.removeItem(OPEN_KEY); } catch (e) { /* */ } });
+      file.arrayBuffer().then((buf) => idb('readwrite', (os) => os.put({ id, buf }, 'last'))).catch(() => { try { sessionStorage.removeItem(OPEN_KEY); } catch (e) { /* */ } });
     } catch (e) { /* private mode: not kept */ }
   }
   async function reopen() {
@@ -2373,8 +2358,9 @@
     if (!m) return false;
     try {
       if (m.path) { await Oracle.ready; if (!Oracle.served) return false; openResults(await Oracle.readPath(m.path), true, false); return true; }
-      const buf = await idb('readonly', (os) => os.get('last'));
-      if (!buf) return false;
+      const kept = await idb('readonly', (os) => os.get('last'));
+      if (!kept || kept.id !== m.id) return false;                    // another tab kept another file since
+      const buf = kept.buf;
       openResults(Object.assign(new File([buf], m.name), { dir: m.dir }), false, false); return true;
     } catch (e) { return false; }
   }
@@ -2429,7 +2415,7 @@
       for (let j = 1; j <= NB; j++) toBranch(cols, j, refs);
       if (st.branch === 'other') for (let j = 1; j <= NB; j++) { if (cols['W' + j]) flip(cols['W' + j], cols['w' + j], 0, n); refs.forEach((r) => { r['W' + j] = turn(r['W' + j]); r['w' + j] = turn(r['w' + j]); }); }
       // every model 2^NB times, once per choice of branch of each orbit: the branches of two orbits are independent, and
-      // what joins them (mutual inclination, a_res) differs between (Ω1, Ω2) and (Ω1, Ω2 + 180°). Turning every orbit at
+      // what joins them (mutual inclination) differs between (Ω1, Ω2) and (Ω1, Ω2 + 180°). Turning every orbit at
       // once, as before, gave the same mutual inclination twice and lost the other family (GG Tau: 26° only, not 64°)
       if (st.branch === 'both') {
         const G = 2 ** Math.min(NB, 4), all = {};
@@ -2447,7 +2433,9 @@
     if (HAS_HEAD && !HAS_DIST) ['sky', 'time', 'date'].forEach((t) => { st[t].unit = 'au'; });
     DATA_R = []; DATA.rel.forEach((d) => { DATA_R[d.j] = Math.max(DATA_R[d.j] || 0, Math.hypot(d.dec, d.ra) / (info.plxMas || 1)); });   // in au
     NDATA = info.ndata || 0;
-    NPAR = 7 * NB + NB + 1 + (has('V0') ? 1 : 0) + (has('Jitter') ? 1 : 0) + (info.gaiaNames || []).length + (info.plxFree ? 1 : 0);
+    // as the Fortran counts them (io.f, NPAR): 7 per orbit, then the central mass when the masses are fitted apart (several
+    // orbits, or data of the central body)
+    NPAR = 7 * NB + (NB > 1 || (info.isData || []).some((x, k) => (k === 1 || k === 3) && x) ? 1 : 0) + (has('V0') ? 1 : 0) + (has('Jitter') ? 1 : 0) + (info.gaiaNames || []).length + (info.plxFree ? 1 : 0);
     TABS = TABS_ALL;
     condCache.clear(); shuffle();
     buildQuantities();
@@ -2469,13 +2457,17 @@
       data: { rel: DATA.rel.slice(0, 3), rv: DATA.rv.slice(0, 3), rvp: DATA.rvp.slice(0, 3), gaia: DATA.gaia.slice(0, 3), counts: [DATA.rel.length, DATA.rv.length, DATA.rvp.length, DATA.gaia.length] }, median: med, T0G });
   }
 
+  $('ctl').addEventListener('submit', (e) => e.preventDefault());
   Oracle.dropZone($('drop'), (f) => openResults(f));
+  // once a file is open the zone is gone: another one is dropped anywhere on the page
+  document.addEventListener('dragover', (e) => { if (!document.querySelector('dialog[open]')) e.dataTransfer.dropEffect = 'copy'; });
+  document.addEventListener('drop', (e) => { const f = e.dataTransfer.files[0]; if (f && !$('drop').contains(e.target) && !document.querySelector('dialog[open]')) openResults(f); });
   // with oracle serve, the chooser of Oracle: a results file, or a run folder (its results are taken)
   const input = $('drop').querySelector('input[type=file]');
   const pickFile = (e) => {
     if (!Oracle.served || (e && e.target === input)) return;
     if (e) { e.preventDefault(); e.stopImmediatePropagation(); }
-    Oracle.choose({ title: 'Open results', note: 'The results.dat.gz of a run, or the folder of a run.', ext: ['results.dat.gz', 'results.dat', '.dat.gz'],
+    Oracle.choose({ title: 'Open results', note: 'The results.dat.gz of a run, or the folder of a run.', ext: ['.dat.gz', '.dat'],
       inFolder: (b, escf) => {
         if (!b.run) return null;
         const nme = ['results.dat.gz', 'results.dat'].find((x) => b.files.some((f) => f.name === x));
@@ -2499,7 +2491,7 @@
   }
   const ht = /tab=(\w+)/.exec(location.hash); if (ht) st.tab = ht[1];
 
-  // keys 1 to 8 for the tabs, when no field has the focus
+  // keys 1 to 7 for the tabs, when no field has the focus
   document.addEventListener('keydown', (e) => {
     if (!S || e.metaKey || e.ctrlKey || e.altKey || /INPUT|SELECT|TEXTAREA/.test((document.activeElement || {}).tagName || '') || document.querySelector('dialog[open]')) return;
     const i = +e.key - 1; if (i >= 0 && i < TABS.length) go(TABS[i][0]);

@@ -5,7 +5,7 @@
 // Use: OracleDataPlot.open(file, quickFitResult or null), with a file read by prepare.js ({ name, type, rows }).
 (function () {
   const $ = (id) => document.getElementById(id);
-  const esc = (x) => String(x).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+  const esc = Oracle.esc;
   const DOC = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 1.5 H9.5 L12.5 4.5 V14.5 H3.5 Z M9.5 1.5 V4.5 H12.5"/></svg>';
   const PLOT_ICON = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 2 V14 H14"/><circle cx="6" cy="9" r="1.2"/><circle cx="9" cy="6" r="1.2"/><circle cx="12" cy="8" r="1.2"/></svg>';
   const SHAPES = ['circle', 'square', 'triangle', 'diamond', 'cross'];          // the charter: one marker per series, in this order
@@ -160,9 +160,8 @@
     if (t.key === 'relative_astrometry') {
       const sky = rows.map((r) => {
         if (t.fmt === 'radec') return { ...r, dec: r.dec_mas, ra: r.ra_mas, edec: r.ddec_mas, era: r.dra_mas };
-        const pa = r.pa_deg * Math.PI / 180, dpa = r.dpa_deg * Math.PI / 180;
-        return { ...r, dec: r.sep_mas * Math.cos(pa), ra: r.sep_mas * Math.sin(pa),
-          edec: Math.hypot(Math.cos(pa) * r.dsep_mas, r.sep_mas * Math.sin(pa) * dpa), era: Math.hypot(Math.sin(pa) * r.dsep_mas, r.sep_mas * Math.cos(pa) * dpa) };
+        const p = Oracle.polar.to(r.sep_mas, r.pa_deg * Math.PI / 180, r.dsep_mas, r.dpa_deg * Math.PI / 180, r.corr || 0);
+        return { ...r, dec: p.n, ra: p.e, edec: p.sn, era: p.se };
       });
       body = `<div class="panels">${byComp(sky).map(([c, rs]) => plotBox(`${swatch(c - 1)}Companion ${c}`, `${rs.length} dates`, chart({
         w: 340, h: 330, equal: true, xrev: true, star: true, lineInRange: true, dashInRange: true, compass: true, stats, label: `Sky positions of companion ${c}`, zx: `sky${c}-x`, zy: `sky${c}-y`,
@@ -246,14 +245,12 @@
     const below = fit ? ', and seen in the residuals below' : ' (hover a point to read its uncertainty)';
     if (stats.hidden) note += stats.hidden === stats.total ? ` The error bars of the plot are all smaller than the markers, so hidden behind them${below}.`
       : ` ${stats.hidden} of the ${stats.total} error bars of the plot are smaller than the markers, so hidden behind them${below}.`;
-    if (onPick) note += ' Click a measurement to leave it out of the fit (a gray ring), click it again to take it back.';
-    note += ' Drag a rectangle on a plot to zoom on it, and double-click to see everything again.';
     $('plot-body').innerHTML = body + (note ? `<p class="plot-note">${note}</p>` : '');
     $('plot-body').querySelectorAll('.plot-wrap').forEach((w) => {
       const tip = w.querySelector('.tip');
       w.querySelectorAll('[data-tip]').forEach((c) => {
         c.addEventListener('pointerenter', () => {
-          const [a, b, cc, ...more] = c.dataset.tip.split('|');
+          const [a, b, cc, ...more] = c.dataset.tip.split('|').map(Oracle.tipHtml);
           tip.innerHTML = `<div><span style="display:inline-flex;vertical-align:-1px">${swatch(+c.dataset.k)}</span> ${a} <span class="muted">· ${b}</span></div><div>${cc}</div>`
             + more.map((m, j) => `<div class="${j === more.length - 1 && /Click|choice/.test(m) ? 'act' : 'muted'}">${m}</div>`).join('');
           const box = w.getBoundingClientRect(), p = c.getBoundingClientRect();

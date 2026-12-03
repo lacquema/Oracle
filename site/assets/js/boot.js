@@ -1,0 +1,4 @@
+// Oracle site: run before the page is drawn. The theme kept, and quitting starts afresh (layout.js): a new opening empties
+// the forms, and shows the home page in the installed app.
+try{var t=localStorage.getItem('oracle-theme');if(t)document.documentElement.dataset.theme=t}catch(e){}
+try{var v=+localStorage.getItem('oracle-nav')||0,k=(performance.getEntriesByType('navigation')[0]||{}).type;localStorage.removeItem('oracle-nav');if(!(Date.now()-v<1e4||((k==='back_forward'||k==='reload')&&Date.now()-(+localStorage.getItem('oracle-left')||0)<3e3))){sessionStorage.clear();var h=new URL((document.documentElement.dataset.root||'./')+'index.html',location.href);if(matchMedia('(display-mode: standalone)').matches&&h.pathname!==location.pathname&&h.pathname.replace(/index\.html$/,'')!==location.pathname)location.replace(h.href)}}catch(e){}

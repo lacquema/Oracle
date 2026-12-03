@@ -44,7 +44,6 @@ i = 60  # deg
 Omega = 110  # deg
 omega = 40  # deg
 tp = 57199  # MJD
-beta = 0
 
 [orbits.2]
 mass = { value = 7.6, unit = "Mjup" }
@@ -54,4 +53,9 @@ i = 76  # deg
 Omega = 30  # deg
 omega = 241  # deg
 tp = 51681  # MJD
-beta = 0
+
+[[priors.flux]]
+source = 0
+body = 1
+law = "fixed"
+value = 0

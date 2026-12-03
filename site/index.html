@@ -2,6 +2,7 @@
 <html lang="en" data-root="./">
 <head>
   <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' blob: data:; worker-src 'self'; object-src 'none'; base-uri 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Oracle</title>
   <meta name="description" content="Oracle: Bayesian orbit fitting of relative astrometry, radial velocities and Gaia epoch astrometry.">
@@ -9,7 +10,7 @@
   <link rel="icon" href="assets/img/favicon-32.png" sizes="32x32" type="image/png">
   <link rel="apple-touch-icon" href="assets/img/apple-touch-icon.png">
   <link rel="manifest" href="manifest.webmanifest">
-  <script>try{var t=localStorage.getItem('oracle-theme');if(t)document.documentElement.dataset.theme=t}catch(e){}try{var v=+localStorage.getItem('oracle-nav')||0,k=(performance.getEntriesByType('navigation')[0]||{}).type;localStorage.removeItem('oracle-nav');if(!(Date.now()-v<1e4||((k==='back_forward'||k==='reload')&&Date.now()-(+localStorage.getItem('oracle-left')||0)<3e3))){sessionStorage.clear();var h=new URL((document.documentElement.dataset.root||'./')+'index.html',location.href);if(matchMedia('(display-mode: standalone)').matches&&h.pathname!==location.pathname&&h.pathname.replace(/index\.html$/,'')!==location.pathname)location.replace(h.href)}}catch(e){}</script>
+  <script src="./assets/js/boot.js"></script>
   <link rel="preload" href="assets/fonts/Cinzel.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="assets/css/style.css">
 </head>
@@ -39,7 +40,7 @@
       <div class="modes" aria-label="Two activities"><span>Fit</span><span>Simulate</span></div>
     </div>
   </section>
-  <p class="intro-note"><span class="oracle">Oracle</span> reconstructs the architecture of planetary and multiple star systems. It fits orbits to observations, then simulates the dynamics of the system to check that a solution holds with everything else known about it. Both go through the same four steps, described below.</p>
+  <p class="intro-note"><span class="oracle">Oracle</span> reconstructs the architecture of planetary and multiple star systems. It fits orbits to observations, then simulates the dynamics of the system to check that a solution holds with everything else known about it. A fit goes through the four steps described below.</p>
   <h2>Fit real data</h2>
   <p class="section-lead">Bayesian fitting of the orbits of companions, with a Levenberg-Marquardt start followed by an MCMC. Three kinds of data, alone or combined, and two features of the model.</p>
   <div class="grid">
@@ -88,13 +89,13 @@
   <div class="flow">
     <a class="card" href="prepare.html">
       <div class="step"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle class="ring" cx="12" cy="12" r="10.6"/><use href="#i-preparer"/></svg>Prepare</div>
-      <p>Choose a fit or a simulation and fill in the form. It checks your inputs and writes a parameter file, <code>config.toml</code>.</p>
+      <p>Drop your data files. The page fits them at once, checks your inputs, and writes the parameter file of the run.</p>
     </a>
     <div class="card">
       <div class="step"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle class="ring" cx="12" cy="12" r="10.6"/><use href="#i-lancer"/></svg>Run</div>
       <p>On your laptop or on a computing server, with one command.</p>
-      <pre><code>oracle run config.toml</code></pre>
-      <p class="small muted">Precompiled, no Fortran compiler needed. <span class="badge">planned</span></p>
+      <pre><code>oracle run my_fit.toml</code></pre>
+      <p class="small muted"><a href="docs/index.html#install">Install Oracle</a>, precompiled on most systems.</p>
     </div>
     <a class="card" href="follow.html">
       <div class="step"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle class="ring" cx="12" cy="12" r="10.6"/><use href="#i-suivre"/></svg>Follow</div>
@@ -105,11 +106,12 @@
       <p>Drop the results file to see the orbits and their distributions, computed in your browser.</p>
     </a>
   </div>
-  <p class="small muted">Your data never leave your computer. The pages read your files locally and nothing is uploaded.</p>
+  <p class="small muted">The pages read your files in your browser. Nothing is uploaded to this site.</p>
 
   <h2>Credits</h2>
   <p><span class="oracle">Oracle</span> is developed at IPAG (Institut de Planétologie et d’Astrophysique de Grenoble). Hervé Beust wrote the Fortran fitting code and the dynamical codes, HJS (<a href="https://doi.org/10.1051/0004-6361:20030065">Beust 2003</a>) and an adaptation of RMVS3 from SWIFT (<a href="https://doi.org/10.1006/icar.1994.1039">Levison &amp; Duncan 1994</a>). Antoine Lacquement added Gaia epoch astrometry to the fitting code and improved it, notably its efficiency, and wrote this site and the tools to follow and analyze fits and simulations.</p>
   <p><span class="oracle">Oracle</span> is presented in <a href="https://doi.org/10.1051/0004-6361/202662146">Lacquement et al. 2026, A&amp;A 714, A247</a> (<em>A self-consistent orbital architecture for GG Tau A. I. Simultaneous orbital fitting of the hierarchical triple</em>), the paper to cite when you use it. The simulations will be presented in the next paper of this series on GG Tau A.</p>
+  <p>The code is free, under the BSD 3-Clause license, on <a href="https://github.com/lacquema/Oracle">GitHub</a> and <a href="https://pypi.org/project/oracle-orbits/">PyPI</a>.</p>
 </main>
 <script src="assets/js/layout.js"></script>
 <script src="assets/js/scenes.js"></script>

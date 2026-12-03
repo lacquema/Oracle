@@ -29,8 +29,6 @@
   --border: #dacdb4;
   --accent: #a8832f;          /* the gold of the day: titles, rules, hover, the chosen item */
   --star: #a8832f;   /* the central body */
-  --accent-bg: #ece0c5;       /* a surface tinted with gold */
-  --terracotta: #a94f2c;
   --link: #1b2340;            /* links: ink, underlined with gold */
   --ok: #2f6f45;
   --warn: #8f5c00;
@@ -61,13 +59,11 @@
     --border: #2b3459;
     --accent: #c9a24f;
     --star: #c9a24f;   /* the central body */
-    --accent-bg: #29281f;
     --link: #eef0f7;
     --ok: #6cc48f;
     --warn: #f2a65a;
     --err: #ff8a80;
     --code-bg: #1d2546;
-    --terracotta: #e08a62;
     --meander: #c9a24f;
     --bubble: #232c52;
     --c1: #5a8fdc; --c2: #d9714a; --c3: #2fa185; --c4: #a77fd6; --c5: #98a632;
@@ -87,13 +83,11 @@
   --border: #2b3459;
   --accent: #c9a24f;
   --star: #c9a24f;   /* the central body */
-  --accent-bg: #29281f;
   --link: #eef0f7;
   --ok: #6cc48f;
   --warn: #f2a65a;
   --err: #ff8a80;
   --code-bg: #1d2546;
-  --terracotta: #e08a62;
   --meander: #c9a24f;
   --bubble: #232c52;
   --c1: #5a8fdc; --c2: #d9714a; --c3: #2fa185; --c4: #a77fd6; --c5: #98a632;
@@ -234,7 +228,9 @@ a.card:hover { transform: translateY(-2px); border-color: var(--accent); }
 .docs { display: grid; grid-template-columns: 220px 1fr; gap: 32px; }
 .docs nav { position: sticky; top: 72px; align-self: start; font-size: .93rem; }
 /* contents: a thin rail on the left; the section on screen is marked in gold on the rail (layout.js follows the scroll) */
-.docs nav { border-left: 1px solid var(--border); }
+.docs nav { border-left: 1px solid var(--border); max-height: calc(100vh - 92px); overflow: hidden auto; scrollbar-width: thin; }
+.docs nav .toc-group { display: block; padding: 12px 0 3px 14px; font-size: .78rem; color: var(--muted); }
+.docs nav .toc-group:first-child { padding-top: 0; }
 .docs nav a { display: block; color: var(--ink-soft); text-decoration: none; padding: 5px 0 5px 14px; margin-left: -1px; border-left: 2px solid transparent; transition: color .15s; }   /* the gold mark moves at once: faded, it would ride with the entries that the subsections push */
 .docs nav a:hover { color: var(--accent); }
 .docs nav a[aria-current] { color: var(--ink); border-left-color: var(--accent); }
@@ -440,8 +436,6 @@ main > h2::after, article h2::after, legend::after, .box-title::after {
 .tab { font: inherit; font-size: .88rem; border: 0; background: none; color: var(--ink-soft); border-radius: 999px; padding: 5px 6px; cursor: pointer; white-space: nowrap; }
 .tab:hover { color: var(--accent); }
 .tab.on { background: var(--bubble); color: var(--ink); box-shadow: 0 1px 3px #3b24102a, inset 0 -1px 0 color-mix(in srgb, var(--accent) 70%, transparent); }
-.table-wrap { overflow-x: auto; }
-.table-wrap table { display: table; }
 
 /* ----- Home scene: the workshop by day (light theme), the observatory by night (dark theme) ----- */
 .only-dark { display: none; }
@@ -462,9 +456,6 @@ main:has(.scene-hero) { padding-top: 0; }
 /* the bottom melts into the page, in front of every layer of the picture (the tower's base too) */
 #hero-art::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 70px; z-index: 1; pointer-events: none;
   background: linear-gradient(to bottom, color-mix(in srgb, var(--bg) 0%, transparent), var(--bg)); }
-.scene-hero .pulse { animation: scene-pulse 3.2s ease-in-out infinite; }
-@keyframes scene-pulse { 50% { opacity: .55; } }
-@media (prefers-reduced-motion: reduce) { .scene-hero .pulse { animation: none; } }
 .scene-copy { position: absolute; left: 0; right: 0; margin: 0 auto; max-width: 1280px; padding: 0 32px; }   /* wider than the page: the titles sit out towards the edges */
 .scene-copy h1 { font-family: var(--display); font-weight: 600; line-height: 1.08; letter-spacing: .05em; margin: 4px 0 8px; border: 0; }
 .scene-copy h1 em { font-style: normal; }
@@ -860,7 +851,6 @@ details.sys[open] > summary.system .chev { transform: rotate(90deg); }
 .dialog.gaia .g-more[open] .chev { transform: rotate(90deg); }
 .dialog.gaia .g-help { font-size: .84rem; color: var(--ink-soft); margin: 0 0 6px; line-height: 1.5; }
 .dialog.gaia .field > input { width: 100%; }
-.dialog.gaia .g-two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .dialog.gaia .hint { color: var(--muted); font-size: .8rem; margin-top: 4px; line-height: 1.45; }   /* right under its field */
 .dialog.gaia .g-sum { margin: 14px 0 16px; padding: 9px 12px; border-radius: 8px; background: var(--surface-2); font-size: .9rem; color: var(--ink-soft); }
 .dialog.gaia .g-sum b { color: var(--ink); font-weight: 600; }
@@ -886,7 +876,7 @@ details.sys[open] > summary.system .chev { transform: rotate(90deg); }
 .keep-foot { font-size: .8rem; color: var(--muted); }
 .keep-foot .linkish { font-size: inherit; }
 @media (max-width: 520px) { .keep-row { grid-template-columns: 1fr; gap: 4px; } }
-@media (max-width: 520px) { .dialog.gaia .field { grid-template-columns: 1fr; } .dialog.gaia .g-two { grid-template-columns: 1fr; } }
+@media (max-width: 520px) { .dialog.gaia .field { grid-template-columns: 1fr; } }
 .linkish { border: 0; background: none; padding: 0; font: inherit; color: var(--accent); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }   /* a button that reads as a link */
 @media (min-width: 640px) { .commands td:first-child { white-space: nowrap; } }   /* a command on one line, on a wide screen */
 
@@ -916,7 +906,6 @@ details.sys[open] > summary.system .chev { transform: rotate(90deg); }
 .sel-empty { display: flex; align-items: center; gap: 10px; margin: 2px 0; font-size: .88rem; color: var(--ink-soft); }   /* no family yet: the + and one line */
 .fam { display: grid; grid-template-columns: minmax(0, 1fr); gap: 5px; align-items: center; padding: 6px 8px; margin: 0 -4px 6px; border-radius: 8px;
   border: 1px solid color-mix(in srgb, var(--border) 60%, transparent); }   /* each family a light block; the chosen one keeps its gold bar */
-.fam-main { display: grid; gap: 5px; min-width: 0; }
 .fam-head { display: flex; align-items: center; gap: 8px; min-width: 0; }   /* the name on the left, download and remove on the right */
 .fam-acts { margin-left: auto; display: flex; align-items: center; gap: 6px; }
 .fam-btn { height: 28px; width: 28px; padding: 0; font-size: .8rem; display: flex; align-items: center; justify-content: center; }
@@ -966,9 +955,10 @@ details.sys[open] > summary.system .chev { transform: rotate(90deg); }
 .ctl .pills { margin: 4px 0 2px; }
 .ctl .pill { display: inline-flex; align-items: center; gap: 6px; }
 .ctl .row-btns { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.ctl .sel-btn { display: flex; gap: 6px; }
+.ctl .sel-btn select { flex: 1; width: auto; }
+.ctl .sel-btn .btn { flex: none; padding: 5px 9px; font-size: .85rem; }
 .ctl .row-btns .btn { padding: 5px 12px; font-size: .85rem; }
-.ctl .row-btns .btn.small-btn { padding: 3px 10px; font-size: .8rem; }
-.ctl .formula-show { font-family: var(--mono); font-size: .78rem; color: var(--muted); overflow-wrap: anywhere; white-space: pre-wrap; margin: -2px 0 4px; }
 .msg[hidden] { display: none; }
 .plot-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 2px 0 4px; min-height: 26px; }
 .plot-head .panel-title { margin: 0; }
@@ -1066,7 +1056,7 @@ textarea.fml { font-family: var(--mono); font-size: .84rem; width: 100%; }
 .ptyp table { max-width: 560px; }
 /* Prepare: the prior on the distance, above those on the masses */
 .dist-prior { margin-bottom: 0; }
-.dist-prior[hidden] { display: none; }
+.dist-prior[hidden], #priors > .prior[hidden] { display: none; }
 .dist-prior .dist-hint { margin: 0; }   /* as the legend under the table of First guess */
 .prior-add { display: flex; align-items: center; gap: 14px; margin-top: 12px; }
 .prior-add #addprior, .prior-add #addorbit { margin-top: 0; }
@@ -1080,7 +1070,7 @@ textarea.fml { font-family: var(--mono); font-size: .84rem; width: 100%; }
 
 /* Docs: the trees of the choice of the parametrisation (angles, scale) */
 .ptree { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; margin: 1em 0; font-size: .93rem; }
-.ptree-title { margin: 0 0 .5em; font-weight: 600; color: var(--accent); }
+.ptree-title { margin: 0 0 .5em; font-weight: 600; color: var(--ink); }
 .ptree ul { list-style: none; margin: 0; padding: 0; }
 .ptree ul ul { margin-left: .45em; padding-left: 1em; border-left: 1px solid var(--border); }
 .ptree li { position: relative; margin: .35em 0; }
@@ -1121,8 +1111,6 @@ details.weigh[open] > summary .chev { transform: rotate(90deg); }
 .uq-d { font-size: .82rem; color: var(--ink-soft); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .uq.off { opacity: .5; }   /* a quantity of the user's that this run cannot compute (another number of orbits) */
 .uq-foot { display: flex; align-items: center; gap: 10px; }
-.ro-name { padding-top: 6px; }
-.ro-name code { font-family: var(--mono); font-size: .8rem; color: var(--muted); margin-left: 6px; }
 .uq-f { font-family: var(--mono); font-size: .8rem; color: var(--ink-soft); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .uq-foot { margin: 0 0 6px; }   /* the + and the restore */
 /* 2D histogram: one correlation per line, the values one under the other */
@@ -1141,7 +1129,6 @@ details.weigh[open] > summary .chev { transform: rotate(90deg); }
 .uq.fixed { cursor: default; background: var(--surface); }   /* Oracle's derived quantities: shown, not changed */
 .uq.fixed:hover { border-color: var(--border); }
 .uq-list .ctl-sub { margin: 2px 0 0; }
-.uq-list .uq-sec { margin-top: 10px; }
 .dialog.cond.wide { width: min(820px, calc(100vw - 32px)); max-width: min(820px, calc(100vw - 32px)); }   /* the formulas: room for them on one line */
 .uq-d .u { color: var(--muted); }
 .uq-name .unit { display: block; color: var(--muted); font-size: .78rem; font-style: italic; }   /* the unit below the name, as in the forms of Prepare */
@@ -1196,3 +1183,33 @@ details.weigh[open] > summary .chev { transform: rotate(90deg); }
 @keyframes update-run { from { transform: translateX(-100%); } to { transform: translateX(290%); } }
 @keyframes update-pulse { 50% { opacity: .35; } }
 @media (prefers-reduced-motion: reduce) { .update-panel .fill { animation-duration: 6s; } .update[data-state="running"] .update-btn::before { animation: none; } }
+
+/* Analyze: the progress of the reading */
+#progress { margin-top: 20px; }
+
+/* On paper: the text, without what is only for the screen */
+@media print {
+  .site-header, .site-footer, .docs nav, .tool, .theme-toggle { display: none !important; }
+  .docs { display: block; }
+  .docs article { max-width: none; }
+  pre { white-space: pre-wrap; }
+  h2, h3, h4 { break-after: avoid; }
+  table, pre { break-inside: avoid; }
+}
+
+/* Docs: formulas (MathML), code to copy, tables */
+math { font-family: "STIX Two Math", "Cambria Math", "Latin Modern Math", "Noto Sans Math", math; font-size: 1.08em; }
+.docs .eq { margin: .9em 0 1.1em; overflow: auto hidden; padding: 2px 0; }
+pre.sh { padding: 8px 8px 8px 16px; }
+pre.sh code { display: grid; grid-template-columns: max-content 1fr auto; }
+pre.sh .ln { display: grid; grid-template-columns: subgrid; grid-column: 1 / -1; align-items: center; min-height: 30px; border-radius: 4px; }
+pre.sh .cmd { white-space: pre; }
+pre.sh .cm { padding-left: 56px; color: var(--muted); font-family: var(--sans); white-space: normal; user-select: none; -webkit-user-select: none; }
+pre.file { position: relative; }
+.docs .copy { width: 28px; height: 26px; padding: 0; border: 0; border-radius: 4px; background: none; color: var(--muted); cursor: pointer; opacity: .55; }
+.docs .copy:hover, .docs .copy:focus-visible { opacity: 1; color: var(--ink); }
+.docs .copy svg { width: 14px; height: 14px; display: block; margin: auto; fill: none; stroke: currentColor; stroke-width: 1.4; }
+.docs pre.file .copy { position: absolute; top: 8px; right: 8px; background: var(--code-bg); }
+.docs .nw { white-space: nowrap; }
+.docs td > div + div { margin-top: 8px; }
+.docs table.fixed { display: table; table-layout: fixed; }   /* columns of given widths */

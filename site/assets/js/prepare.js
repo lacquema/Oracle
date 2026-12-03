@@ -5,7 +5,7 @@
   const $ = (id) => document.getElementById(id);
   const form = $('form');
   const ORBIT_COLS = [
-    ['mass', 'm'], ['a', 'a'], ['e', 'e'], ['i', 'i'], ['Omega', 'Ω'], ['omega', 'ω'], ['tp', 'tp'], ['beta', 'β'],
+    ['mass', 'm'], ['a', 'a'], ['e', 'e'], ['i', 'i'], ['Omega', 'Ω'], ['omega', 'ω'], ['tp', 'tp'],
   ];
   const PRIOR_LAWS = [['normal', 'Normal'], ['lognormal', 'Log-normal'], ['uniform', 'Uniform'], ['fixed', 'Fixed']];
   const STORE_KEY = 'oracle-prepare-v1';
@@ -126,9 +126,11 @@
   const NEED = {
     dist: ['Relative astrometry alone does not measure the distance.', 'the distance'],
     mass: ['The data of the central body alone do not fix the masses.', 'a prior on a mass'],
+    flux: ['Gaia measures the photocenter, which depends on the light of the companion.', 'the flux of companion 1'],
   };
   const needText = (k) => {
     if (k === 'dist') return `A needed prior is missing. ${NEED.dist[0]} Add one in Priors, on the distance or on ${hasFlag('t_starrv') ? 'any mass' : 'the total mass'}.`;
+    if (k === 'flux') return `A needed prior is missing. ${NEED.flux[0]} Add one in Priors, on the flux of companion 1 (0 if it is dark).`;
     return `A needed prior is missing. ${NEED.mass[0]} Add one in Priors, ${hasFlag('t_gaia')
       ? 'on any mass, the central mass, a companion or the total mass.'
       : 'on the central mass. One on a companion or on the total mass would also do, but leaves the central mass free with the inclination, which radial velocities do not see.'}`;
@@ -152,7 +154,7 @@
     const ts = goodFiles().flatMap((f) => kept(f).map((r) => r.mjd));
     return ts.length ? (Math.min(...ts) + Math.max(...ts)) / 2 : null;
   }
-  const optField = (k, label, show) => `<div class="field"${show ? ` data-show="${show}"` : ''}><label>${label}</label><input type="text"${k === 'rvv0' ? '' : ' inputmode="decimal"'} data-opt="${k}" value="${opts[k]}"></div>`;
+  const optField = (k, label, show) => `<div class="field"${show ? ` data-show="${show}"` : ''}><label>${label}</label><input type="text"${k === 'rvv0' ? '' : ' inputmode="decimal"'} data-opt="${k}" aria-label="${label.replace(/<.*>/, '').trim()}" value="${Oracle.esc(opts[k] ?? '')}"></div>`;
   const optCheck = (k, label) => `<div class="checks"><label><input type="checkbox" data-opt="${k}"${opts[k] ? ' checked' : ''}> ${label}</label></div>`;
   function typeOptions(t) {                                           // the settings that belong to one type of data
     if (t.key === 'absolute_rv') return optCheck('rvjit', 'Fit a jitter') + optField('rvv0', 'First guess of the offset <span class="unit">km/s</span>') + optField('rvjit0', 'First guess of the jitter <span class="unit">km/s</span>', 'rvjit');
@@ -209,7 +211,7 @@
         ${f.hasIns && ins.length > 1 ? `<div class="keep-row"><span>Instruments</span><div class="pills">${ins.map(([x, n]) => pill(!sel.offIns.includes(x), `data-ins="${esc(x)}"`, x || 'none given', n)).join('')}</div></div>` : ''}
         <div class="keep-row"><span>Dates<span class="unit">MJD</span></span><div class="range dates">${dateIn('from', sel.from, fmt1(f.span[0]))}<span>–</span>${dateIn('to', sel.to, fmt1(f.span[1]))}</div></div>
         ${off.length ? `<div class="keep-row"><span>Left out<span class="unit">MJD</span></span><div class="outlist">${outDates(off, comps.length > 1)}</div></div>` : ''}
-        <div class="keep-foot">Click a measurement in the plot to leave it out, or take it back.${k.length < f.rows.length ? ' <button type="button" class="linkish" data-all>Keep all</button>' : ''}</div>
+        ${k.length < f.rows.length ? '<div class="keep-foot"><button type="button" class="linkish" data-all>Keep all</button></div>' : ''}
       </div>
     </details>`;
   }
@@ -286,7 +288,7 @@
       $('plot-new').addEventListener('click', () => showPlot(true));
     }
   }
-  const esc = (x) => String(x).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+  const esc = Oracle.esc;
   function saveFiles() {
     try { sessionStorage.setItem(FILES_KEY, JSON.stringify(files.map((f) => ({ name: f.name, text: f.text, from: f.from, sel: f.sel })))); }
     catch (e) { /* private mode, or files too big to keep: they are read again next time */ }
@@ -320,7 +322,14 @@
     }
     return readFile(name, text);
   }
+  // a file that cannot be read (a folder dropped, a file gone) is said, the others are taken
   async function addFiles(list) {
+    const bad = [], ok = [];
+    for (const f of [...list]) { try { await f.slice(0, 1).arrayBuffer(); ok.push(f); } catch (e) { bad.push(f.name); } }
+    try { if (ok.length) await takeFiles(ok); } catch (e) { bad.push(e.message); }
+    if (bad.length) $('open-note').innerHTML = `<p class="msg err">${ICON('invalide')}<span>${esc(andList(bad))} cannot be read. Choose files, not a folder.</span></p>`;
+  }
+  async function takeFiles(list) {
     list = [...list];                                                 // a copy: the picker empties its list right after the call
     const tomls = list.filter((f) => /\.toml$/i.test(f.name));
     if (tomls.length) { list = list.filter((f) => !tomls.includes(f)); await openToml(tomls[tomls.length - 1], list.map((f) => f.name)); }
@@ -483,30 +492,30 @@
   };
   const unseenText = (ks) => `${ks.length > 1 ? `Companions ${andList(ks)} have` : `Companion ${ks[0]} has`} no measurements (no file gives the index ${andList(ks)}), so the quick fit cannot find ${ks.length > 1 ? 'their orbits' : 'its orbit'}. Give ${ks.length > 1 ? 'them' : 'it'} in First guess, or number the companions of the data from 1.`;
   const nOrb = () => Math.min(5, Math.max(/^[1-5]$/.test($('norb').value.trim()) ? +$('norb').value.trim() : 0, dataOrbits(), 1));   // always one orbit at least
-  let orbitCache = [], drawnN = 0, priorsN = 0;   // the values of the rows hidden for now (to come back), the number of orbits drawn in the table and in the menus of the priors
+  let orbitCache = [], drawnN = 0, priorsN = '';   // the values of the rows hidden for now (to come back), the number of orbits drawn in the table and in the menus of the priors
   function renderOrbits(values) {
     const n = nOrb();
-    // the values of the table, those of hidden columns too (beta before the Gaia data are given), and of hidden rows
+    // the values of the table, and those of hidden rows
     const cur = readOrbits().map((o, j) => ({ ...(orbitCache[j] || {}), ...o }));
     const old = values || cur.concat(orbitCache.slice(cur.length));
     orbitCache = old;
     const nd = Math.max(1, dataOrbits());                               // the orbits that cannot be removed
     drawnN = n;
     $('orbit-add').hidden = !n || n >= 5;
-    const gaia = hasFlag('t_gaia');
-    const cols = ORBIT_COLS.filter(([k]) => k !== 'beta' || gaia);
+    const cols = ORBIT_COLS;
+    const LABELS = { a: univ() ? 'q' : 'a' };
     const unit = { a: 'au', i: '°', Omega: '°', omega: '°', tp: 'MJD' };   // under each symbol (HTML); the masses have theirs beside
     // the title m over the box of the mass only, its unit beside it in a menu of its own
     let html = '<tr><th></th>' + cols.map(([k, l]) => (k === 'mass' ? '<th class="m-col"><div class="mcell"><span>m<span class="u">&nbsp;</span></span><span></span></div></th>'
       : `<th>${k === 'a' && univ() ? 'q' : l}<span class="u">${unit[k] || '&nbsp;'}</span></th>`)).join('') + (n > nd ? '<th class="o-del"></th>' : '') + '</tr>';
     for (let j = 0; j < n; j++) {
       html += `<tr><td><span class="onum">${j + 1}</span></td>` + cols.map(([k]) => {
-        const v = old[j] && old[j][k] !== undefined ? old[j][k] : '';   // beta too: no 0 by default, to be given for each companion
+        const v = old[j] && old[j][k] !== undefined ? old[j][k] : '';
         if (k === 'mass') {
           const u = (old[j] && old[j].unit) || 'Mjup';
-          return `<td><div class="mcell"><input type="text" inputmode="decimal" data-orbit="${j}" data-key="mass" value="${v}"><select data-orbit="${j}" data-key="unit" aria-label="Unit of the mass of orbit ${j + 1}"><option${u === 'Mjup' ? ' selected' : ''}>Mjup</option><option${u === 'Msun' ? ' selected' : ''}>Msun</option></select></div></td>`;
+          return `<td><div class="mcell"><input type="text" inputmode="decimal" data-orbit="${j}" data-key="mass" aria-label="Mass of orbit ${j + 1}" value="${esc(v)}"><select data-orbit="${j}" data-key="unit" aria-label="Unit of the mass of orbit ${j + 1}"><option${u === 'Mjup' ? ' selected' : ''}>Mjup</option><option${u === 'Msun' ? ' selected' : ''}>Msun</option></select></div></td>`;
         }
-        return `<td><input type="text" inputmode="decimal" data-orbit="${j}" data-key="${k}" value="${v}"></td>`;
+        return `<td><input type="text" inputmode="decimal" data-orbit="${j}" data-key="${k}" aria-label="${LABELS[k] || k} of orbit ${j + 1}" value="${esc(v)}"></td>`;
       }).join('') + (n > nd ? `<td class="o-del">${j === n - 1 ? `<button class="btn" type="button" data-del-orbit title="Remove this orbit" aria-label="Remove orbit ${j + 1}"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 4.5 L11.5 11.5 M11.5 4.5 L4.5 11.5"/></svg></button>` : ''}</td>` : '') + '</tr>';
     }
     $('orbits').innerHTML = html;
@@ -538,9 +547,12 @@
     if (target === 'custom') return custom;
     const k = +target.slice(1); return Array.from({ length: n }, (_, j) => (j === k ? 1 : 0)).join(' ');
   }
-  // what a prior bears on, in the menu of every prior: the masses, and the distance (one prior on it at most)
+  // the flux fraction β of a companion in the light that Gaia sees (its photocenter), with Gaia data: 'b1', 'b2'...
+  const isFlux = (t) => /^b\d$/.test(t || '');
+  // what a prior bears on, in the menu of every prior: the masses, the distance (one prior on it at most), and the fluxes
   const targetOpts = (n, sel) => [['m0', 'Central mass (m₀)']].concat(Array.from({ length: n - 1 }, (_, j) => ['m' + (j + 1), `Companion ${j + 1} (m${SUB[j + 1]})`]),
-    [['total', 'Total mass (Σ mₖ)'], ['custom', 'Custom combination (Σ cₖ mₖ)'], ['dist', 'Distance']])
+    [['total', 'Total mass (Σ mₖ)'], ['custom', 'Custom combination (Σ cₖ mₖ)'], ['dist', 'Distance']],
+    hasFlag('t_gaia') || isFlux(sel) ? Array.from({ length: n - 1 }, (_, j) => ['b' + (j + 1), `Flux of companion ${j + 1} (β${SUB[j + 1]})`]) : [])
     .map(([v, l]) => `<option value="${v}"${v === sel ? ' selected' : ''}${v === 'dist' && sel !== 'dist' && distOn() ? ' disabled' : ''}>${l}</option>`).join('');
   // one prior per quantity: in every menu, what another prior bears on is disabled (a custom combination stays free,
   // checked below when it gives the same quantity as another prior)
@@ -555,45 +567,73 @@
   // the first quantity free of a prior: the central mass, a companion, the total mass, else a custom combination
   const freeTarget = () => {
     const used = new Set([...document.querySelectorAll('#priors .prior .p-target')].map((x) => x.value));
+    if (hasFlag('t_gaia') && !used.has('b1')) return 'b1';              // needed
     return ['m0', ...Array.from({ length: nMasses() - 1 }, (_, j) => 'm' + (j + 1)), 'total'].find((v) => !used.has(v)) || 'custom';
   };
   // a prior turned to the distance takes the row of the distance, and the distance turned to a mass a row of the masses
   function toDistance() { $('dprior').checked = true; $('dlaw').value = 'normal'; update(); scheduleFit(); $('dist').focus(); }
   function addPrior(p) {
     p = p || { target: freeTarget(), law: 'normal', p1: '', p2: '', unit: 'Msun' };
+    if (isFlux(p.target)) p = { ...p, law: 'fixed' };
     const n = nMasses(), target = p.target || targetOf(p.coefs, n);
     const row = document.createElement('div');
     row.className = 'prior';
     const c = (p.coefs || '').split(/[\s,]+/).filter(Boolean);
     row.innerHTML = `
       <div class="prior-on"><label>Prior on</label>
-        <div class="p-on"><select class="p-target">${targetOpts(n, target)}</select>
+        <div class="p-on"><select class="p-target" aria-label="What the prior bears on">${targetOpts(n, target)}</select>
         <button class="btn p-del" type="button" title="Remove this prior" aria-label="Remove this prior">✕</button></div></div>
-      <div class="prior-coefs">${Array.from({ length: n }, (_, j) => `<label><span>c${SUB[j]}</span><input type="text" class="p-c" value="${c[j] !== undefined ? c[j] : (j === 0 ? 1 : 0)}"></label>`).join('')}</div>
+      <div class="prior-coefs">${Array.from({ length: n }, (_, j) => `<label><span>c${SUB[j]}</span><input type="text" class="p-c" value="${esc(c[j] !== undefined ? c[j] : (j === 0 ? 1 : 0))}"></label>`).join('')}</div>
       <div class="prior-law">
         <label><span>Law</span><select class="p-law">${PRIOR_LAWS.map(([v, l]) => `<option value="${v}"${v === p.law ? ' selected' : ''}>${l}</option>`).join('')}</select></label>
-        <label><span class="p-1-name">Mean</span><input type="text" inputmode="decimal" class="p-1" value="${p.p1}"></label>
-        <label><span class="p-2-name">σ</span><input type="text" inputmode="decimal" class="p-2" value="${p.p2}"></label>
+        <label><span class="p-1-name">Mean</span><input type="text" inputmode="decimal" class="p-1" value="${esc(p.p1)}"></label>
+        <label><span class="p-2-name">σ</span><input type="text" inputmode="decimal" class="p-2" value="${esc(p.p2)}"></label>
         <label><span>Unit</span><select class="p-unit"><option value="Msun"${p.unit === 'Msun' ? ' selected' : ''}>Msun</option><option value="Mjup"${p.unit === 'Mjup' ? ' selected' : ''}>Mjup</option></select></label>
       </div>`;
-    const showCoefs = () => { row.querySelector('.prior-coefs').hidden = row.querySelector('.p-target').value !== 'custom'; };
+    let was = target;
+    const showCoefs = () => {
+      const t = row.querySelector('.p-target').value;
+      row.querySelector('.prior-coefs').hidden = t !== 'custom';
+      if (isFlux(t) !== isFlux(was)) { row.querySelector('.p-1').value = ''; row.querySelector('.p-2').value = ''; row.querySelector('.p-law').value = isFlux(t) ? 'fixed' : 'normal'; }   // another kind of quantity
+      was = t;
+      labelPrior(row);
+    };
     row.querySelector('.p-del').addEventListener('click', () => { row.remove(); update(); scheduleFit(); });
     row.querySelector('.p-law').addEventListener('change', () => labelPrior(row));
     row.querySelector('.p-target').addEventListener('change', (e) => {
       if (e.target.value === 'dist') { row.remove(); toDistance(); return; }
       showCoefs(); update();
     });
-    labelPrior(row); showCoefs();
+    showCoefs();
     $('priors').append(row);
   }
   function labelPrior(row) {
+    const t = row.querySelector('.p-target').value, flux = isFlux(t);
+    [...row.querySelectorAll('.p-law option')].forEach((o) => { o.disabled = flux && o.value !== 'fixed'; });   // a flux fraction is fixed, for now
+    row.querySelector('.p-unit').closest('label').style.visibility = flux ? 'hidden' : '';   // it has no unit
+    row.hidden = flux && !hasFlag('t_gaia');                         // kept, for when the Gaia data come back
     const law = row.querySelector('.p-law').value;
     const [a, b] = { normal: ['Mean', 'σ'], lognormal: ['Mean', 'σ'], uniform: ['Min', 'Max'], fixed: ['Value', ''] }[law];
     row.querySelector('.p-1-name').textContent = a;                  // the names above the boxes follow the law
     row.querySelector('.p-2-name').innerHTML = b || '&nbsp;';
     row.querySelector('.p-2').disabled = law === 'fixed';
   }
-  function readPriors() {
+  const readPriors = () => readAllPriors().filter((p) => !isFlux(p.target));   // on the masses
+  const readFlux = () => readAllPriors().filter((p) => isFlux(p.target)).map((p) => ({ target: p.target, law: p.law, p1: p.p1 }));
+  // the flux fractions, companion 1 first: 0 where none is given; null while that of companion 1, needed, is missing; 'bad' when they cannot be
+  function fluxes() {
+    const out = Array(nOrb()).fill(0);
+    let one = false;
+    for (const p of readFlux()) {
+      const k = +p.target.slice(1), v = num(p.p1);
+      if (k > out.length) continue;
+      if (v === null) continue;                                       // a row still empty
+      if (v < 0 || v >= 1) return 'bad';
+      out[k - 1] = v; if (k === 1) one = true;
+    }
+    return !one ? null : out.reduce((a, b) => a + b, 0) < 1 ? out : 'bad';
+  }
+  function readAllPriors() {
     const n = nMasses();
     return [...document.querySelectorAll('#priors .prior')].map((r) => {
       const target = r.querySelector('.p-target').value;
@@ -607,9 +647,10 @@
       };
     });
   }
-  function renderPriors() {                                           // when the number of orbits changes
-    priorsN = nOrb();
-    const ps = readPriors().map((p) => (p.target === 'custom' ? p : { ...p, coefs: undefined }));
+  const priorsKey = () => `${nOrb()} ${hasFlag('t_gaia')}`;            // what the menus of the priors depend on
+  function renderPriors() {                                           // when the number of orbits changes, or Gaia data come or go
+    priorsN = priorsKey();
+    const ps = readAllPriors().filter((p) => !isFlux(p.target) || +p.target.slice(1) <= nOrb()).map((p) => (p.target === 'custom' ? p : { ...p, coefs: undefined }));
     $('priors').innerHTML = '';
     ps.forEach((p) => addPrior(p.target === 'custom' ? { ...p, target: undefined, coefs: p.coefs.split(' ').concat(Array(6).fill('0')).slice(0, nMasses()).join(' ') } : p));
   }
@@ -684,7 +725,6 @@
       kv('Omega', tomlNum(o.Omega), 'deg');
       kv('omega', tomlNum(o.omega), 'deg');
       kv('tp', tomlNum(o.tp), 'MJD');
-      if (s.t_gaia) kv('beta', tomlNum(o.beta));
     });
     if (s.dprior) {                                                  // the prior on the distance (docs, The distance)
       L.push('', '[priors.distance]');
@@ -706,6 +746,12 @@
       else { kv('mean', tomlNum(p.p1)); kv('sigma', tomlNum(p.p2)); }
       kv('unit', tomlStr(p.unit));
     });
+    // the flux fractions: source, the index of the Gaia measurements; body, the companion whose light it holds
+    if (s.t_gaia) s.flux.filter((p) => num(p.p1) !== null).forEach((p) => {
+      L.push('', '[[priors.flux]]', 'source = 0', `body = ${p.target.slice(1)}`);
+      kv('law', tomlStr('fixed'));
+      kv('value', tomlNum(p.p1));
+    });
     return L.join('\n') + '\n';
   }
 
@@ -719,6 +765,8 @@
     else if (!files.length) err('Give at least one data file.');
     const bad = files.filter((f) => f.errors.length || f.dup).length;
     if (bad) err(`${bad} data file${bad > 1 ? 's have' : ' has'} errors.`);
+    const odd = goodFiles().filter((f) => !/^[A-Za-z0-9][A-Za-z0-9 ._+()-]*$/.test(f.name));   // as oracle serve takes them (serve.py, SAFE)
+    if (odd.length) warn(`Rename ${andList(odd.map((f) => `<code>${esc(f.name)}</code>`))} to run from this page. A file name starts with a letter or a digit, then takes letters without accent, digits, spaces, and . _ + ( ) -.`);
     const none = goodFiles().filter((f) => !f.errors.length && f.n && !kept(f).length);
     if (none.length) err(`Nothing is kept of ${andList(none.map((f) => `<code>${esc(f.name)}</code>`))}. Keep some of its measurements, or remove it.`);
     const ins = rvInstruments();
@@ -729,7 +777,8 @@
     const norbOk = nOrb() >= 1;
     // what the data cannot give, asked first, and the values that the quick fit gives once it is there
     const massMissing = starOnly() && !s.priors.some((p) => num(p.p1) !== null);   // the prior on a mass, needed, not given yet
-    const wants = [distCase() === 'rel' && !s.dprior && NEED.dist[1], massMissing && NEED.mass[1]].filter(Boolean);
+    const b1 = s.flux.find((p) => p.target === 'b1'), fluxMissing = s.t_gaia && (!b1 || num(b1.p1) === null);
+    const wants = [distCase() === 'rel' && !s.dprior && NEED.dist[1], massMissing && NEED.mass[1], fluxMissing && NEED.flux[1]].filter(Boolean);
     const blind = unseen().length > 0;                                 // a companion that nothing measures: the quick fit waits (its message says why)
     const FILLS = ` The quick fit fills it${wants.length ? ` once the needed prior${wants.length > 1 ? 's are' : ' is'} given` : ''}.`;
     // a prior that the run cannot do without is asked here, above the parameter file, with the ones that would do
@@ -743,14 +792,23 @@
     if (massMissing) {
       err(needText('mass'));
     }
+    if (fluxMissing) err(needText('flux'));
+    if (s.t_gaia) {
+      s.flux.forEach((p) => {
+        const v = num(p.p1), name = `Prior on the flux of companion ${p.target.slice(1)}`;
+        if (v === null) { if (p !== b1) err(`${name}: give the value, or remove it.`); }
+        else if (v < 0 || v >= 1) err(`${name}: β must be between 0 and 1.`);
+      });
+      if (s.flux.reduce((a, p) => a + (num(p.p1) || 0), 0) >= 1) err('The flux fractions β add up to 1 or more, which leaves no light to the central body.');
+    }
     if (measured(s.distcase)) {                                       // fitted, from its first guess
       if (num(s.plx) === null) err(wants.length ? 'Give the parallax in First guess.' + FILLS : 'The parallax comes from the quick fit. Wait for it, or give it in First guess.');
       else if (num(s.plx) <= 0) err('The parallax must be above 0.');
     }
     if (num(s.m0) === null) { if (!massMissing) err('Give the central mass in First guess, or a prior on it.' + (wants.length ? FILLS : '')); }   // else asked above, with the prior
     else if (num(s.m0) <= 0) err('The central mass must be above 0.');
-    if (!(int(s.precision) && +s.precision >= 1 && +s.precision <= 12)) err('The precision is a whole number from 1 to 12.');
-    if (!(int(s.threads) && +s.threads >= 1)) err('The number of threads is a whole number, 1 or more.');
+    if (!(int(s.precision) && +s.precision >= 1 && +s.precision <= 15)) err('The precision is a whole number from 1 to 15.');
+    if (!(int(s.threads) && +s.threads >= 1 && +s.threads <= 4096)) err('The number of threads is a whole number from 1 to 4096.');
     if (!(int(s.models) && +s.models >= 800 && +s.models <= 1e7)) err('The sample size is a whole number from 800 to 10000000.');
     if (s.variables === 'universal' && !(num(s.emax) < 1)) {          // unbound orbits allowed: their prior
       if (!(num(s.flyeps) > 0 && num(s.flyeps) <= 1)) err('The encounter rate of the unbound orbits is a number above 0, at most 1.');
@@ -780,8 +838,6 @@
       const e = num(o.e);
       if (e !== null && e < 0) err(`Orbit ${j + 1}: negative <em>e</em>.`);
       if (e !== null && e >= 1 && s.variables === 'elliptic') err(`Orbit ${j + 1}: <em>e</em> ≥ 1 needs universal variables.`);
-      if (s.t_gaia && String(o.beta ?? '').trim() === '') err(`Orbit ${j + 1}: give β, the fraction of the light in the G band that comes from the companion (0 for a dark companion).`);
-      else if (s.t_gaia && (num(o.beta) === null || num(o.beta) < 0 || num(o.beta) >= 1)) err(`Orbit ${j + 1}: β must be between 0 and 1.`);
       // oracle run needs the seven values of each orbit to start from, whatever the method
       const missingKeys = ['mass', 'a', 'e', 'i', 'Omega', 'omega', 'tp'].filter((k) => num(o[k]) === null);
       if (missingKeys.length === 1 && missingKeys[0] === 'mass' && QF && !QF.freeM0 && !QF.starOnly) {
@@ -829,7 +885,7 @@
     // (impose only what is needed, warn otherwise)
     if (QF && QF.weigh && QF.weigh.loose) {
       const loose = QF.weigh.m.map((x, k) => [k, x]).filter(([, x]) => !(x <= SPLIT_LOOSE));
-      const some = loose.filter(([, x]) => x < 0.7).map(([k, x]) => `m${SUB[k]} to ±${Math.round(100 * x)} %`);
+      const some = loose.filter(([, x]) => x < 0.7).map(([k, x]) => `m${SUB[k]} to ±${Math.round(100 * x)}%`);
       const none = loose.filter(([, x]) => !(x < 0.7)).map(([k]) => `m${SUB[k]}`);
       const said = [some.length && `gives ${andList(some)}`, none.length && `hardly weighs ${andList(none)}`].filter(Boolean).join(', and ');
       if (loose.length) warn(`The relative data weigh the mass inside each orbit, and each body only through the difference of two of these or through the pull of the companions on the central body. The quick fit ${said}, so the run may converge slowly. A prior on ${loose.length > 1 ? 'these masses' : 'this mass'}, or data of the central body (its radial velocities, Gaia), would fix ${loose.length > 1 ? 'them' : 'it'}.`);
@@ -895,11 +951,10 @@
     const data = { astro: [], rvStar: [], rvRel: [], gaia: [] };
     goodFiles().filter((f) => !f.errors.length).forEach((f) => kept(f).forEach((r) => {
       if (f.type.key === 'relative_astrometry') {
-        if (f.type.fmt === 'radec') data.astro.push({ k: r.index, t: r.mjd, x: r.dec_mas, y: r.ra_mas, sx: r.ddec_mas, sy: r.dra_mas });
+        if (f.type.fmt === 'radec') data.astro.push({ k: r.index, t: r.mjd, x: r.dec_mas, y: r.ra_mas, sx: r.ddec_mas, sy: r.dra_mas, rho: r.corr || 0 });
         else {
-          const pa = r.pa_deg * Math.PI / 180, dpa = r.dpa_deg * Math.PI / 180;
-          data.astro.push({ k: r.index, t: r.mjd, x: r.sep_mas * Math.cos(pa), y: r.sep_mas * Math.sin(pa),
-            sx: Math.hypot(Math.cos(pa) * r.dsep_mas, r.sep_mas * Math.sin(pa) * dpa), sy: Math.hypot(Math.sin(pa) * r.dsep_mas, r.sep_mas * Math.cos(pa) * dpa) });
+          const p = Oracle.polar.to(r.sep_mas, r.pa_deg * Math.PI / 180, r.dsep_mas, r.dpa_deg * Math.PI / 180, r.corr || 0);
+          data.astro.push({ k: r.index, t: r.mjd, x: p.n, y: p.e, sx: p.sn, sy: p.se, rho: p.rho });
         }
       } else if (f.type.key === 'absolute_rv') data.rvStar.push({ t: r.mjd, v: r.rv_kms, s: r.drv_kms });
       else if (f.type.key === 'relative_rv') data.rvRel.push({ k: r.index, t: r.mjd, v: r.rv_rel_kms, s: r.drv_rel_kms });
@@ -911,7 +966,7 @@
   function progress(f, label) {
     $('qf-state').hidden = false;
     $('qf-label').textContent = label + '…';
-    $('qf-pct').textContent = Math.round(100 * f) + ' %';
+    $('qf-pct').textContent = Math.round(100 * f) + '%';
     $('qf-bar').style.width = (100 * f).toFixed(1) + '%';
   }
   // the priors on the masses, as the run reads them (in Msun), for the quick fit to use the same knowledge (complete ones only)
@@ -919,7 +974,7 @@
     return readPriors().map((q) => {
       const f = q.unit === 'Mjup' ? 1 / OracleQuickFit.MJUP_PER_MSUN : 1, a = num(q.p1), b = num(q.p2), c = String(q.coefs).trim().split(/\s+/).map(Number);
       return { c, law: q.law, a: a === null ? NaN : a * f, b: b === null ? NaN : b * f };
-    }).filter((q) => q.c.every(Number.isFinite) && q.c.some((x) => x) && Number.isFinite(q.a) && q.a > 0
+    }).filter((q) => q.c.every(Number.isFinite) && q.c.some((x) => x) && Number.isFinite(q.a) && (q.law === 'uniform' ? q.a >= 0 : q.a > 0)
       && (q.law === 'fixed' || (Number.isFinite(q.b) && q.b > 0 && (q.law !== 'uniform' || q.b > q.a))));
   }
   // what the quick fit is given, as one key: a change elsewhere (a distance that no model uses, a prior still empty,
@@ -934,7 +989,7 @@
     const typedPlx = opts.typed.includes('plx') && num($('plx').value) > 0 ? num($('plx').value) : null;
     const d = dc === 'rel' ? (law ? [distPc(), law] : null) : measured(dc) ? [typedPlx, law] : null;   // as runFit reads the distance
     const m0 = opts.typed.includes('m0') && num($('m0').value) > 0 ? num($('m0').value) : null;
-    return JSON.stringify([gather(), nOrb(), dc, d, m0, $('pmin').value, $('pmax').value, $('emax').value, usablePriors()]);
+    return JSON.stringify([gather(), nOrb(), dc, d, m0, univ(), $('pmin').value, $('pmax').value, $('emax').value, usablePriors(), hasFlag('t_gaia') ? fluxes() : null, hasFlag('t_gaia') && opts.gaiajit, hasFlag('t_starrv') && opts.rvjit]);
   }
   function runFit() {
     const key = fitKey();
@@ -956,8 +1011,13 @@
     // a prior on the distance counts once complete (a value, and its sigma for a normal law), as a prior on a mass
     const dist = needDist ? (law ? distPc() : null) : measured(dc) ? (typedPlx ? 1000 / typedPlx : law ? 1000 / law.mean : null) : null;
     const m0 = opts.typed.includes('m0') && num($('m0').value) > 0 ? num($('m0').value) : null;   // only a central mass you typed
-    const needs = [needDist && !dist && 'dist', starOnly() && !massPriors.length && m0 === null && 'mass'].filter(Boolean);
+    const needs = [needDist && !dist && 'dist', starOnly() && !massPriors.length && m0 === null && 'mass', data.gaia.length && !fluxes() && 'flux'].filter(Boolean), badFlux = data.gaia.length && fluxes() === 'bad';
     const blind = unseen();
+    if (badFlux && !needs.length && !over) {
+      $('qf-state').hidden = true; lastQF = null;
+      $('qf-done').innerHTML = `<p class="msg warn">${ICON('attention')}<span>The flux fractions β are between 0 and 1, and add up to less than 1. The quick fit waits for it.</span></p>`;
+      forgetFit(); return;
+    }
     if (blind.length && !needs.length && !over) {
       $('qf-state').hidden = true; lastQF = null;
       $('qf-done').innerHTML = `<p class="msg warn">${ICON('attention')}<span>${unseenText(blind)}</span></p>`;
@@ -969,8 +1029,9 @@
       forgetFit(); return;
     }
     const ts = [].concat(data.astro, data.rvStar, data.rvRel, data.gaia).map((x) => x.t);
-    const opt = { ncomp, dist, m0, t0: (Math.min(...ts) + Math.max(...ts)) / 2, plxPrior: measured(dc) || needDist ? law : null, scale: dc === 'relmass',
-      pmin: num($('pmin').value) > 0 ? num($('pmin').value) : 100, pmax: num($('pmax').value) > 0 ? num($('pmax').value) : 1e5,
+    const opt = { ncomp, dist, m0, t0: (Math.min(...ts) + Math.max(...ts)) / 2, plxPrior: measured(dc) || needDist ? law : null, scale: dc === 'relmass', beta: data.gaia.length ? fluxes() : null, jitter: { rvStar: !!opts.rvjit, gaia: !!opts.gaiajit },
+      // the range of P is shown, and used by the run, with elliptic elements only: else the time span bounds the search
+      pmin: num($('pmin').value) > 0 ? num($('pmin').value) : 100, pmax: univ() ? 1e7 : num($('pmax').value) > 0 ? num($('pmax').value) : 1e5,
       emax: Math.min(0.95, num($('emax').value) ?? 0.95),
       priors: massPriors };
     const id = ++runId, t = performance.now();
@@ -1098,7 +1159,7 @@
         : 'This orbit and its mirror (Ω + 180°, ω + 180°) fit the data exactly as well. Radial velocities would tell them apart. ';
       if (mine) msg += chosenSol.fromTable ? 'The first guess is the one whose angles are already in the table.' : 'The first guess is the one you chose.';
       else if (n > 1) msg += list[0].broken.length === 0 && list.some((x) => x.broken.length) ? 'The first guess is the one that agrees with the priors on the masses.'
-        : list.every((x) => x.mass >= list[0].mass) ? 'The data cannot tell them apart. The first guess is the lightest.' : 'The first guess is the one that fits best.';
+        : list.every((x) => x.mass >= list[0].mass) ? 'The data cannot tell them apart. The first guess is the one with the smallest total mass.' : 'The first guess is the one that fits best.';
       if (solLost) msg += ' The orbit you chose no longer fits as well, so the first guess went back to the first.';
       html += `<div class="sols-msg">${ICON(n > 1 && !list.some((x) => x.broken.length) ? 'attention' : 'info')}<span>${msg} <button type="button" class="linkish" id="open-sols">Choose another orbit</button></span></div>`;
     }
@@ -1248,7 +1309,7 @@
   });
   $('sol-dialog').addEventListener('click', (e) => { if (e.target === $('sol-dialog')) $('sol-dialog').close('cancel'); });
 
-  // the orbits of the fit in the table of the first guess (rounded: only a first guess); beta stays as given
+  // the orbits of the fit in the table of the first guess (rounded: only a first guess)
   function fillGuess() {
     if (QF) {
       const J = OracleQuickFit.MJUP_PER_MSUN, done = new Set();
@@ -1275,12 +1336,7 @@
   const AUTO_OPTS = ['rvv0', 'rvjit0', 'gaiajit0'];
   const autoCell = {}, autoOpt = {};                                    // the last values of the quick fit, cell by cell
   function jitterOf(res, err) {
-    const g = (j2) => res.reduce((a, r, k) => { const v = err[k] ** 2 + j2; return a + r * r / (v * v) - 1 / v; }, 0);
-    const med = err.slice().sort((a, b) => a - b)[err.length >> 1];
-    if (!(g(0) > 0)) return med / 10;
-    let lo = 0, hi = Math.max(...res.map((r) => r * r));
-    for (let n = 0; n < 60; n++) { const mid = (lo + hi) / 2; if (g(mid) > 0) lo = mid; else hi = mid; }
-    return Math.max(Math.sqrt(lo), med / 10);
+    return Math.max(OracleQuickFit.mlJitter(res, err), err.slice().sort((a, b) => a - b)[err.length >> 1] / 10);
   }
   function fillOpts() {
     const b = QF.best, M = OracleQuickFit.model, sys = M.system(b.m0, b.orbits), d = gather(), done = new Set();
@@ -1343,7 +1399,7 @@
   function markAuto() {
     document.querySelectorAll('#orbits [data-orbit]').forEach((el) => {
       const k = el.dataset.key, cell = `${el.dataset.orbit}:${k}`;
-      const on = el.value !== '' && k !== 'beta' && !typedCells.has(cell) && (cell in autoCell || k === 'unit');
+      const on = el.value !== '' && !typedCells.has(cell) && (cell in autoCell || k === 'unit');
       el.classList.toggle(k === 'unit' ? 'auto' : 'fit', on);          // a unit chosen by the page is a default: gray
     });
     form.querySelectorAll('input[type="text"][data-opt]').forEach((el) => el.classList.toggle('fit', el.value !== '' && !opts.typed.includes(el.dataset.opt)));
@@ -1390,7 +1446,7 @@
     const c = distCase(), on = distOn(), m = measured(c);
     $('dist-prior').hidden = !on;
     // its menu, the same as that of the other priors
-    const t = $('dist-target'), key = `${nMasses()}`;
+    const t = $('dist-target'), key = priorsKey();
     if (t.dataset.n !== key) { t.innerHTML = targetOpts(nMasses(), 'dist'); t.dataset.n = key; }
     if (!on) t.value = 'dist';                                          // shown again on the distance
     refreshTargets();
@@ -1413,6 +1469,7 @@
   $('dist-target').addEventListener('change', (e) => {
     const v = e.target.value, n = nMasses();
     if (v === 'dist') return;
+    if (isFlux(v)) { $('dprior').checked = false; e.target.value = 'dist'; addPrior({ target: v, law: 'fixed', p1: '', p2: '', unit: 'Msun' }); update(); scheduleFit(); return; }
     $('dprior').checked = false; e.target.value = 'dist';
     addPrior({ target: v, coefs: v === 'custom' ? Array.from({ length: n }, (_, j) => (j ? 0 : 1)).join(' ') : coefsOf(v, n), law: 'normal', p1: '', p2: '', unit: 'Msun' });
     update(); scheduleFit();
@@ -1424,7 +1481,7 @@
   function modelShow() {
     const ell = $('model').value === 'elliptic';
     $('model-hint').innerHTML = ell ? 'Elliptic elements, the former program, as the parameter file you opened asks. <em>e</em> stays below 1.'
-      : 'The parameters in which the MCMC samples each orbit (<a href="docs/index.html#parametrisation">parametrisation</a>).';
+      : 'The parameters in which the MCMC samples each orbit (<a href="docs/index.html#parametrisation">parametrization</a>).';
     renderPtyp(ell);
   }
   // the parametrisation of each orbit (P009): three menus per orbit, the angles, the scale and the direction (prograde,
@@ -1519,7 +1576,7 @@
     s.distcase = distCase();
     s.variables = univ() ? 'universal' : 'elliptic';
     s.orbits = readOrbits();
-    s.priors = readPriors();
+    s.priors = readPriors(); s.flux = readFlux();
     s.ptyp = ptypSel.slice(0, nOrb());
     s.ptypAuto = ptypAuto();
     s.expected = expected;
@@ -1536,7 +1593,10 @@
     ptypSel = (s.ptyp || []).map((x) => (typeof x === 'string' ? (x ? ptypParts(x) : {}) : x || {}));
     $('priors').innerHTML = '';
     (s.priors || []).forEach(addPrior);
-    priorsN = nOrb();
+    // the flux fractions, or their former place (beta, in the orbits): 0 is written for companion 1 only
+    (s.flux || (s.orbits || []).map((o, j) => ({ target: 'b' + (j + 1), p1: String((o && o.beta) ?? '') })).filter((p) => p.p1 !== '' && (p.target === 'b1' || num(p.p1) !== 0)))
+      .forEach((p) => addPrior({ p2: '', unit: 'Msun', ...p, law: 'fixed' }));
+    priorsN = priorsKey();
     wasUniv = univ();
     renderOrbits(s.orbits || []);
   }
@@ -1556,7 +1616,7 @@
   function update() {
     modelShow();
     if (nOrb() !== drawnN) renderOrbits();                              // the data give more or fewer companions
-    if (nOrb() !== priorsN) renderPriors();
+    if (priorsKey() !== priorsN) renderPriors();
     $('prange').hidden = univ();
     $('alabel').innerHTML = (univ() ? '<em>q</em>' : '<em>a</em>') + ' <span class="unit">au</span>';
     // the elements are defined once, in the model section of the docs (their units are in the table)
@@ -1578,8 +1638,8 @@
     const s = readState();
     toml = buildToml(s);
     $('preview').textContent = toml;
-    $('checks').innerHTML = check(s).map(([c, m]) => `<p class="msg ${c}"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle class="ring" cx="12" cy="12" r="10.6"/><use href="#i-${c === 'ok' ? 'valide' : c === 'warn' ? 'attention' : 'invalide'}"/></svg><span>${m}</span></p>`).join('');
     lastChecks = check(s);
+    $('checks').innerHTML = lastChecks.map(([c, m]) => `<p class="msg ${c}"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle class="ring" cx="12" cy="12" r="10.6"/><use href="#i-${c === 'ok' ? 'valide' : c === 'warn' ? 'attention' : 'invalide'}"/></svg><span>${m}</span></p>`).join('');
     try { sessionStorage.setItem(STORE_KEY, JSON.stringify(s)); } catch (e) { /* private mode */ }
   }
 
@@ -1599,9 +1659,10 @@
   form.addEventListener('input', (e) => {
     const k = e.target.dataset.opt;                                   // an option inside the box of a data file
     if (k) opts[k] = e.target.type === 'checkbox' ? e.target.checked : e.target.value.trim();
+    if (k === 'gaiajit' || k === 'rvjit') scheduleFit();
     const id = AUTO_OPTS.includes(k) ? k : AUTO_FIELDS[e.target.id] ? e.target.id : null;   // emptied or typed back: the page fills it again
     if (id) opts.typed = opts.typed.filter((x) => x !== id).concat(isTyped(e.target) ? [id] : []);
-    const cell = e.target.closest('#orbits') && e.target.dataset.key !== 'beta' ? `${e.target.dataset.orbit}:${e.target.dataset.key}` : null;
+    const cell = e.target.closest('#orbits') ? `${e.target.dataset.orbit}:${e.target.dataset.key}` : null;
     if (cell) { if (isTyped(e.target)) typedCells.add(cell); else typedCells.delete(cell); saveTyped(); }
     if (['dist', 'dsig', 'plx', 'm0', 'pmin', 'pmax', 'emax'].includes(e.target.id) || e.target.closest('#priors')) scheduleFit();
     update();
@@ -1621,7 +1682,7 @@
       return;
     }
     if (!QF) return;
-    if (e.target.closest('#orbits') && e.target.dataset.key !== 'beta') fillGuess();
+    if (e.target.closest('#orbits')) fillGuess();
     else if (AUTO_OPTS.includes(e.target.dataset.opt)) { fillOpts(); update(); }
     else if (AUTO_FIELDS[e.target.id]) update();
   });
@@ -1652,6 +1713,7 @@
     }
     update();
   });
+  $('form').addEventListener('submit', (e) => e.preventDefault());
   $('addprior').addEventListener('click', () => { addPrior(); update(); });
   const drop = $('drop');
   $('pick').addEventListener('change', (e) => { addFiles(e.target.files); e.target.value = ''; });
@@ -1694,7 +1756,7 @@
     // the parametrisation of each orbit: a list of names, or "former" for all; "automatic" leaves the choice to the page
     const pz = fit.parametrisation, nf = Array.isArray(c.orbits) ? c.orbits.length : c.orbits && typeof c.orbits === 'object' ? Object.keys(c.orbits).length : 0;
     s.ptyp = (Array.isArray(pz) ? pz.slice(0, 5).map((x) => ptypNorm(x) || '') : pz === 'former' ? Array(Math.max(1, Math.min(5, nf))).fill('former') : []).map((x) => (x ? ptypParts(x) : {}));
-    if (Array.isArray(pz) && pz.some((x) => !ptypNorm(x))) notes.push('an unknown parametrisation was left to the quick fit');
+    if (Array.isArray(pz) && pz.some((x) => !ptypNorm(x))) notes.push('an unknown parametrization was left to the quick fit');
     s.refepoch = str(fit.reference_epoch); s.precision = str(fit.precision ?? defaults.precision);
     s.threads = str(fit.threads ?? defaults.threads); s.dumpfreq = str(fit.dump_every ?? defaults.dumpfreq);
     s.models = str(fit.models ?? defaults.models);
@@ -1722,13 +1784,20 @@
     if (orbits.length > 5) notes.push('only the first 5 orbits are kept');
     s.norb = orbits.length ? String(Math.min(5, orbits.length)) : '';   // at least as many orbits as the file gives
     s.orbits = orbits.slice(0, 5).map((o) => {
+      o = o && typeof o === 'object' ? o : {};
       const m = o.mass || {}, mass = m.value === undefined ? '' : m.value, unit = m.unit === 'Msun' ? 'Msun' : 'Mjup';
       const size = universal ? (o.q ?? (o.a !== undefined && o.e !== undefined ? +(o.a * (1 - o.e)).toFixed(6) : o.a)) : o.a;   // the table holds q in universal variables
-      return { mass: str(mass), unit, a: str(size), e: str(o.e), i: str(o.i), Omega: str(o.Omega), omega: str(o.omega), tp: str(o.tp), beta: str(o.beta) };
+      return { mass: str(mass), unit, a: str(size), e: str(o.e), i: str(o.i), Omega: str(o.Omega), omega: str(o.omega), tp: str(o.tp) };
     });
     const pri = c.priors && Array.isArray(c.priors.mass) ? c.priors.mass : [];
-    s.priors = pri.map((p) => ({ coefs: (p.coefficients || []).join(' '), law: p.law || 'normal', unit: p.unit === 'Mjup' ? 'Mjup' : 'Msun',
+    s.priors = pri.map((p) => ({ coefs: [].concat(p.coefficients || []).map(Number).join(' '), law: PRIOR_LAWS.some(([v]) => v === p.law) ? p.law : 'normal', unit: p.unit === 'Mjup' ? 'Mjup' : 'Msun',
       p1: str(p.law === 'uniform' ? p.min : p.law === 'fixed' ? p.value : p.mean), p2: str(p.law === 'uniform' ? p.max : p.law === 'fixed' ? '' : p.sigma) }));
+    // the flux fractions (Gaia), or their former place, beta in the orbits: 0 there for companion 1 only
+    const pf = c.priors && Array.isArray(c.priors.flux) ? c.priors.flux : [];
+    const fluxOk = pf.filter((p) => p && (p.source === undefined || p.source === 0) && Number.isInteger(p.body) && p.body >= 1 && p.body <= 5 && p.law === 'fixed');
+    if (fluxOk.length < pf.length) notes.push('a prior on a flux that Oracle does not read was left out');
+    s.flux = pf.length ? fluxOk.map((p) => ({ target: 'b' + p.body, law: 'fixed', p1: str(p.value) }))
+      : orbits.slice(0, 5).map((o, j) => ({ target: 'b' + (j + 1), law: 'fixed', p1: str(o && o.beta) })).filter((p) => p.p1 !== '' && (p.target === 'b1' || num(p.p1) !== 0));
     const rv = data.absolute_rv, ga = data.gaia;
     if (rv) { s.opts.rvv0 = str(rv.offset_guess); s.opts.rvjit = rv.jitter !== false; s.opts.rvjit0 = str(rv.jitter_guess); }
     if (ga) { s.opts.gaiajit = ga.jitter !== false; s.opts.gaiajit0 = str(ga.jitter_guess); }
@@ -1736,7 +1805,7 @@
     s.opts.typed = ['rvv0', 'rvjit0', 'gaiajit0'].filter((k) => s.opts[k] !== '').concat(['refepoch', 'seed', 'output', 'm0', 'plx'].filter((k) => s[k] !== '' && s[k] !== undefined));
     s.opts.seedDrawn = '';
     typedCells.clear();
-    s.orbits.forEach((o, j) => Object.entries(o).forEach(([k, v]) => { if (k !== 'beta' && k !== 'unit' && v !== '') typedCells.add(`${j}:${k}`); if (k === 'mass' && v !== '') typedCells.add(`${j}:unit`); }));
+    s.orbits.forEach((o, j) => Object.entries(o).forEach(([k, v]) => { if (k !== 'unit' && v !== '') typedCells.add(`${j}:${k}`); if (k === 'mass' && v !== '') typedCells.add(`${j}:unit`); }));
     saveTyped();
     s.expected = Object.entries(data).filter(([, d]) => d && d.file).flatMap(([key, d]) => [].concat(d.file).map((n) => ({ key, name: String(n) })));
     const known = ['relative_astrometry', 'absolute_rv', 'relative_rv', 'gaia'], odd = Object.keys(data).filter((k) => !known.includes(k));
@@ -1900,7 +1969,8 @@
 
   update();
   // a run opened from Follow: its parameter file, with the data files of its system when the page could read them
-  Oracle.take().then((list) => { if (list && list.length) addFiles(list); }).catch(() => {});
+  Promise.all([Oracle.take(), Oracle.ready]).then(([list]) => { if (list && list.length) return addFiles(list); return null; })
+    .catch((e) => { $('open-note').innerHTML = `<p class="msg err">${ICON('invalide')}<span>${esc(e.message)}</span></p>`; });
 })();
 
 // ----- Fit or simulate: one Prepare page, two kinds of run (the choice comes from ?mode= or is remembered) -----

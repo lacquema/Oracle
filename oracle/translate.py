@@ -128,6 +128,7 @@ class Run:
         if self.ptyp is not None and self.orbits and len(self.ptyp) != len(self.orbits):
             problems.append(f"parametrisation lists {len(self.ptyp)} names for {len(self.orbits)} orbits.")
         self._read_priors(cfg.get("priors", {}).get("mass", []))
+        self._read_flux(cfg.get("priors", {}).get("flux", []))
         self._read_unbound(cfg.get("priors", {}).get("unbound"))
         # the data of the central body alone (its radial velocities, Gaia) give only a mass function: without a prior
         # on a mass, the likelihood stays flat along a curve of (m0, m) to infinity (docs, What fixes the masses)
@@ -330,14 +331,9 @@ class Run:
                 self.problems.append(f"Orbit {j}: e ≥ 1 needs variables = \"universal\".")
             if vals[6] > 2.3e6:
                 self.problems.append(f"Orbit {j}: tp looks like a Julian day: give MJD.")
-            beta = o.get("beta", None if "gaia" in self.rows else 0.0)   # with Gaia data, beta must be given (no 0 by default)
-            if beta is None:
-                self.problems.append(f"Orbit {j}: give beta, the fraction of the light in the G band that comes from the companion (0 for a dark one).")
-            elif not (_num(beta) and 0 <= beta < 1):
-                self.problems.append(f"Orbit {j}: beta is between 0 and 1.")
             q = vals[1] if size == "q" else vals[1] * (1 - vals[2])
             self.orbits.append(dict(m=vals[0], unit=unit, a=vals[1] if size == "a" else None, q=q, e=vals[2], i=vals[3], W=vals[4], w=vals[5],
-                                    tp=vals[6], beta=beta))
+                                    tp=vals[6], beta=o.get("beta")))     # beta: the former place of [[priors.flux]]
         top = max([r["index"] for k in ("relative_astrometry", "relative_rv") for r in self.rows.get(k, [])], default=0)
         if top > len(orbits) and not (given and not orbits):          # orbits misnumbered: said once, above
             self.problems.append(f"The data have companion {top}, but there are only {len(orbits)} orbits.")
@@ -361,6 +357,43 @@ class Run:
         else:
             self.range_p = pair("period", [1.0, 10000000.0])
             self.range_a = pair("a", [0.01, 10000.0])
+
+    def _read_flux(self, flux):
+        """The flux fractions beta of the companions in the light that Gaia sees, the photocenter (G012): [[priors.flux]],
+        source (the index of the Gaia measurements, 0), body (the companion), law = "fixed" and value; that of companion 1
+        is needed with Gaia data, the others are 0 when not given. The former form, beta in each orbit, is still read."""
+        n, gaia = len(self.orbits), "gaia" in self.rows
+        old = {j: o["beta"] for j, o in enumerate(self.orbits, start=1) if o["beta"] is not None}
+        given = {}
+        if not isinstance(flux, list) or not all(isinstance(p, dict) for p in flux):
+            self.problems.append("The priors on the fluxes are tables [[priors.flux]].")
+            flux = []
+        if flux and old:
+            self.problems.append("Give the flux fractions once, in [[priors.flux]] (or as beta in the orbits, their former place).")
+        for p in flux:
+            body, value = p.get("body"), p.get("value")
+            if type(p.get("source", 0)) is not int or p.get("source", 0) != 0:
+                self.problems.append("[[priors.flux]] source is 0, the central body, the only Gaia source that Oracle reads.")
+            elif type(body) is not int or not 1 <= body <= max(n, 1):
+                self.problems.append(f"[[priors.flux]] body is the number of a companion, from 1 to {max(n, 1)}.")
+            elif body in given:
+                self.problems.append(f"Two priors [[priors.flux]] bear on companion {body}.")
+            elif p.get("law") != "fixed":
+                self.problems.append("[[priors.flux]] law is \"fixed\", with value.")
+            else:
+                given[body] = value
+        bad = set()
+        for j, v in {**old, **given}.items():
+            if not (_num(v) and 0 <= v < 1):
+                bad.add(j)
+                self.problems.append(f"The flux fraction of companion {j} is between 0 and 1.")
+        for j, o in enumerate(self.orbits, start=1):
+            o["beta"] = {**old, **given}.get(j, 0.0)
+        if not bad and sum(o["beta"] for o in self.orbits) >= 1:
+            self.problems.append("The flux fractions add up to 1 or more, which leaves no light to the central body.")
+        if gaia and n and not flux and 1 not in old or gaia and n and flux and 1 not in given:
+            self.problems.append("With Gaia data, give the flux fraction of companion 1, the part of the light in the G band "
+                                 "that comes from it (0 for a dark one), in [[priors.flux]].")
 
     def _read_unbound(self, u):
         """The prior of the unbound orbits (M068, docs Bound or unbound): an unbound orbit is a passing star, weighted by
@@ -419,6 +452,7 @@ class Run:
                     variables="universal" if self.universal else "elliptic", orbits=len(self.orbits),
                     parametrisation=self.parametrisation if self.universal else None,
                     data={k: dict(file=", ".join(self.data[k]["files"]), n=len(v)) for k, v in self.rows.items()},
+                    flux=[o["beta"] for o in self.orbits] if "gaia" in self.rows else None,
                     priors=self.prior_info, reference_epoch=self.epoch, seed=self.seed, threads=self.threads,
                     models=self.models, unbound=self.unbound if self.universal else None,
                     distance=dict(value=self.distance[0], unit=self.distance[1], law=self.distance_law,

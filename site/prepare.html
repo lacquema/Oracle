@@ -2,16 +2,18 @@
 <html lang="en" data-root="./">
 <head>
   <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' blob: data:; worker-src 'self'; object-src 'none'; base-uri 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Prepare an Oracle run: check your data files, set the priors, and write the parameter file.">
   <title>Oracle Prepare</title>
   <link rel="icon" href="assets/img/icon.svg" type="image/svg+xml">
   <link rel="icon" href="assets/img/favicon-32.png" sizes="32x32" type="image/png">
   <link rel="apple-touch-icon" href="assets/img/apple-touch-icon.png">
   <link rel="manifest" href="manifest.webmanifest">
-  <script>try{var t=localStorage.getItem('oracle-theme');if(t)document.documentElement.dataset.theme=t}catch(e){}try{var v=+localStorage.getItem('oracle-nav')||0,k=(performance.getEntriesByType('navigation')[0]||{}).type;localStorage.removeItem('oracle-nav');if(!(Date.now()-v<1e4||((k==='back_forward'||k==='reload')&&Date.now()-(+localStorage.getItem('oracle-left')||0)<3e3))){sessionStorage.clear();var h=new URL((document.documentElement.dataset.root||'./')+'index.html',location.href);if(matchMedia('(display-mode: standalone)').matches&&h.pathname!==location.pathname&&h.pathname.replace(/index\.html$/,'')!==location.pathname)location.replace(h.href)}}catch(e){}</script>
+  <script src="./assets/js/boot.js"></script>
   <link rel="preload" href="assets/fonts/Cinzel.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="assets/css/style.css">
-  <script>document.documentElement.classList.add('booting');setTimeout(function(){document.documentElement.classList.remove('booting')},1500)</script>
+  <script src="./assets/js/boot-form.js"></script>
 </head>
 <body data-page="prepare">
 <header class="site-header">
@@ -29,7 +31,7 @@
   <div class="page-head">
     <h1>Prepare</h1>
     <button class="open-btn" type="button" id="open" title="Fill the form from a parameter file, fit or simulation"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 1.5 H9.5 L12.5 4.5 V14.5 H3.5 Z M9.5 1.5 V4.5 H12.5 M6 8.5 H10 M6 11 H10"/></svg><span>Open a parameter file</span></button>
-    <input type="file" id="pick-toml" accept=".toml" hidden>
+    <input type="file" id="pick-toml" aria-label="Choose a parameter file" accept=".toml" hidden>
   </div>
   <div id="open-note"></div>
   <div class="tabs" id="mode" role="tablist" aria-label="Kind of run">
@@ -41,11 +43,11 @@
   <p class="muted">Fit orbits to real data. The form writes the parameter file of the run in the Parameter file box.</p>
 
   <div class="two-col">
-    <form id="form" autocomplete="off" onsubmit="return false">
+    <form id="form" autocomplete="off">
       <fieldset>
         <legend>Data</legend>
         <label class="drop compact" id="drop" tabindex="0">
-          <input type="file" id="pick" accept=".csv,text/csv,.toml,.gz" multiple>
+          <input type="file" id="pick" aria-label="Choose data files" accept=".csv,text/csv,.toml,.gz" multiple>
           <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle class="ring" cx="12" cy="12" r="10.6"/><use href="#i-donnees"/></svg>
           <div class="big">Drop your data files here</div>
           <div class="muted small"><code>.csv</code> files, or click to choose them</div>
@@ -86,9 +88,9 @@
       <fieldset>
         <legend>Allowed ranges</legend>
         <p class="small muted">Strict bounds, the same for every orbit.</p>
-        <div class="field" id="prange"><label><em>P</em> <span class="unit">days</span></label><div class="range"><input id="pmin" type="text" inputmode="decimal" value="1"><span>–</span><input id="pmax" type="text" inputmode="decimal" value="10000000"></div></div>
-        <div class="field"><label id="alabel"><em>a</em> <span class="unit">au</span></label><div class="range"><input id="amin" type="text" inputmode="decimal" value="0.01"><span>–</span><input id="amax" type="text" inputmode="decimal" value="10000"></div></div>
-        <div class="field"><label><em>e</em></label><div class="range"><input id="emin" type="text" inputmode="decimal" value="0"><span>–</span><input id="emax" type="text" inputmode="decimal" value="1.5"></div>
+        <div class="field" id="prange"><label><em>P</em> <span class="unit">days</span></label><div class="range"><input id="pmin" aria-label="Smallest period" type="text" inputmode="decimal" value="1"><span>–</span><input id="pmax" aria-label="Largest period" type="text" inputmode="decimal" value="10000000"></div></div>
+        <div class="field"><label id="alabel"><em>a</em> <span class="unit">au</span></label><div class="range"><input id="amin" aria-label="Smallest q or a" type="text" inputmode="decimal" value="0.01"><span>–</span><input id="amax" aria-label="Largest q or a" type="text" inputmode="decimal" value="10000"></div></div>
+        <div class="field"><label><em>e</em></label><div class="range"><input id="emin" aria-label="Smallest eccentricity" type="text" inputmode="decimal" value="0"><span>–</span><input id="emax" aria-label="Largest eccentricity" type="text" inputmode="decimal" value="1.5"></div>
           <div class="hint" id="ehint" hidden>Above 1 for unbound orbits.</div></div>
       </fieldset>
 
@@ -96,10 +98,10 @@
       <fieldset id="unbound" hidden>
         <legend>Unbound orbits</legend>
         <div class="field"><label for="flyeps">Encounter rate</label>
-          <input id="flyeps" type="text" inputmode="decimal" value="1e-4" data-nonneg>
+          <input id="flyeps" aria-label="Encounter rate" type="text" inputmode="decimal" value="1e-4" data-nonneg>
           <div class="hint">How rare a passing star is next to a bound companion (<a href="docs/index.html#bound">bound or unbound</a>).</div></div>
         <div class="field"><label for="flysig">Velocity dispersion <span class="unit">km/s</span></label>
-          <input id="flysig" type="text" inputmode="decimal" value="2" data-nonneg>
+          <input id="flysig" aria-label="Velocity dispersion" type="text" inputmode="decimal" value="2" data-nonneg>
           <div class="hint">Of the stars around the system. 0 for no weight on the unbound orbits.</div></div>
       </fieldset>
 
@@ -107,9 +109,9 @@
         <legend>First guess</legend>
         <div id="qf-sols"></div>
         <div class="field fg-m0"><label for="m0">Central mass <span class="unit">Msun</span></label>
-          <input id="m0" type="text" inputmode="decimal"></div>
+          <input id="m0" aria-label="Central mass" type="text" inputmode="decimal"></div>
         <div class="field fg-m0" id="plx-field" hidden><label for="plx">Parallax <span class="unit">mas</span></label>
-          <input id="plx" type="text" inputmode="decimal" data-nonneg>
+          <input id="plx" aria-label="Parallax" type="text" inputmode="decimal" data-nonneg>
           <div class="hint" id="plx-hint"></div></div>
         <div class="orbit-wrap"><table class="orbit-table" id="orbits"></table></div>
         <input id="norb" type="hidden">   <!-- orbits asked for beyond those of the data (added by hand, or from a parameter file) -->
@@ -122,9 +124,9 @@
       </fieldset>
 
       <fieldset id="ptyp-box">
-        <legend>Parametrisation</legend>
+        <legend>Parametrization</legend>
         <!-- universal variables, or elliptic elements when a parameter file opened asks for them (then no choice) -->
-        <select id="model" hidden><option value="auto" selected>Universal variables</option><option value="elliptic">Elliptic elements</option></select>
+        <select id="model" aria-label="Orbit model" hidden><option value="auto" selected>Universal variables</option><option value="elliptic">Elliptic elements</option></select>
         <div class="orbit-wrap" id="ptyps-wrap"><table class="orbit-table ptyp-table" id="ptyps"></table></div>
         <p class="small muted" id="model-hint"></p>
       </fieldset>
@@ -132,35 +134,35 @@
       <fieldset>
         <legend>Settings</legend>
         <div class="field"><label for="method">Method</label>
-          <select id="method">
+          <select id="method" aria-label="Method">
             <option value="lm+mcmc" selected>Levenberg-Marquardt, then MCMC</option>
             <option value="mcmc">MCMC only</option>
             <option value="lm">Levenberg-Marquardt only</option>
           </select></div>
         <div class="field"><label for="refepoch">Reference epoch <span class="unit">MJD</span></label>
-          <input id="refepoch" type="text" inputmode="decimal">
+          <input id="refepoch" aria-label="Reference epoch" type="text" inputmode="decimal">
           <div class="hint">The middle of the data by default.</div></div>
         <div class="field"><label for="precision">Precision</label>
-          <input id="precision" type="text" inputmode="numeric" value="7">
-          <div class="hint">Order of the L-M convergence, in powers of 10.</div></div>
+          <input id="precision" aria-label="Precision" type="text" inputmode="numeric" value="7">
+          <div class="hint">The L-M stops once its χ² changes by less than 10<sup>−precision</sup>.</div></div>
         <div class="field"><label for="threads">Threads</label>
-          <input id="threads" type="text" inputmode="numeric" value="8">
+          <input id="threads" aria-label="Threads" type="text" inputmode="numeric" value="8">
           <div class="hint">Processor cores used by the run. Use 1, 2, 4 or 8, since the 8 chains of the MCMC are shared evenly only then.</div></div>
         <div class="field"><label for="models">Sample size</label>
-          <input id="models" type="text" inputmode="numeric" value="50000">
+          <input id="models" aria-label="Sample size" type="text" inputmode="numeric" value="50000">
           <div class="hint">Orbits saved after convergence for the results.</div></div>
         <div class="field"><label for="dumpfreq">Save every</label>
-          <input id="dumpfreq" type="text" inputmode="numeric" value="10000000">
+          <input id="dumpfreq" aria-label="Save every" type="text" inputmode="numeric" value="10000000">
           <div class="hint">Iterations between two saves of the dump file.</div></div>
         <div class="field"><label for="seed">Random seed</label>
           <div class="range" style="grid-template-columns: 1fr auto">
-            <input id="seed" type="text" inputmode="numeric">
+            <input id="seed" aria-label="Random seed" type="text" inputmode="numeric">
             <button class="btn icon-btn" type="button" id="reseed" title="Draw a new random seed" aria-label="Draw a new random seed"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3"/><path d="M19.5 4.5v4h-4"/></svg></button>
           </div>
           <div class="hint">Drawn at random. The same seed repeats a run exactly.</div></div>
         <input id="output" type="hidden">   <!-- the run name, given in the Run window -->
         <div class="field"><label for="note">Note <span class="opt">optional</span></label>
-          <textarea id="note" rows="3"></textarea>
+          <textarea id="note" aria-label="Note" rows="3"></textarea>
           <div class="hint">Any comment, such as what this run tests and why.</div></div>
       </fieldset>
     </form>
@@ -205,7 +207,7 @@
       <h2 class="box-title" id="plot-title"></h2>
       <div class="plot-file" id="plot-file"></div>
       <div id="plot-body"></div>
-      <div class="dialog-actions"><button class="btn cancel" value="close" autofocus>Cancel</button></div>
+      <div class="dialog-actions"><button class="btn cancel" value="close" autofocus>Close</button></div>
     </form>
   </dialog>
   <dialog id="reset-dialog" class="dialog" aria-labelledby="reset-title">
@@ -220,7 +222,7 @@
       <h2 class="box-title" id="g-title">Gaia DR4 epoch astrometry</h2>
       <p class="g-file" id="g-file"></p>
       <div class="field"><label for="g-src">Source</label>
-        <div><div class="g-one" id="g-one"></div><select id="g-src"></select></div></div>
+        <div><div class="g-one" id="g-one"></div><select id="g-src" aria-label="Source"></select></div></div>
       <div class="field"><label>Measurements kept</label>
         <div><div class="gchoice">
           <label><input type="radio" name="g-sel" value="esa" checked><span>As Gaia’s own solution</span>

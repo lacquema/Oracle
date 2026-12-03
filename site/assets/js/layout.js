@@ -4,7 +4,7 @@
 (function () {
   const root = document.documentElement.dataset.root || './';
   const page = document.body.dataset.page || '';
-  const VERSION = '0.1.0b2';                          // of Oracle, written by publier.sh version
+  const VERSION = '0.1.0b3';                          // of Oracle, written by publier.sh version
 
   // ----- Width of a classic scrollbar (0 with overlay scrollbars), so full-width pieces reach the edge exactly -----
   const setSbw = () => document.documentElement.style.setProperty('--sbw', (window.innerWidth - document.documentElement.clientWidth) + 'px');
@@ -136,6 +136,11 @@
       parts.forEach((p) => { if (p.sub) p.sub.classList.toggle('open', p === cur); });
       if (cur) cur.a.setAttribute('aria-current', 'location');
       if (h) cur.sub.querySelector(`a[href="#${h.id}"]`).classList.add('here');
+      const on = h ? cur.sub.querySelector('a.here') : cur && cur.a;      // a contents taller than the window follows the section
+      if (on && toc.scrollHeight > toc.clientHeight) {
+        const a = on.getBoundingClientRect(), b = toc.getBoundingClientRect();
+        if (a.top < b.top + 20 || a.bottom > b.bottom - 20) toc.scrollTop += a.top - b.top - b.height / 2;
+      }
     };
     toc.addEventListener('click', (e) => { const a = e.target.closest('a[href^="#"]'); if (a) { pinned = a.getAttribute('href').slice(1); update(); } });
     ['wheel', 'touchmove', 'keydown'].forEach((t) => addEventListener(t, () => { if (pinned) { pinned = null; } }, { passive: true }));
@@ -152,7 +157,7 @@
   footer.innerHTML = `
     <div class="star-rule"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0 L9.5 6.5 L16 8 L9.5 9.5 L8 16 L6.5 9.5 L0 8 L6.5 6.5 Z" fill="currentColor"/></svg></div>
     <div class="bar">
-      <span><span class="oracle">Oracle</span> · Hervé Beust &amp; Antoine Lacquement · IPAG, Université Grenoble Alpes · version ${VERSION}${VERSION.includes('b') ? ' (beta)' : ''}</span>
+      <span><span class="oracle">Oracle</span> · Hervé Beust &amp; Antoine Lacquement · IPAG, Université Grenoble Alpes · version ${VERSION}${VERSION.includes('b') ? ' (bêta)' : ''}</span>
     </div>`;
   document.body.append(footer);
 
@@ -202,6 +207,27 @@ window.Oracle = {
       e.preventDefault(); el.classList.remove('over');
       if (e.dataTransfer.files[0]) onFile(e.dataTransfer.files[0]);
     });
+  },
+  // Text put into the HTML of a page: whatever a file holds, it stays text
+  esc: (x) => String(x).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]),
+  // The tooltips hold a few marks (muted, italic, sub and sup): they stay marks, anything else of a name or of a file is text
+  tipHtml: (x) => String(x).replace(/[<>]/g, (c) => ({ '<': '&lt;', '>': '&gt;' })[c])
+    .replace(/&lt;(\/?(?:em|b|sub|sup|br|span)(?: class="[\w -]*")?)&gt;/g, '<$1>'),
+  min: (a, m = Infinity) => { for (const v of a) if (v < m) m = v; return m; },   // of any length: Math.min(...a) stops near 120 000
+  max: (a, m = -Infinity) => { for (const v of a) if (v > m) m = v; return m; },
+  // (north, east) and (separation, position angle) with their errors and correlation, as the Fortran (io.f). Angles in radians.
+  polar: {
+    of(n, e, sn, se, rho = 0) {
+      const sep = Math.hypot(n, e), c = rho * sn * se;
+      const ss = Math.sqrt(Math.max(0, n * n * sn * sn + e * e * se * se + 2 * n * e * c)) / sep;
+      const sp = Math.sqrt(Math.max(0, e * e * sn * sn + n * n * se * se - 2 * n * e * c)) / (sep * sep);
+      return { sep, pa: Math.atan2(e, n), ssep: ss, spa: sp, rho: (n * e * (se * se - sn * sn) + (n * n - e * e) * c) / (sep ** 3 * ss * sp) };
+    },
+    to(sep, pa, ssep, spa, rho = 0) {
+      const c = Math.cos(pa), s = Math.sin(pa), v = ssep * ssep, w = sep * sep * spa * spa, cv = sep * rho * ssep * spa;
+      const sn = Math.sqrt(Math.max(0, c * c * v + s * s * w - 2 * c * s * cv)), se = Math.sqrt(Math.max(0, s * s * v + c * c * w + 2 * c * s * cv));
+      return { n: sep * c, e: sep * s, sn, se, rho: (c * s * (v - w) + (c * c - s * s) * cv) / (sn * se) };
+    },
   },
   // A small store in the browser (IndexedDB), for what must outlive the page: the folder Follow reads, and files
   // handed from one page to another (Follow opens a run in Analyze or Prepare). Every call may fail (private
@@ -285,10 +311,15 @@ window.Oracle = {
 // Oracle.served is known a moment after the page opens; a click decides on it at once (Safari opens the chooser of the
 // system only during the click itself). If oracle serve stops meanwhile, the chooser says so and offers the other one.
 Oracle.served = false;
-Oracle.ready = fetch('api/hello', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null))
-  .then((j) => (Oracle.served = !!(j && j.oracle))).catch(() => false);
+// the API is at the root of the site (the documentation is one folder down); oracle serve answers on this computer only,
+// so a page online does not ask
+const API_ROOT = document.documentElement.dataset.root || './';
+Oracle.local = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
+Oracle.hello = null;                                                 // { oracle, host, desktop, user }
+Oracle.ready = (Oracle.local ? fetch(API_ROOT + 'api/hello', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)) : Promise.resolve(null))
+  .then((j) => { if (j && j.oracle) Oracle.hello = j; return (Oracle.served = !!Oracle.hello); }).catch(() => false);
 Oracle.api = async function (path, opt = {}) {
-  const r = await fetch(path, { cache: 'no-store', ...opt, headers: { 'X-Oracle': '1', ...(opt.body ? { 'Content-Type': 'application/json' } : {}) } });
+  const r = await fetch(API_ROOT + path, { cache: 'no-store', ...opt, headers: { 'X-Oracle': '1', ...(opt.body ? { 'Content-Type': 'application/json' } : {}) } });
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(j.error || `oracle serve answered ${r.status}`);
   return j;
@@ -350,7 +381,7 @@ Oracle.ready.then(async (served) => {
 });
 // a file chosen in the chooser, as a File (its path kept in file.path)
 Oracle.readPath = async function (path) {
-  const r = await fetch('api/read?path=' + encodeURIComponent(path), { cache: 'no-store', headers: { 'X-Oracle': '1' } });
+  const r = await fetch(API_ROOT + 'api/read?path=' + encodeURIComponent(path), { cache: 'no-store', headers: { 'X-Oracle': '1' } });
   if (!r.ok) { const j = await r.json().catch(() => ({})); throw new Error(j.error || `${path} cannot be read`); }
   const f = new File([await r.blob()], path.split('/').pop());
   f.path = path;
@@ -593,3 +624,10 @@ window.addEventListener('pointerdown', (e) => {
   e.preventDefault(); e.stopImmediatePropagation();
   t.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true, composed: true, pointerId: e.pointerId, pointerType: e.pointerType, isPrimary: e.isPrimary, button: e.button, buttons: e.buttons, clientX: e.clientX, clientY: e.clientY, ctrlKey: e.ctrlKey, shiftKey: e.shiftKey, metaKey: e.metaKey, altKey: e.altKey }));
 }, true);
+
+// ----- A file dropped beside a drop zone: nothing, where the browser would leave the page for the file -----
+for (const t of ['dragover', 'drop']) document.addEventListener(t, (e) => {
+  if (e.defaultPrevented || /^(INPUT|TEXTAREA)$/.test((e.target || {}).tagName || '') && !(e.dataTransfer && [...e.dataTransfer.types].includes('Files'))) return;
+  e.preventDefault();
+  if (e.dataTransfer) e.dataTransfer.dropEffect = 'none';
+});

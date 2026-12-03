@@ -1,18 +1,22 @@
 // Oracle site: a small TOML reader, for the parameter files that Prepare writes and the docs describe.
 // Tables [a.b], arrays of tables [[a.b]], key = value with strings, numbers, booleans, arrays and inline tables,
-// comments. No dates, no multi-line strings. An error says the line: "line 12: ...".
+// comments, dotted names. No dates, no multi-line strings. An error says the line: "line 12: ...".
 // Use: OracleToml.parse(text) -> object.
 (function () {
   function parse(text) {
-    const root = {};
+    const make = () => Object.create(null);                          // no inherited name ("constructor" is a name as another)
+    const root = make(), headers = new Set();
     let table = root, lineNo = 0;
     const lines = String(text).replace(/^﻿/, '').split(/\r?\n/);
     const fail = (m) => { throw new Error(`line ${lineNo}: ${m}`); };
-    const path = (s) => s.split('.').map((k) => k.trim().replace(/^"(.*)"$/, '$1')).filter((k) => k !== '' || fail('empty name in a table header'));
+    const path = (s) => {                                             // a.b, "a.b".c: the dots between quotes are part of the name
+      const keys = s.match(/"[^"]*"|'[^']*'|[^.]+|\.(?=\.|$)|^\./g) || [];
+      return keys.map((k) => k.trim()).map((k) => (k === '.' || !k ? fail('empty name') : k.replace(/^(["'])(.*)\1$/, '$2')));
+    };
     const walk = (keys, last) => {                                    // the table at keys, created if needed
       let t = root;
       keys.forEach((k, j) => {
-        if (!(k in t)) t[k] = (j === keys.length - 1 && last === 'array') ? [] : {};
+        if (!(k in t)) t[k] = (j === keys.length - 1 && last === 'array') ? [] : make();
         t = t[k];
         if (Array.isArray(t)) { if (j < keys.length - 1 || last !== 'array') t = t[t.length - 1] || fail(`${k} is not a table`); }
         else if (typeof t !== 'object') fail(`${k} is a value, not a table`);
@@ -28,18 +32,25 @@
       if ((m = head.match(/^\[\[([^\]]+)\]\]\s*(#.*)?$/))) {
         const keys = path(m[1]), arr = walk(keys, 'array');
         if (!Array.isArray(arr)) fail(`${keys.join('.')} is already a table`);
-        arr.push(table = {});
+        arr.push(table = make());
+        for (const h of [...headers]) if (h.startsWith(keys.join('\u0000') + '\u0000')) headers.delete(h);   // the tables inside begin again
         continue;
       }
-      if ((m = head.match(/^\[([^\]]+)\]\s*(#.*)?$/))) { table = walk(path(m[1]), 'table'); continue; }
+      if ((m = head.match(/^\[([^\]]+)\]\s*(#.*)?$/))) {
+        const keys = path(m[1]), id = keys.join('\u0000');
+        if (headers.has(id)) fail(`[${m[1].trim()}] is given twice`);
+        headers.add(id); table = walk(keys, 'table'); continue;
+      }
       // key = value; an array may go on over several lines
       const eq = src.indexOf('=');
       if (eq < 0) fail('expected key = value');
-      const key = src.slice(0, eq).trim().replace(/^"(.*)"$/, '$1');
-      if (!/^[A-Za-z0-9_-]+$/.test(key)) fail(`the name "${key}" is not allowed`);
+      const keys = path(src.slice(0, eq).trim()), key = keys.pop();
+      if (!keys.concat(key).every((k) => /^[A-Za-z0-9_-]+$/.test(k))) fail(`the name "${src.slice(0, eq).trim()}" is not allowed`);
+      let into = table;                                               // a.b = 1 writes b in the table a
+      for (const k of keys) { if (!(k in into)) into[k] = make(); into = into[k]; if (typeof into !== 'object' || Array.isArray(into)) fail(`${k} is not a table`); }
       let rest = src.slice(eq + 1);
       for (;;) {
-        try { const [v, end] = value(rest, 0); const after = rest.slice(end).trim(); if (after && !after.startsWith('#')) fail(`unexpected "${after}"`); if (key in table) fail(`${key} is given twice`); table[key] = v; break; }
+        try { const [v, end] = value(rest, 0); const after = rest.slice(end).trim(); if (after && !after.startsWith('#')) fail(`unexpected "${after}"`); if (key in into) fail(`${key} is given twice`); into[key] = v; break; }
         catch (e) {
           if (e.more && i + 1 < lines.length) { rest += '\n' + lines[++i]; continue; }
           if (e.message.startsWith('line ')) throw e;
@@ -67,7 +78,7 @@
     }
     if (c === "'") { const end = s.indexOf("'", p + 1); if (end < 0) throw new Error('a string is not closed'); return [s.slice(p + 1, end), end + 1]; }
     if (c === '[' || c === '{') {
-      const close = c === '[' ? ']' : '}', out = c === '[' ? [] : {};
+      const close = c === '[' ? ']' : '}', out = c === '[' ? [] : Object.create(null);
       p++;
       for (;;) {
         skip();

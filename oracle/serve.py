@@ -40,17 +40,20 @@ API (JSON):
                                           with its parameter file and the measurements it uses, then oracle run
     POST /api/mkdir          {path, name}  a new folder in a folder under the home, for the chooser of the pages
     GET  /api/formulas                    the formulas added on the Analyze page (~/.oracle/formulas.json)
-    POST /api/formulas  {version, t, seeded, formulas}  keep them, unless the file holds a newer list (t, ms)
+    POST /api/formulas  {version, t, formulas}  keep them, unless the file holds a newer list (t, ms)
 
 Safety: it answers only on 127.0.0.1, to a Host that is localhost (no DNS rebinding), sends no CORS header (other sites
 cannot read it), and a change (POST, DELETE) needs the header X-Oracle and an Origin of its own (no request forged by
-another site). Files are read only inside the folders kept, or, chosen in the chooser, under the home.
+another site). On Linux (a computing server is shared), it answers only to the programs of its own user, as the system
+gives the owner of each connection. Files are read only inside the folders kept, or, chosen in the chooser, under the
+home (no hidden file).
 
 Updates: it looks at its own code every few seconds, and when Oracle is updated (git pull, pip install -U), it starts
 again with the new code, by itself, once that code imports and the requests under way are answered. The runs under
 way go on, in their own session.
 """
 
+import datetime
 import hashlib
 import json
 import mimetypes
@@ -146,7 +149,7 @@ def save_formulas(data):
         t = int(data.get("t") or 0)
     except (TypeError, ValueError):
         t = 0
-    new = dict(version=1, t=t, seeded=bool(data.get("seeded")), formulas=clean)
+    new = dict(version=1, t=t, formulas=clean)
     with LOCK:
         old = load_formulas()
         if old and int(old.get("t") or 0) > t:
@@ -314,6 +317,8 @@ def start_run(folder, run, toml, data, files):
     folder = os.path.realpath(os.path.expanduser(folder or ""))
     if not os.path.isdir(folder):
         raise ValueError(f"{folder} is not a folder on this computer.")
+    if not os.access(folder, os.W_OK):
+        raise ValueError(f"{folder} cannot be written.")
     if not RUN.match(run or ""):
         raise ValueError(f"{run!r} cannot be the name of a run. It takes letters, digits, dots, dashes and underscores only.")
     todo = [(str(f.get("name", "")), f.get("text", "")) for f in list(data) + list(files)]
@@ -328,9 +333,13 @@ def start_run(folder, run, toml, data, files):
         for f in data:
             write_new(os.path.join(folder, "data", str(f["name"])), f["text"])
     os.makedirs(here)
-    write_new(os.path.join(here, run + ".toml"), toml)
-    for f in files:
-        write_new(os.path.join(here, str(f["name"])), f["text"])
+    try:
+        write_new(os.path.join(here, run + ".toml"), toml)
+        for f in files:
+            write_new(os.path.join(here, str(f["name"])), f["text"])
+    except (OSError, ValueError):                                     # a disk full: no run half written is left
+        shutil.rmtree(here, ignore_errors=True)
+        raise
     kept = [os.path.realpath(x["path"]) for x in load()]
     if not any(folder == k or folder.startswith(k + os.sep) for k in kept):
         add_folder(folder)
@@ -393,6 +402,11 @@ def background(cmd, cwd, env, log):
     return p
 
 
+def moment(text):
+    """The time of a status.json, in seconds: with its time zone, or the local time of the older versions."""
+    return datetime.datetime.fromisoformat(text or "").timestamp()
+
+
 def continue_run(root, run):
     """Start `oracle continue` on a run folder, in the background, as from a terminal in the folder of its system."""
     folder = inside(root, run)
@@ -401,10 +415,9 @@ def continue_run(root, run):
     try:
         with open(os.path.join(folder, "status.json")) as f:
             st = json.load(f)
-        age = time.time() - time.mktime(time.strptime(st.get("updated") or "", "%Y-%m-%dT%H:%M:%S"))
-        if st.get("phase") in UNDER_WAY and age < 120:
+        if st.get("phase") in UNDER_WAY and time.time() - moment(st.get("updated")) < 120:
             raise ValueError("This run is still under way.")
-    except (OSError, ValueError, OverflowError) as e:
+    except (OSError, ValueError, TypeError, OverflowError) as e:
         if "under way" in str(e):
             raise
     log = open(os.path.join(folder, "log.txt"), "a")                  # what oracle run itself says: in the log of the run
@@ -490,8 +503,8 @@ def trash_run(root, run):
     except (OSError, ValueError):
         raise ValueError("This folder is not a run.")
     try:
-        fresh = time.time() - time.mktime(time.strptime(st.get("updated", ""), "%Y-%m-%dT%H:%M:%S")) < 120
-    except (ValueError, TypeError):
+        fresh = time.time() - moment(st.get("updated")) < 120
+    except (ValueError, TypeError, OverflowError):
         fresh = False
     if st.get("phase") in UNDER_WAY and fresh:                        # it wrote within 2 min: it runs, stopped first
         stop_run(root, run)                                           # refuses a run of another computer
@@ -530,6 +543,31 @@ def trash_run(root, run):
 
 # ---------- HTTP ----------
 
+BODY_MAX = 256 << 20                                                # bytes of a request: data files, with room to spare
+
+
+def peer_uid(port, server_port, tables=("/proc/net/tcp", "/proc/net/tcp6")):
+    """The user whose program holds the other end of a connection from 127.0.0.1:port to this server (Linux), or None.
+    Only a connection still held by a program counts: once closed, the system gives it to nobody (uid 0)."""
+    for table in tables:
+        try:
+            with open(table) as f:
+                rows = f.read().splitlines()[1:]
+        except OSError:
+            continue
+        for row in rows:
+            c = row.split()
+            try:
+                here, there = int(c[1].rsplit(":", 1)[1], 16), int(c[2].rsplit(":", 1)[1], 16)
+                # 0100007F: 127.0.0.1 as it is stored, alone or mapped in IPv6
+                if (here == port and there == server_port and c[1].rsplit(":", 1)[0].endswith("0100007F")
+                        and c[3] in ("01", "08") and c[9] != "0"):
+                    return int(c[7])
+            except (IndexError, ValueError):
+                continue
+    return None
+
+
 class Handler(BaseHTTPRequestHandler):
     server_version = f"oracle-serve/{__version__}"
 
@@ -542,6 +580,17 @@ class Handler(BaseHTTPRequestHandler):
             self.send_error(403, "Host not allowed")
             return False
         return True
+
+    def mine(self):
+        """Whether the program that asks is one of this user (or root). On Linux only, and not under WSL, a computer of
+        one person, whose browser is in Windows, where the system cannot name it."""
+        if not sys.platform.startswith("linux") or in_wsl():
+            return True
+        uid = peer_uid(self.client_address[1], self.server.server_address[1])
+        if uid in (os.getuid(), 0):
+            return True
+        self.send_error(403, "This oracle serve belongs to another user")
+        return False
 
     def same_origin(self):
         origin = self.headers.get("Origin")
@@ -562,11 +611,25 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def body(self):
-        n = int(self.headers.get("Content-Length") or 0)
         try:
-            return json.loads(self.rfile.read(n) or b"{}")
+            n = int(self.headers.get("Content-Length") or 0)
         except ValueError:
-            return {}
+            n = -1
+        if not 0 <= n <= BODY_MAX:
+            self.close_connection = True
+            raise ValueError("This request is too large." if n > BODY_MAX else "This request cannot be read.")
+        try:
+            data = json.loads(self.rfile.read(n) or b"{}")
+        except ValueError:
+            raise ValueError("This request cannot be read.")
+        if not isinstance(data, dict):
+            raise ValueError("This request cannot be read.")
+        return data
+
+    def failed(self, e):
+        """An error of the disk (a folder that cannot be written, a disk full) or of a request: said, never a connection cut."""
+        self.reply(dict(error=f"{e.strerror}: {e.filename}" if isinstance(e, OSError) and e.strerror and e.filename else str(e) or type(e).__name__),
+                   400 if isinstance(e, ValueError) else 500)
 
     def do_GET(self):
         if not self.allowed():
@@ -575,14 +638,26 @@ class Handler(BaseHTTPRequestHandler):
         q = dict(urllib.parse.parse_qsl(u.query))
         if u.path == "/api/hello":
             return self.reply(dict(oracle=__version__, host=socket.gethostname(), desktop=desktop(), user=me()))
+        if u.path.startswith("/api/") and not self.mine():            # the pages hold nothing private, hello neither
+            return
+        try:
+            return self.get(u, q)
+        except (BrokenPipeError, ConnectionResetError):              # the page went away
+            return
+        except (OSError, ValueError) as e:
+            return self.failed(e)
+
+    def get(self, u, q):
         if u.path == "/api/update":                                   # a newer Oracle, and the update under way
             return self.reply(dict(update.check(), **update.state()))
         if u.path == "/api/login":
             return self.reply(dict(login=installed(), can=can_login()))
         if u.path == "/api/formulas":
-            return self.reply(load_formulas() or dict(version=1, t=0, seeded=False, formulas=[], none=True))
+            return self.reply(load_formulas() or dict(version=1, t=0, formulas=[], none=True))
         if u.path == "/api/folders":
             return self.reply([public(x) for x in load()])
+        if u.path in ("/api/browse", "/api/find") and self.headers.get("X-Oracle") != "1":
+            return self.send_error(403, "From the Oracle pages only")
         if u.path == "/api/browse":
             try:
                 return self.reply(browse(q.get("path", ""), q.get("files") == "1", q.get("runs") == "1"))
@@ -611,11 +686,11 @@ class Handler(BaseHTTPRequestHandler):
         return self.static(u.path)
 
     def do_POST(self):
-        if not (self.allowed() and self.same_origin()):
+        if not (self.allowed() and self.same_origin() and self.mine()):
             return
         u = urllib.parse.urlparse(self.path)
-        data = self.body()
         try:
+            data = self.body()
             if u.path == "/api/folders":
                 return self.reply(add_folder(str(data.get("path", "")), need_runs=True))
             if u.path.startswith("/api/folders/"):
@@ -660,17 +735,22 @@ class Handler(BaseHTTPRequestHandler):
                 return self.reply(save_formulas(data))
             if u.path == "/api/mkdir":
                 return self.reply(make_dir(str(data.get("path", "")), str(data.get("name", ""))))
-        except ValueError as e:
-            return self.reply(dict(error=str(e)), 400)
+        except (BrokenPipeError, ConnectionResetError):              # the page went away
+            return
+        except (OSError, ValueError, TypeError, AttributeError, KeyError) as e:   # the disk, or a request of the wrong form
+            return self.failed(e)
         self.send_error(404)
 
     def do_DELETE(self):
-        if not (self.allowed() and self.same_origin()):
+        if not (self.allowed() and self.same_origin() and self.mine()):
             return
         u = urllib.parse.urlparse(self.path)
         if u.path.startswith("/api/folders/"):
-            with LOCK:
-                save([x for x in load() if fid(x["path"]) != u.path.rsplit("/", 1)[1]])
+            try:
+                with LOCK:
+                    save([x for x in load() if fid(x["path"]) != u.path.rsplit("/", 1)[1]])
+            except OSError as e:
+                return self.failed(e)
             return self.reply(dict(ok=True))
         self.send_error(404)
 
@@ -691,11 +771,12 @@ class Handler(BaseHTTPRequestHandler):
         self.send_file(full, kind)
 
     def send_file(self, full, kind, store=True):
-        with open(full, "rb") as f:
+        with open(full, "rb") as f:                                   # unreadable: said by get()
             data = f.read()
         self.send_response(200)
         self.send_header("Content-Type", kind)
         self.send_header("Content-Length", str(len(data)))
+        self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Cache-Control", "no-cache" if store else "no-store")
         self.end_headers()
         self.wfile.write(data)

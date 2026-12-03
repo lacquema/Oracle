@@ -2,13 +2,15 @@
 <html lang="en" data-root="./">
 <head>
   <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' blob: data:; worker-src 'self'; object-src 'none'; base-uri 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Analyze the results of an Oracle run: orbits on the sky, distributions, correlations, and predictions.">
   <title>Oracle Analyze</title>
   <link rel="icon" href="assets/img/icon.svg" type="image/svg+xml">
   <link rel="icon" href="assets/img/favicon-32.png" sizes="32x32" type="image/png">
   <link rel="apple-touch-icon" href="assets/img/apple-touch-icon.png">
   <link rel="manifest" href="manifest.webmanifest">
-  <script>try{var t=localStorage.getItem('oracle-theme');if(t)document.documentElement.dataset.theme=t}catch(e){}try{var v=+localStorage.getItem('oracle-nav')||0,k=(performance.getEntriesByType('navigation')[0]||{}).type;localStorage.removeItem('oracle-nav');if(!(Date.now()-v<1e4||((k==='back_forward'||k==='reload')&&Date.now()-(+localStorage.getItem('oracle-left')||0)<3e3))){sessionStorage.clear();var h=new URL((document.documentElement.dataset.root||'./')+'index.html',location.href);if(matchMedia('(display-mode: standalone)').matches&&h.pathname!==location.pathname&&h.pathname.replace(/index\.html$/,'')!==location.pathname)location.replace(h.href)}}catch(e){}</script>
+  <script src="./assets/js/boot.js"></script>
   <link rel="preload" href="assets/fonts/Cinzel.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="assets/css/style.css">
 </head>
@@ -26,20 +28,20 @@
 </header>
 <main>
   <div class="page-head">
-    <h1>Analyze results</h1>
+    <h1>Analyze</h1>
     <button class="open-btn" type="button" id="open-other" hidden><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 4 V13.5 H14.5 V5.5 H7.5 L6 4 Z"/></svg>Open other results</button>
   </div>
   <div id="start">
     <p class="muted">The results file of a run, also during the run. It is read in your browser and never uploaded.</p>
     <label class="drop" id="drop" tabindex="0">
-      <input type="file">
+      <input type="file" aria-label="Choose a results file">
       <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle class="ring" cx="12" cy="12" r="10.6"/><use href="#i-analyser"/></svg>
       <div class="big">Drop the results file here</div>
       <div class="muted small"><code>.dat</code> or <code>.dat.gz</code> file, or click to choose it</div>
     </label>
   </div>
 
-  <div id="progress" class="card" style="margin-top:20px" hidden>
+  <div id="progress" class="card" hidden>
     <div class="steps">
       <div class="step-row" id="st-read"><span class="dot"></span><span class="txt">Reading the file</span><span class="val"></span></div>
       <div class="progress-bar"><div class="fill" id="bar"></div></div>
@@ -55,7 +57,7 @@
       <div class="an-plots" id="plots"></div>
       <div class="an-side">
         <section class="sel" id="sel" aria-label="Selection"></section>
-        <form class="ctl" id="ctl" onsubmit="return false"></form>
+        <form class="ctl" id="ctl"></form>
       </div>
     </div>
   </div>

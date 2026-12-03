@@ -48,7 +48,7 @@
         if (resol[j] || gaia) { if (vueVR) ia = 2; if (retro) im = 1; }
         else { if (vueVR) ia = 3; if (retro && !vueVR) im = 1; }
         code = 100 * im + 10 * ia + ie;
-        if (o.e >= 1) { code = 0; warnings.push(`Orbit ${j + 1}: unbound in the quick fit, so it keeps the former parametrisation.`); }
+        if (o.e >= 1) { code = 0; warnings.push(`Orbit ${j + 1}: unbound in the quick fit, so it keeps the former parametrization.`); }
       }
       return { code, name: name(code), slnP: slnP[j], determined: det[j] };
     });

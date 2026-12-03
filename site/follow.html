@@ -2,13 +2,15 @@
 <html lang="en" data-root="./">
 <head>
   <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' blob: data: http://localhost:8765; worker-src 'self'; object-src 'none'; base-uri 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Follow Oracle runs: their progress, their steps, and the time they take.">
   <title>Oracle Follow</title>
   <link rel="icon" href="assets/img/icon.svg" type="image/svg+xml">
   <link rel="icon" href="assets/img/favicon-32.png" sizes="32x32" type="image/png">
   <link rel="apple-touch-icon" href="assets/img/apple-touch-icon.png">
   <link rel="manifest" href="manifest.webmanifest">
-  <script>try{var t=localStorage.getItem('oracle-theme');if(t)document.documentElement.dataset.theme=t}catch(e){}try{var v=+localStorage.getItem('oracle-nav')||0,k=(performance.getEntriesByType('navigation')[0]||{}).type;localStorage.removeItem('oracle-nav');if(!(Date.now()-v<1e4||((k==='back_forward'||k==='reload')&&Date.now()-(+localStorage.getItem('oracle-left')||0)<3e3))){sessionStorage.clear();var h=new URL((document.documentElement.dataset.root||'./')+'index.html',location.href);if(matchMedia('(display-mode: standalone)').matches&&h.pathname!==location.pathname&&h.pathname.replace(/index\.html$/,'')!==location.pathname)location.replace(h.href)}}catch(e){}</script>
+  <script src="./assets/js/boot.js"></script>
   <link rel="preload" href="assets/fonts/Cinzel.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="assets/css/style.css">
 </head>
@@ -29,13 +31,14 @@
     <h1>Follow</h1>
     <button class="open-btn" type="button" id="open" title="Choose a folder: a system, or a folder holding several systems">
       <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 2.5 V13.5 H14 V4.8 H7.6 L6.1 2.5 H2 Z M8 6.6 V11.6 M5.5 9.1 H10.5"/></svg><span>Add a folder</span></button>
-    <input type="file" id="pick-dir" webkitdirectory hidden>
+    <input type="file" id="pick-dir" webkitdirectory hidden aria-label="Choose a folder">
   </div>
   <p class="muted">Follow the runs of your systems. <code>oracle run</code> makes one folder per run in the folder of the system, and writes there what the run is and where it is (<code>status.json</code>). Add the folder of a system, or a folder holding several systems. Each folder is a zone that opens and closes.</p>
 
   <p class="msg serve-note" id="serve-note" hidden></p>
+  <p class="msg err" id="page-err" role="alert" hidden></p>
   <label class="drop" id="drop" tabindex="0">
-    <input type="file" accept=".json">
+    <input type="file" accept=".json" aria-label="Choose a status.json">
     <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle class="ring" cx="12" cy="12" r="10.6"/><use href="#i-suivre"/></svg>
     <div class="big">Drop the folder of a system here</div>
     <div class="muted small">a folder, or click to choose it</div>
@@ -83,7 +86,7 @@
       <h2 class="box-title" id="log-title">log.txt</h2>
       <p class="small muted" id="log-note"></p>
       <div class="file"><pre><code id="log-text"></code></pre></div>
-      <div class="dialog-actions"><button class="btn cancel" value="close" autofocus>Cancel</button></div>
+      <div class="dialog-actions"><button class="btn cancel" value="close" autofocus>Close</button></div>
     </form>
   </dialog>
 </main>

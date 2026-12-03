@@ -30,7 +30,6 @@ i = 111  # deg
 Omega = 136  # deg
 omega = 258  # deg
 tp = 58178  # MJD
-beta = 0
 
 [[priors.mass]]
 coefficients = [1, 0]
@@ -38,3 +37,9 @@ law = "normal"
 mean = 0.76
 sigma = 0.001
 unit = "Msun"
+
+[[priors.flux]]
+source = 0
+body = 1
+law = "fixed"
+value = 0
