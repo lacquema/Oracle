@@ -18,7 +18,11 @@ c>>> [MOD M024] Directions recalculees tot apres la chauffe
 c<<< [MOD M024]
         INTEGER*8, PARAMETER :: SD0 = 6
         INTEGER*8, PARAMETER :: SDL = 35
-        INTEGER*4, PARAMETER :: SD = SD0   ! ou SD0
+c>>> [MOD M073] logfile.dat seulement si SD = SDL (developpeurs)
+c    AVANT :        INTEGER*4, PARAMETER :: SD = SD0   ! ou SD0
+        INTEGER*4, PARAMETER :: SD = SD0   ! ou SDL : tout dans logfile.dat
+c...  (developpeurs : oracle run et Follow ne voient alors plus rien)
+c<<< [MOD M073]
         INTEGER*8, PARAMETER :: VERBFREQ = 100000_8  ! ou 1000_8
         INTEGER*8, PARAMETER :: WRITFREQ = 10000000_8
 c>>> [MOD M017] F3 : fichier provisoire pour suivre le run
@@ -27,6 +31,13 @@ c>>> [MOD M017] F3 : fichier provisoire pour suivre le run
         REAL*8, PARAMETER :: FPARTIAL = 0.05d0  ! Renewed fraction
         INTEGER*8 :: NHARV = 0_8 ! # of models harvested since start
 c<<< [MOD M017]
+c>>> [MOD M074] Traces des chaines (traces.dat.gz), ecritures plus
+c    frequentes du fichier provisoire
+        INTEGER*4, PARAMETER :: NTRACE0 = 100 ! First checks, in full
+        INTEGER*4, PARAMETER :: KTRACE = 1000 ! Whole run, thinned
+        REAL*8, PARAMETER :: TMINW = 10.d0    ! Min. time between writings (s)
+        INTEGER*4 :: TRHEAD(5) = 0 ! Header of traces (0 : results)
+c<<< [MOD M074]
         REAL*8, PARAMETER :: BETAMAX = 1.d10
         REAL*8, PARAMETER :: PI = 3.14159265358979323846d0     
         REAL*8, parameter :: AU = 1.495978707d8  ! (km)      
@@ -106,6 +117,10 @@ c    INIT_FLYBY dans ORACLE_FLYBY_EPS et ORACLE_FLYBY_SIGMA)
         REAL*8 :: FLYLNE = -9.210340371976184d0 ! ln(eps), eps = 1e-4
         REAL*8 :: FLYSIG = 1.1550966547198d-3 ! sigma (au/day), 2 km/s
 c<<< [MOD M068]
+c>>> [MOD M078] Termes de forme de la loi a priori dans le L-M : non
+c    par defaut (ORACLE_LM_SHAPE = 1 pour les garder, lu par MRQMIN)
+        LOGICAL :: LMSHAPE = .FALSE. ! True : shape priors in the L-M
+c<<< [MOD M078]
         REAL*8, PARAMETER :: SIGV0 = 0.1d0*MPS ! Jitter norm = 0.1 km/s
         CHARACTER*80, PARAMETER :: LOGFILE = 'logfile.dat'
         INTEGER*4 :: FREQDUMP     ! Saving frequency

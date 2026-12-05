@@ -46,13 +46,13 @@
     <form id="form" autocomplete="off">
       <fieldset>
         <legend>Data</legend>
+        <p class="small muted sect-note">The type of each file is recognized from its columns, and the files are read in the browser, never uploaded (<a href="docs/index.html#data">data files</a>).</p>
         <label class="drop compact" id="drop" tabindex="0">
           <input type="file" id="pick" aria-label="Choose data files" accept=".csv,text/csv,.toml,.gz" multiple>
           <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle class="ring" cx="12" cy="12" r="10.6"/><use href="#i-donnees"/></svg>
           <div class="big">Drop your data files here</div>
           <div class="muted small"><code>.csv</code> files, or click to choose them</div>
         </label>
-        <p class="small muted data-note">The type of each file is recognized from its columns (<a href="docs/index.html#data">data files</a>). Nothing is uploaded, the files are read in the browser.</p>
         <div id="files"></div>
         <div id="qf-state" class="qf-state" hidden>
           <div class="qf-line"><span id="qf-label"></span><span id="qf-pct"></span></div>
@@ -63,9 +63,10 @@
 
       <fieldset>
         <legend>Priors</legend>
+        <p class="small muted sect-note">What is known of the system before the data, on the masses, the distance and the light of the companions (<a href="docs/index.html#priors">priors</a>).</p>
         <!-- the distance (docs, The distance): needed when the data use it without measuring it (relative astrometry
              without Gaia nor relative velocities), else an outer measurement added at will; none without astrometry -->
-        <div class="prior-list">   <!-- the priors that the data need first (CSS order), the distance before a mass -->
+        <div class="prior-list">   <!-- the prior on the distance in the place where it was made (CSS order, prepare.js orderPriors) -->
         <div class="prior dist-prior" id="dist-prior" hidden>
           <div class="prior-on"><label>Prior on</label>
             <div class="p-on"><select class="p-target" id="dist-target" aria-label="What the prior bears on"></select><button class="btn p-del" type="button" id="dist-del" title="Remove this prior" aria-label="Remove this prior">✕</button></div></div>
@@ -87,19 +88,20 @@
 
       <fieldset>
         <legend>Allowed ranges</legend>
-        <p class="small muted">Strict bounds, the same for every orbit.</p>
+        <p class="small muted sect-note">Strict bounds, the same for every orbit (<a href="docs/index.html#ranges">allowed ranges</a>).</p>
         <div class="field" id="prange"><label><em>P</em> <span class="unit">days</span></label><div class="range"><input id="pmin" aria-label="Smallest period" type="text" inputmode="decimal" value="1"><span>–</span><input id="pmax" aria-label="Largest period" type="text" inputmode="decimal" value="10000000"></div></div>
         <div class="field"><label id="alabel"><em>a</em> <span class="unit">au</span></label><div class="range"><input id="amin" aria-label="Smallest q or a" type="text" inputmode="decimal" value="0.01"><span>–</span><input id="amax" aria-label="Largest q or a" type="text" inputmode="decimal" value="10000"></div></div>
-        <div class="field"><label><em>e</em></label><div class="range"><input id="emin" aria-label="Smallest eccentricity" type="text" inputmode="decimal" value="0"><span>–</span><input id="emax" aria-label="Largest eccentricity" type="text" inputmode="decimal" value="1.5"></div>
+        <div class="field"><label><em>e</em></label><div class="range"><input id="emin" aria-label="Smallest eccentricity" type="text" inputmode="decimal" value="0"><span>–</span><input id="emax" aria-label="Largest eccentricity" type="text" inputmode="decimal" value="0.9"></div>
           <div class="hint" id="ehint" hidden>Above 1 for unbound orbits.</div></div>
       </fieldset>
 
       <!-- the prior of the unbound orbits (M068, docs Bound or unbound): with universal variables, when e may reach 1 -->
       <fieldset id="unbound" hidden>
         <legend>Unbound orbits</legend>
+        <p class="small muted sect-note">The prior of the orbits whose <em>e</em> reaches 1 (<a href="docs/index.html#bound">bound or unbound</a>).</p>
         <div class="field"><label for="flyeps">Encounter rate</label>
-          <input id="flyeps" aria-label="Encounter rate" type="text" inputmode="decimal" value="1e-4" data-nonneg>
-          <div class="hint">How rare a passing star is next to a bound companion (<a href="docs/index.html#bound">bound or unbound</a>).</div></div>
+          <input id="flyeps" aria-label="Encounter rate" type="text" inputmode="decimal" value="1" data-nonneg>
+          <div class="hint">About 10<sup>−4</sup> in reality, which hides the unbound orbits.</div></div>
         <div class="field"><label for="flysig">Velocity dispersion <span class="unit">km/s</span></label>
           <input id="flysig" aria-label="Velocity dispersion" type="text" inputmode="decimal" value="2" data-nonneg>
           <div class="hint">Of the stars around the system. 0 for no weight on the unbound orbits.</div></div>
@@ -107,7 +109,7 @@
 
       <fieldset>
         <legend>First guess</legend>
-        <div id="qf-sols"></div>
+        <p class="small muted sect-note" id="orb-legend"></p>
         <div class="field fg-m0"><label for="m0">Central mass <span class="unit">Msun</span></label>
           <input id="m0" aria-label="Central mass" type="text" inputmode="decimal"></div>
         <div class="field fg-m0" id="plx-field" hidden><label for="plx">Parallax <span class="unit">mas</span></label>
@@ -119,20 +121,19 @@
           <button class="btn add" type="button" id="addorbit" title="Add an orbit" aria-label="Add an orbit"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3.5 V12.5 M3.5 8 H12.5"/></svg></button>
           <span class="small muted">For a companion seen only through the motion of another body.</span>
         </div>
-        <p class="small muted orb-legend" id="orb-legend"></p>
-        <div id="fg-note"></div>
       </fieldset>
 
       <fieldset id="ptyp-box">
         <legend>Parametrization</legend>
+        <p class="small muted sect-note" id="model-hint"></p>
         <!-- universal variables, or elliptic elements when a parameter file opened asks for them (then no choice) -->
         <select id="model" aria-label="Orbit model" hidden><option value="auto" selected>Universal variables</option><option value="elliptic">Elliptic elements</option></select>
         <div class="orbit-wrap" id="ptyps-wrap"><table class="orbit-table ptyp-table" id="ptyps"></table></div>
-        <p class="small muted" id="model-hint"></p>
       </fieldset>
 
       <fieldset>
         <legend>Settings</legend>
+        <p class="small muted sect-note">How the run goes and what it writes (<a href="docs/index.html#parameters">parameter file</a>).</p>
         <div class="field"><label for="method">Method</label>
           <select id="method" aria-label="Method">
             <option value="lm+mcmc" selected>Levenberg-Marquardt, then MCMC</option>

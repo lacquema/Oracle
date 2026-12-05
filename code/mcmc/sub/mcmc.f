@@ -1356,6 +1356,23 @@ c<<< [MOD M017]
 c>>> [MOD P002] Chi2 du modele garde
         REAL*8 ::       CHI2V        ! Chi2 of the stored model
 c<<< [MOD P002]
+c>>> [MOD M074] Traces des chaines : a chaque controle, les positions
+c    des chaines ; les NTRACE0 premiers controles en entier, puis tout le
+c    run en au plus KTRACE points par chaine (un controle sur STEP ; plein,
+c    un point sur deux est garde et STEP double). Ecrites avec le fichier
+c    provisoire et a la fin dans traces.dat.gz (dossier des resultats),
+c    meme format que les resultats (disposition dans TRHEAD). Un run
+c    continue recommence ses traces.
+        REAL*8, DIMENSION(:,:,:), ALLOCATABLE, SAVE :: T0,TK ! Traces
+        INTEGER*4, SAVE :: NCHK = 0  ! # of checks since start
+        INTEGER*4, SAVE :: NK = 0    ! # of points in TK
+        INTEGER*4, SAVE :: STEP = 1  ! Checks between points of TK
+        INTEGER*4, SAVE :: CHARV = 0 ! Check at which inference began
+        INTEGER*4 ::    I0           ! First of the last positions
+c<<< [MOD M074]
+c>>> [MOD M075] Reserve remise a zero : le provisoire l'oublie
+        INTEGER*4, SAVE :: NMLAST = 0 ! NMOD at the last call
+c<<< [MOD M075]
 c>>> [MOD M017] (suite)
 
         L = LEN_TRIM(FILES(1))
@@ -1366,6 +1383,11 @@ c>>> [MOD M017] (suite)
 
         IF (FINAL) THEN
 c<<< [MOD M017]
+c>>> [MOD M074] Traces completes a la fin
+           IF (NCHK.GT.0) CALL WRITE_TRACES
+           IF (ALLOCATED(T0)) DEALLOCATE(T0)
+           IF (ALLOCATED(TK)) DEALLOCATE(TK)
+c<<< [MOD M074]
 c>>> [MOD M060] C3 : chaque fichier retire par CLOSE(STATUS='DELETE'),
 c    sans passer son nom au shell (un nom avec une espace effacait un
 c    autre fichier)
@@ -1403,11 +1425,69 @@ c<<< [MOD P002]
 c>>> [MOD M017] (suite)
         END DO
         NREC = MIN(NREC+NCH,NCH*NPARTIAL)
+c<<< [MOD M017]
+c>>> [MOD M075] La reserve repart de zero a la convergence (M015) et
+c    quand son ESS est trop faible (M019) : le provisoire n'ecrit plus
+c    que les modeles gardes depuis, et des la prochaine ecriture
+        IF (NMOD.LT.NMLAST) THEN
+           NSEEN = 0
+           NHLAST = 0_8
+        END IF
+        NMLAST = NMOD
+c<<< [MOD M075]
+c>>> [MOD M074] Traces ; fichier provisoire des resultats seulement
+c    pendant l'inference (avant, les traces le remplacent), au moins TMINW
+c    secondes entre deux ecritures au lieu de TPARTIAL
+c    AVANT :c...  Write every WAIT seconds (TPARTIAL, or 20 times the writing time)
+c    AVANT :
+c    AVANT :        CALL SYSTEM_CLOCK(TNOW,RATE)
+c    AVANT :        IF (TLAST.LT.0_8) TLAST = TNOW
+c    AVANT :        IF (DBLE(TNOW-TLAST).LT.WAIT*DBLE(RATE)) RETURN
+c    AVANT :        NSEEN = MAX(NSEEN,NMOD)
+c    AVANT :        IF (INFER.AND.(NSEEN.GT.0)) THEN
+c    AVANT :c...  During inference, rewrite only if FPARTIAL of the models are new
+c    AVANT :           IF ((NHLAST.EQ.0_8).OR.
+c    AVANT :     &         (DBLE(NHARV-NHLAST).GE.FPARTIAL*DBLE(NMAX))) THEN
+c    AVANT :              CALL WRITE_ONE(NSEEN)      ! Models already retained
+c    AVANT :              NHLAST = NHARV
+c    AVANT :           END IF
+c    AVANT :        ELSE
+c    AVANT :           CALL MOVE_ALLOC(PSAV,PTMP)    ! Recent positions => PSAV
+c    AVANT :           CALL MOVE_ALLOC(PREC,PSAV)
+c    AVANT :           CALL WRITE_ONE(NREC)
+c    AVANT :           CALL MOVE_ALLOC(PSAV,PREC)
+c    AVANT :           CALL MOVE_ALLOC(PTMP,PSAV)
+c    AVANT :        END IF
 
-c...  Write every WAIT seconds (TPARTIAL, or 20 times the writing time)
+c...  Traces : the last positions of the chains (the last NCH of PREC)
+        IF (.NOT.ALLOCATED(T0)) THEN
+           ALLOCATE(T0(NPAR+2,NCH,NTRACE0))
+           ALLOCATE(TK(NPAR+2,NCH,KTRACE))
+        END IF
+        I0 = IREC-NCH+1
+        NCHK = NCHK+1
+        IF (INFER.AND.(CHARV.EQ.0)) CHARV = NCHK
+        IF (NCHK.LE.NTRACE0) THEN
+           T0(:,:,NCHK) = PREC(:,I0:IREC)
+        ELSE IF (MOD(NCHK-NTRACE0,STEP).EQ.0) THEN
+           IF (NK.EQ.KTRACE) THEN      ! Full : one point out of two
+              TK(:,:,1:KTRACE/2) = TK(:,:,2:KTRACE:2)
+              NK = KTRACE/2
+              STEP = 2*STEP
+           END IF
+           IF (MOD(NCHK-NTRACE0,STEP).EQ.0) THEN
+              NK = NK+1
+              TK(:,:,NK) = PREC(:,I0:IREC)
+           END IF
+        END IF
+
+c...  Write every WAIT seconds (TMINW, or 20 times the writing time)
 
         CALL SYSTEM_CLOCK(TNOW,RATE)
-        IF (TLAST.LT.0_8) TLAST = TNOW
+        IF (TLAST.LT.0_8) THEN
+           TLAST = TNOW
+           WAIT = TMINW
+        END IF
         IF (DBLE(TNOW-TLAST).LT.WAIT*DBLE(RATE)) RETURN
         NSEEN = MAX(NSEEN,NMOD)
         IF (INFER.AND.(NSEEN.GT.0)) THEN
@@ -1417,19 +1497,25 @@ c...  During inference, rewrite only if FPARTIAL of the models are new
               CALL WRITE_ONE(NSEEN)      ! Models already retained
               NHLAST = NHARV
            END IF
-        ELSE
-           CALL MOVE_ALLOC(PSAV,PTMP)    ! Recent positions => PSAV
-           CALL MOVE_ALLOC(PREC,PSAV)
-           CALL WRITE_ONE(NREC)
-           CALL MOVE_ALLOC(PSAV,PREC)
-           CALL MOVE_ALLOC(PTMP,PSAV)
         END IF
-        OPEN(15,FILE=TRIM(BASE)//'_partial.txt',STATUS='UNKNOWN')
-        WRITE(15,*)LONG,LOG_TO_INT(INFER),NMOD,NREC
-        CLOSE(15)
+        CALL WRITE_TRACES
+c<<< [MOD M074]
+c>>> [MOD M073] Etat dans xxx_partial.txt retire : rien ne le lisait,
+c    status.json d'oracle run dit la meme chose. Encore efface a la fin
+c    (liste SUFX), pour un run d'avant continue.
+c    AVANT :        OPEN(15,FILE=TRIM(BASE)//'_partial.txt',STATUS='UNKNOWN')
+c    AVANT :        WRITE(15,*)LONG,LOG_TO_INT(INFER),NMOD,NREC
+c    AVANT :        CLOSE(15)
+c<<< [MOD M073]
+c>>> [MOD M074] Au moins TMINW secondes, au plus 5 % du temps
+c    AVANT :        CALL SYSTEM_CLOCK(TEND,RATE)
+c    AVANT :        WAIT = MAX(TPARTIAL,20.d0*DBLE(TEND-TNOW)/DBLE(RATE))
+c    AVANT :        TLAST = TEND
         CALL SYSTEM_CLOCK(TEND,RATE)
-        WAIT = MAX(TPARTIAL,20.d0*DBLE(TEND-TNOW)/DBLE(RATE))
+        WAIT = MAX(TMINW,20.d0*DBLE(TEND-TNOW)/DBLE(RATE))
         TLAST = TEND
+c<<< [MOD M074]
+c>>> [MOD M017] (suite)
 
         CONTAINS
 
@@ -1459,6 +1545,52 @@ c<<< [MOD M060]
 c>>> [MOD M017] (suite)
 
           END SUBROUTINE WRITE_ONE
+c<<< [MOD M017]
+c>>> [MOD M074] Ecriture des traces : chaine apres chaine, les premiers
+c    controles puis les suivants, dans traces.dat.gz du dossier des
+c    resultats (nom provisoire puis RENAME, comme WRITE_ONE)
+
+        SUBROUTINE WRITE_TRACES
+
+          IMPLICIT NONE
+
+          REAL*8, DIMENSION(:,:), ALLOCATABLE :: PTR ! Traces, in order
+          INTEGER*4 :: N0,NT,J,K  ! # of first checks, # of points, Indexes
+          CHARACTER*512 :: DIR    ! Directory of the results
+
+          N0 = MIN(NCHK,NTRACE0)
+          NT = N0+NK
+          ALLOCATE(PTR(NPAR+2,NCH*NT))
+          J = 0
+          DO C = 1,NCH
+             DO K = 1,N0
+                J = J+1
+                PTR(:,J) = T0(:,C,K)
+             END DO
+             DO K = 1,NK
+                J = J+1
+                PTR(:,J) = TK(:,C,K)
+             END DO
+          END DO
+          K = INDEX(BASE,'/',BACK=.TRUE.)
+          DIR = ''
+          IF (K.GT.0) DIR = BASE(1:K)
+c...  Points per chain, first checks in full, step after, sweeps per
+c...  check (NGROUP), check at which inference began (0 : not yet)
+          TRHEAD = (/ NT,N0,STEP,100,CHARV /)
+          CALL MOVE_ALLOC(PSAV,PTMP)     ! Traces => PSAV
+          CALL MOVE_ALLOC(PTR,PSAV)
+          CALL WRITE_DISTRIB(NCH*NT,TRIM(DIR)//'traces_tmp.dat')
+          CALL MOVE_ALLOC(PSAV,PTR)
+          CALL MOVE_ALLOC(PTMP,PSAV)
+          TRHEAD = 0
+          DEALLOCATE(PTR)
+          CALL RENAME(TRIM(DIR)//'traces_tmp.dat.gz',
+     &                TRIM(DIR)//'traces.dat.gz')
+
+          END SUBROUTINE WRITE_TRACES
+c<<< [MOD M074]
+c>>> [MOD M017] (suite)
 
         END
 c<<< [MOD M017]

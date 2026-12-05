@@ -216,8 +216,8 @@ a.card:hover { transform: translateY(-2px); border-color: var(--accent); }
 .badge { display: inline-block; font-family: var(--sans); font-size: .75rem; padding: 2px 8px; border-radius: 999px; background: none; color: var(--ink); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 55%, transparent); font-weight: 600; vertical-align: middle; }
 .note { border-left: 2px solid var(--accent); background: var(--surface-2); padding: 10px 14px; border-radius: 0 8px 8px 0; margin: 1em 0; }
 .note.warn { border-color: var(--warn); }
-.msg { margin: 4px 0; font-size: .92rem; display: flex; align-items: center; gap: 7px; }
-.msg .ic { --s: 20px; }
+.msg { margin: 4px 0; font-size: .92rem; display: flex; align-items: flex-start; gap: 7px; }
+.msg .ic { --s: 20px; margin-top: calc((1lh - 20px) / 2); }   /* on the first line of the text, however many lines */
 .msg.ok { color: var(--ok); } .msg.warn { color: var(--warn); } .msg.err { color: var(--err); }
 
 /* ---------- Home ---------- */
@@ -315,6 +315,7 @@ input[type="text"].fit, select.fit { color: var(--c1); }   /* a value put by the
 .orbit-table input { width: 100%; padding: 5px 2px; text-align: left; }
 .ptyp-table select { width: 100%; }   /* the parametrisation of each orbit: angles, scale, mirror */
 .ptyp-table select:disabled { opacity: .55; }   /* a menu that the angles chosen leave without object */
+#orbits input:disabled, #orbits select:disabled { opacity: .55; cursor: not-allowed; }   /* a mass the data do not weigh */
 .orbit-wrap { overflow-x: auto; }
 .orbit-wrap .orbit-table { min-width: 470px; }   /* below, the table scrolls inside its frame (a phone) */
 /* the tables of orbits (the first guess, the solutions of the quick fit): a frame, a title band with the symbols centered
@@ -335,8 +336,9 @@ input[type="text"].fit, select.fit { color: var(--c1); }   /* a value put by the
 .btn.add { padding: 0; width: 30px; height: 30px; justify-content: center; border-radius: 50%; }   /* add a prior: a small round plus */
 .btn.add svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; }
 /* several orbits fit the data: one message, a window to choose */
-.sols-msg { display: flex; gap: 7px; align-items: flex-start; font-size: .92rem; color: var(--ink-soft); margin: 4px 0 12px; }
-.sols-msg .ic { --s: 20px; flex: none; }
+.sols-msg { margin: 4px 0 12px; }   /* a .msg: its colour, its icon on the first line as the others */
+.sols-msg:not(.warn) { color: var(--ink-soft); }
+.sols-msg .ic { flex: none; }
 .sols-msg .linkish { white-space: nowrap; }
 .dialog.sols-dialog { width: min(760px, calc(100vw - 32px)); max-width: none; }
 .dialog.sols-dialog .lead { font-size: .9rem; }
@@ -603,13 +605,13 @@ main:has(.scene-hero) { padding-top: 0; }
 .dtype .file.bad { border-color: color-mix(in srgb, var(--err) 55%, transparent); }
 .dtype .settings .field { margin: 4px 0; grid-template-columns: 160px 1fr; }
 .dtype .settings .checks { margin: 2px 0; }
-.data-note { margin: 8px 0 0; }
+.sect-note { margin: 0 0 12px; }   /* the note that opens each section of Prepare, with its link to the docs */
 /* The Run pop-up: numbered steps, the command in a file frame */
 .dialog.run { max-width: min(680px, calc(100vw - 32px)); }
 .run-where { margin: 0 0 14px; }
 .run-dir { display: flex; align-items: center; gap: 10px; min-width: 0; }   /* the path, then Choose on the right */
 .run-dir code { flex: 1; min-width: 0; overflow-wrap: anywhere; font-size: .86rem; }
-.run-dir .btn { flex: none; }
+.run-dir .btn { flex: none; padding: 5px 12px; font-size: .88rem; border-radius: 7px; }   /* as the buttons at the bottom of the window */
 .run-steps { margin: 0 0 12px; padding-left: 1.3em; color: var(--ink-soft); }
 .run-steps li { margin: 0 0 8px; }
 .run-cmd { margin: 6px 0 0; }
@@ -658,8 +660,7 @@ main:has(.scene-hero) { padding-top: 0; }
 .qf-state { margin-top: 12px; }
 .qf-line { display: flex; justify-content: space-between; font-size: .85rem; color: var(--ink-soft); margin-bottom: 4px; }
 .qf-state .progress-bar { margin: 0; }
-#qf-done .msg, #fg-note .msg { font-size: .88rem; margin: 8px 0 0; }
-#fg-note .small { margin: 6px 0 0; }
+#qf-done .msg { font-size: .88rem; margin: 8px 0 0; }
 /* a chart and its residual strips, in a box titled with whose measurements they are */
 .plot-box { border: 1px solid var(--border); border-radius: 8px; padding: 6px 12px 8px; background: var(--bg); min-width: 0; }
 .plot-box + .plot-box { margin-top: 12px; }
@@ -727,7 +728,10 @@ details.sys[open] > summary.system .chev { transform: rotate(90deg); }
 .runbox .line1 .rstate { margin-left: auto; }
 .runbox .when { font-size: .85rem; color: var(--muted); font-weight: 400; margin-left: 5px; }
 .runbox .rnote { font-size: .88rem; color: var(--ink-soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.runbox[open] .rnote { white-space: normal; }
+.runbox[open] .rnote { white-space: pre-line; }
+.runbox[open] .rnote.ed { display: none; }                          /* open, the note is in its field */
+.runbox .note-row { grid-column: 1 / -1; }
+.runbox .note-row textarea { width: 100%; font-size: .88rem; }
 .runbox .line3 { display: flex; align-items: center; gap: 6px 10px; flex-wrap: wrap; font-size: .8rem; color: var(--muted); margin-top: 2px; }
 /* the state, a word with a dot: the color is never alone */
 .rstate { display: inline-flex; align-items: center; gap: 7px; font-size: .85rem; font-weight: 600; }
@@ -871,6 +875,7 @@ details.sys[open] > summary.system .chev { transform: rotate(90deg); }
 .pills { display: flex; flex-wrap: wrap; gap: 6px; }
 .pill { font: inherit; font-size: .82rem; padding: 2px 10px; border-radius: 999px; border: 1px solid var(--border); background: var(--surface); color: var(--muted); cursor: pointer; }
 .pill.on { border-color: var(--accent); color: var(--ink); }
+.pill:disabled { opacity: .35; border-style: dashed; background: none; filter: grayscale(1); cursor: not-allowed; }   /* a choice the fit says nothing about */
 .pill .n { color: var(--muted); margin-left: 9px; }
 .keep .outlist { font-size: .82rem; color: var(--ink-soft); }
 .keep-foot { font-size: .8rem; color: var(--muted); }
@@ -904,6 +909,7 @@ details.sys[open] > summary.system .chev { transform: rotate(90deg); }
 .sel-top { display: flex; align-items: center; gap: 12px; }
 .sel-top .box-title { flex: 1; margin: 2px 0 6px; font-size: 1.05rem; }
 .sel-empty { display: flex; align-items: center; gap: 10px; margin: 2px 0; font-size: .88rem; color: var(--ink-soft); }   /* no family yet: the + and one line */
+.sel-split { margin: 10px 0 0; }   /* bound and unbound orbits found: the offer of two families */
 .fam { display: grid; grid-template-columns: minmax(0, 1fr); gap: 5px; align-items: center; padding: 6px 8px; margin: 0 -4px 6px; border-radius: 8px;
   border: 1px solid color-mix(in srgb, var(--border) 60%, transparent); }   /* each family a light block; the chosen one keeps its gold bar */
 .fam-head { display: flex; align-items: center; gap: 8px; min-width: 0; }   /* the name on the left, download and remove on the right */
@@ -950,7 +956,8 @@ details.sys[open] > summary.system .chev { transform: rotate(90deg); }
 .ctl select, .dialog.cond select { min-width: 0; text-overflow: ellipsis; }
 .ctl .checks { flex-direction: column; gap: 3px; margin: 4px 0 6px; }
 .ctl .checks label { font-size: .9rem; color: var(--ink-soft); }
-.ctl .checks label.off { color: var(--muted); }
+.ctl .checks label.off { color: var(--muted); opacity: .55; cursor: not-allowed; }
+.ctl select option:disabled { color: var(--muted); }
 .ctl-sub { color: var(--ink-soft); font-size: .9rem; margin: 12px 0 4px; }   /* Show, Columns: a name like those of the fields */
 .ctl .pills { margin: 4px 0 2px; }
 .ctl .pill { display: inline-flex; align-items: center; gap: 6px; }
@@ -1007,16 +1014,12 @@ details.sys[open] > summary.system .chev { transform: rotate(90deg); }
 .sumtab td.v { padding-right: 0; }   /* the median, then its errors right after it, the same gap on every line */
 .sumtab td.e { padding-left: 4px; text-align: left; }
 .sumtab td.e .fl { justify-content: flex-start; }
-.sumtab td .mdash { margin-right: auto; padding-right: 10px; color: var(--muted); }   /* between two modes: at the left of the second pair of columns */
-.sumtab td.v2 { padding-left: 14px; }
-.sumtab td.e .mshare { min-width: 0; margin-left: 0; }   /* the share of a mode right after its errors, at the gap of the line (6 px) */
 .sumtab td.v .fl, .sumtab td.e .fl { height: 2em; }   /* the lines of the two columns at the same heights, so that the value, its errors and the line under them align */
 .sumtab td.v .all, .sumtab td.e .all { height: 1.4em; line-height: 1.4em; }
 .sumtab td.v .fl, .sumtab td.v .all { position: relative; }
 /* the swatch of each family and "all orbits": one column just left of the medians, out of their width (over the free space) */
 .sumtab td.v .lab { display: flex; align-items: center; white-space: nowrap; font-family: var(--sans); margin-right: 12px; }   /* the name of the family before its median, apart from it */
 .sumtab td .fl { display: flex; align-items: center; justify-content: flex-end; gap: 6px; }
-.sumtab td .mshare { font-size: .78em; color: var(--muted); min-width: 3ch; text-align: right; }   /* the share of the orbits in each mode */
 .sumtab td .all { display: block; color: var(--muted); font-size: .74rem; }
 .sumtab tr.row { cursor: pointer; }
 .sumtab tr.row:hover td { background: color-mix(in srgb, var(--accent) 5%, transparent); }
@@ -1035,8 +1038,8 @@ details.sys[open] > summary.system .chev { transform: rotate(90deg); }
 .dialog.cond .cond-kinds { grid-auto-columns: 128px; margin: 0 0 6px; }   /* Measurement whole in its bubble */
 .dialog.cond .cond-desc { margin: 0 0 12px; font-size: .84rem; color: var(--ink-soft); line-height: 1.5; }   /* what the kind of condition does, under its choice */
 .dialog.cond .cond-desc code { font-size: .78rem; overflow-wrap: anywhere; }
-.dialog .count { font-size: .88rem; color: var(--ink-soft); margin: 4px 0 14px; min-height: 1.4em; display: flex; align-items: center; gap: 7px; }
-.dialog .count .ic { --s: 20px; flex: none; }
+.dialog .count { font-size: .88rem; color: var(--ink-soft); margin: 4px 0 14px; min-height: 1.4em; display: flex; align-items: flex-start; gap: 7px; }
+.dialog .count .ic { --s: 20px; flex: none; margin-top: calc((1lh - 20px) / 2); }
 .dialog .count.err { color: var(--err); }
 .dialog .count.ok .ic { color: var(--ok); }
 .ins { display: flex; flex-direction: column; gap: 5px; margin: 2px 0 12px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; }   /* what a formula can use, one line per kind */
@@ -1082,7 +1085,7 @@ textarea.fml { font-family: var(--mono); font-size: .84rem; width: 100%; }
 /* the message of the quick fit opens what the data and the priors weigh: one row per parameter, in columns */
 details.weigh > summary { list-style: none; cursor: pointer; }
 details.weigh > summary::-webkit-details-marker { display: none; }
-details.weigh > summary .chev { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; transition: transform .15s; flex: none; }
+details.weigh > summary .chev { width: 14px; height: 14px; margin-top: calc((1lh - 14px) / 2); fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; transition: transform .15s; flex: none; }
 details.weigh[open] > summary .chev { transform: rotate(90deg); }
 .weigh-body { margin: 6px 0 0 27px; font-size: .86rem; }   /* under the text of the message, past its icon */
 .weigh-desc { margin: 0 0 10px; color: var(--ink-soft); }

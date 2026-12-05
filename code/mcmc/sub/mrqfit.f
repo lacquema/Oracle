@@ -24,6 +24,15 @@ C
      &                  LAMBDA          ! Parameterr of method
         INTEGER*4       I,ITS,iv,jv
         LOGICAL         OK,TEST
+c>>> [MOD M078] ORACLE_LM_SHAPE : termes de forme dans le L-M ou non
+        CHARACTER*32 :: VAL             ! Value of the variable
+        INTEGER*4 ::    ST              ! Status
+
+        CALL GET_ENVIRONMENT_VARIABLE('ORACLE_LM_SHAPE',VAL,STATUS=ST)
+        LMSHAPE = (ST.EQ.0).AND.(TRIM(VAL).EQ.'1')
+        IF (LMSHAPE) WRITE(SD,*)'Shape priors in the L-M',
+     &       ' (ORACLE_LM_SHAPE)'
+c<<< [MOD M078]
 
         LAMBDA = LAMBDA0
         CALL MRQCOF(N,P,ALPHA,BETA,CHI2,FMAP)

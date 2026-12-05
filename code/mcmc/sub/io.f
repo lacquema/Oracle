@@ -253,7 +253,13 @@ c<<< [MOD G020]
         DATATYP = 0
         FILES = ' '
 
-        IF (NEW) THEN
+c>>> [MOD M073] logfile.dat seulement si SD = SDL : sinon la sortie
+c    dit deja tout (oracle run la garde dans log.txt)
+c    AVANT :        IF (NEW) THEN
+        IF (SD.NE.SDL) THEN
+           CONTINUE
+        ELSE IF (NEW) THEN
+c<<< [MOD M073]
            OPEN(SDL,FILE=LOGFILE,STATUS='UNKNOWN')
         ELSE
 c>>> [MOD M049] Reprise sans logfile.dat : il est cree (avant, erreur
@@ -1958,8 +1964,18 @@ C
         END DO
 c...      Save everything into output file
         OPEN(18,FILE=DEV,STATUS='UNKNOWN')
-        WRITE(18,*)METHOD,DATEINPUT,NPLA,LOG_TO_INT(MULTIPLA),
+c>>> [MOD M074] Traces (WRITE_PARTIAL) : leur disposition a la fin de
+c    la premiere ligne (lecteurs : huit premiers nombres)
+c    AVANT :         WRITE(18,*)METHOD,DATEINPUT,NPLA,LOG_TO_INT(MULTIPLA),
+c    AVANT :      &        LOG_TO_INT(RADVEL),JITNUM,NPRIOR,NLIM
+        IF (TRHEAD(1).GT.0) THEN
+           WRITE(18,*)METHOD,DATEINPUT,NPLA,LOG_TO_INT(MULTIPLA),
+     &        LOG_TO_INT(RADVEL),JITNUM,NPRIOR,NLIM,NCH,TRHEAD
+        ELSE
+           WRITE(18,*)METHOD,DATEINPUT,NPLA,LOG_TO_INT(MULTIPLA),
      &        LOG_TO_INT(RADVEL),JITNUM,NPRIOR,NLIM
+        END IF
+c<<< [MOD M074]
 c>>> [MOD G007] Gaia : options jitter et couleur dans l'en-tete
 c    AVANT :         WRITE(18,*)LOG_TO_INT(ISDATA(1)),LOG_TO_INT(ISDATA(2)),
 c    AVANT :      &             LOG_TO_INT(ISDATA(3)),LOG_TO_INT(ISDATA(4))   

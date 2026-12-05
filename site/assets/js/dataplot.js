@@ -27,6 +27,9 @@
   const starPath = (x, y, r = 7, w = 1.8) => `M${x} ${y - r} L${x + w} ${y - w} L${x + r} ${y} L${x + w} ${y + w} L${x} ${y + r} L${x - w} ${y + w} L${x - r} ${y} L${x - w} ${y - w} Z`;
   const STAR = `<svg viewBox="-8 -8 16 16" style="width:.95em;height:.95em;vertical-align:-.12em" aria-label="star"><path d="${starPath(0, 0)}" fill="var(--star)"/></svg>`;
   const swatch = (k) => `<svg class="swatch" viewBox="-6 -6 12 12">${marker(k, 0, 0, 4)}</svg>`;
+  // the photocenter Gaia sees when a companion shines: a hexagon in the colour of the light, as in Analyze (layout.js)
+  const hexMark = (x, y, fill, r = 5.2) => `<path d="${Oracle.hexPath(x, y, r)}" fill="${fill}" stroke="var(--surface)" stroke-width="1.5"/>`;
+  const hexSw = (fill) => `<svg class="swatch" viewBox="-7 -7 14 14">${hexMark(0, 0, fill, 5)}</svg>`;
   function ticks(lo, hi, n) {
     const raw = (hi - lo) / n, mag = 10 ** Math.floor(Math.log10(raw)), f = raw / mag;
     const step = (f >= 7.5 ? 10 : f >= 3.5 ? 5 : f >= 1.5 ? 2 : 1) * mag, dec = Math.max(0, -Math.floor(Math.log10(step)));
@@ -44,7 +47,15 @@
   // one chart: series of points { x, y, ex, ey, tip }, gray error bars, optional central body at (0, 0) and equal scales
   function chart(o) {
     const W = o.w, H = o.h, m = { l: 52, r: 12, t: 10, b: o.noXlab ? 22 : 40 }, pw = W - m.l - m.r, ph = H - m.t - m.b;
-    const all = o.series.flatMap((s) => s.pts.concat(o.lineInRange && s.line ? s.line.map(([x, y]) => ({ x, y })) : [], o.dashInRange && s.dash ? arcs(s.dash).flat().map(([x, y]) => ({ x, y })) : []));
+    let all = o.series.flatMap((s) => s.pts.concat(o.lineInRange && s.line ? s.line.map(([x, y]) => ({ x, y })) : []));
+    // the dashed curve widens the frame at most by the size of the rest on each side: a very eccentric orbit, whose
+    // whole period goes far beyond the data, would crush them in a corner (the plot clips what goes beyond)
+    if (o.dashInRange) {
+      const core = all.concat(o.star || o.com ? [{ x: 0, y: 0 }] : []), xs = core.map((p) => p.x), ys = core.map((p) => p.y);
+      const bx0 = Math.min(...xs), bx1 = Math.max(...xs), by0 = Math.min(...ys), by1 = Math.max(...ys), w = Math.max(bx1 - bx0, by1 - by0) || 1;
+      const inside = ([x, y]) => x >= bx0 - w && x <= bx1 + w && y >= by0 - w && y <= by1 + w;
+      all = all.concat(o.series.flatMap((s) => (s.dash ? arcs(s.dash).flat().filter(inside).map(([x, y]) => ({ x, y })) : [])));
+    }
     let x0 = Math.min(...all.map((p) => p.x - (p.ex || 0))), x1 = Math.max(...all.map((p) => p.x + (p.ex || 0)));
     let y0 = Math.min(...all.map((p) => p.y - (p.ey || 0))), y1 = Math.max(...all.map((p) => p.y + (p.ey || 0)));
     if (o.star || o.com) { x0 = Math.min(x0, 0); x1 = Math.max(x1, 0); y0 = Math.min(y0, 0); y1 = Math.max(y1, 0); }
@@ -86,8 +97,8 @@
     if (o.star) d += `<path d="${starPath(r(X(0)), r(Y(0)))}" fill="var(--star)"/>`;
     if (o.com) d += `<path d="M${r(X(0)) - 6} ${r(Y(0))} H${r(X(0)) + 6} M${r(X(0))} ${r(Y(0)) - 6} V${r(Y(0)) + 6}" stroke="var(--ink)" stroke-width="1.3"/>`;   // the center of mass
     o.series.forEach((s) => {
-      for (const dash of s.dash ? arcs(s.dash) : []) d += `<path d="${dash.map(([x, y], i) => (i ? 'L' : 'M') + r(X(x)) + ' ' + r(Y(y))).join(' ')}" fill="none" stroke="${colour(s.k)}" stroke-width="1.5" stroke-dasharray="5 4" stroke-linejoin="round" opacity=".35"/>`;
-      if (s.line) d += `<path d="${s.line.map(([x, y], i) => (i ? 'L' : 'M') + r(X(x)) + ' ' + r(Y(y))).join(' ')}" fill="none" stroke="${colour(s.k)}" stroke-width="1.5" stroke-linejoin="round" opacity=".55"/>`;
+      for (const dash of s.dash ? arcs(s.dash) : []) d += `<path d="${dash.map(([x, y], i) => (i ? 'L' : 'M') + r(X(x)) + ' ' + r(Y(y))).join(' ')}" fill="none" stroke="${s.color || colour(s.k)}" stroke-width="1.5" stroke-dasharray="5 4" stroke-linejoin="round" opacity=".35"/>`;
+      if (s.line) d += `<path d="${s.line.map(([x, y], i) => (i ? 'L' : 'M') + r(X(x)) + ' ' + r(Y(y))).join(' ')}" fill="none" stroke="${s.color || colour(s.k)}" stroke-width="1.5" stroke-linejoin="round" opacity=".55"/>`;
       s.pts.forEach((p) => {                                          // gray error bars, with caps, under the markers
         const cap = 3;
         if (p.ex) { const a = r(X(p.x - p.ex)), b = r(X(p.x + p.ex)), y = r(Y(p.y));
@@ -104,7 +115,7 @@
       // a measurement left out of the fit: a gray ring; one of Prepare (p.row) is clicked to leave it out or take it back,
       // and its tip says from which file and instrument it comes, how far it is from the fit, and what the click does
       const out = p.row && p.row.out;
-      d += out ? `<circle cx="${r(X(p.x))}" cy="${r(Y(p.y))}" r="4.2" fill="none" stroke="var(--muted)" stroke-width="1.4"/>` : marker(s.k, r(X(p.x)), r(Y(p.y)));
+      d += out ? `<circle cx="${r(X(p.x))}" cy="${r(Y(p.y))}" r="4.2" fill="none" stroke="var(--muted)" stroke-width="1.4"/>` : s.hex ? hexMark(r(X(p.x)), r(Y(p.y)), s.color) : marker(s.k, r(X(p.x)), r(Y(p.y)));
       const act = !p.row ? '' : p.row.fixed ? 'Left out by the choice under its file.' : out ? 'Left out of the fit. Click to take it back.' : 'Click to leave it out of the fit.';
       const more = p.row ? [p.row.src, p.z, act].filter(Boolean) : [];
       hit += `<circle cx="${r(X(p.x))}" cy="${r(Y(p.y))}" r="9" fill="transparent" data-tip="${esc([p.tip, ...more].join('|'))}" data-k="${s.k}"${p.row && p.row.id ? ` data-id="${esc(p.row.id)}"` : ''}/>`;
@@ -123,9 +134,8 @@
   const strip = (o) => chart(Object.assign({ h: 118, zero: true, sym: true, yt: 3, xlab: 'MJD' }, o));
   const arcs = (dash) => (Array.isArray(dash[0][0]) ? dash : [dash]);   // a dashed curve: one arc, or several
   const tspan = (ts) => { const a = Math.min(...ts), b = Math.max(...ts), d = (b - a || 100) * 0.07; return [a - d, b + d]; };
-  // the caption of a plot: what is drawn, the curve of the quick fit, the residuals below
-  const resid = (inWhat) => `Below, the residuals (data minus fit)${inWhat ? ' in ' + inWhat : ''}, which should scatter around 0 within their error bars.`;
-  const caption = (what, fit, curve, before, inWhat) => what + ' ' + (fit ? curve + ' ' + resid(inWhat) : `${before || 'The curve'} appears once the data are fitted, with the residuals below.`);
+  // the caption of a plot: only what the plot does not say itself, what is drawn and how, the curve of the quick fit
+  const caption = (what, fit, curve, before) => [what, fit ? curve : `${before || 'The curve'} appears once the data are fitted.`].filter(Boolean).join(' ');
   // onPick(id): a click on a measurement of Prepare (rows with id, out, src), to leave it out of the fit or take it back
   function openPlot(f, QF, onPick) {
     if (viewFile !== f.name) { views = {}; anchors = {}; spots = {}; viewFile = f.name; }
@@ -138,7 +148,7 @@
     // each chart, with its residual strips, in a box titled with whose measurements they are
     const plotBox = (title, count, inner) => `<div class="plot-box"><p class="panel-title"><span class="key">${title}</span>${count ? `<span class="muted">· ${count}</span>` : ''}</p>${inner}</div>`;
     // the residuals of one companion, in the coordinates of the file: (δRA, δDec) or (Sep, PA)
-    const skyRes = (c, rs) => {
+    const skyRes = (c, rs, W = 340) => {
       const xr = tspan(rs.map((r) => r.mjd)), k = c - 1;
       const mod = (r) => { const [x, y] = M.relPos(sys, k, r.mjd); return [fit.plx * x, fit.plx * y]; };      // (δDec, δRA) in mas
       const wrap = (a) => ((a + 540) % 360) - 180;
@@ -146,7 +156,7 @@
         ? [['δRA', 'mas', (r) => r.ra - mod(r)[1], (r) => r.era, 2], ['δDec', 'mas', (r) => r.dec - mod(r)[0], (r) => r.edec, 2]]
         : [['Sep', 'mas', (r) => r.sep_mas - Math.hypot(...mod(r)), (r) => r.dsep_mas, 2],
            ['PA', '°', (r) => wrap(r.pa_deg - Math.atan2(mod(r)[1], mod(r)[0]) * 180 / Math.PI), (r) => r.dpa_deg, 3]];
-      return comp.map(([nm, u, res, err, d], j) => strip({ w: 340, xt: 3, xr, noXlab: j === 0, zx: `sky${c}-t`, zy: `sky${c}-r${j}`, label: `Residuals in ${nm} of companion ${c}`, ylab: `Residual (${u})`, tag: nm,
+      return comp.map(([nm, u, res, err, d], j) => strip({ w: W, xt: W > 400 ? 6 : 3, xr, noXlab: j === 0, zx: `sky${c}-t`, zy: `sky${c}-r${j}`, label: `Residuals in ${nm} of companion ${c}`, ylab: `Residual (${u})`, tag: nm,
         series: [{ k, pts: rs.map((r) => ({ x: r.mjd, y: res(r), ey: err(r), row: r.src ? r : null, z: skyZ(c, r), tip: `Companion ${c}|MJD\u00a0${n2(r.mjd, 1)}|${nm} residual ${n2(res(r), d)} ± ${n2(err(r), d)}\u00a0${u}` })) }] })).join('');
     };
     // how far a position is from the orbit of the fit, in error bars, along each axis of the file
@@ -163,55 +173,73 @@
         const p = Oracle.polar.to(r.sep_mas, r.pa_deg * Math.PI / 180, r.dsep_mas, r.dpa_deg * Math.PI / 180, r.corr || 0);
         return { ...r, dec: p.n, ra: p.e, edec: p.sn, era: p.se };
       });
-      body = `<div class="panels">${byComp(sky).map(([c, rs]) => plotBox(`${swatch(c - 1)}Companion ${c}`, `${rs.length} dates`, chart({
-        w: 340, h: 330, equal: true, xrev: true, star: true, lineInRange: true, dashInRange: true, compass: true, stats, label: `Sky positions of companion ${c}`, zx: `sky${c}-x`, zy: `sky${c}-y`,
+      // one companion: the whole width of the window, as Gaia; several: side by side, each at half
+      const groups = byComp(sky), W = groups.length === 1 ? 700 : 340, H = groups.length === 1 ? 440 : 330;
+      body = `<div class="panels">${groups.map(([c, rs]) => plotBox(`${swatch(c - 1)}Companion ${c}`, `${rs.length} dates`, chart({
+        w: W, h: H, equal: true, xrev: true, star: true, lineInRange: true, dashInRange: true, compass: true, stats, label: `Sky positions of companion ${c}`, zx: `sky${c}-x`, zy: `sky${c}-y`,
         xlab: 'δRA (mas)', ylab: 'δDec (mas)',
         // the orbit over one period: solid between the first and the last measurement, dashed over the rest (all solid
         // once the measurements cover a whole turn); enough points to follow the reflex motion due to the inner orbits
-        series: [{ k: c - 1, ...(fit && fit.orbits[c - 1] ? (() => { const P = fit.orbits[c - 1].P, Pin = Math.min(P, ...fit.orbits.slice(0, c - 1).map((o) => o.P));
+        series: [{ k: c - 1, ...(fit && fit.orbits[c - 1] ? (() => { const P = fit.orbits[c - 1].P, Pin = Math.min(Infinity, ...[P, ...fit.orbits.slice(0, c - 1).map((o) => o.P)].filter((x) => x > 0));   // NaN when unbound
           const arc = (t0, t1) => { const N = Math.min(6000, Math.max(120, Math.ceil(30 * (t1 - t0) / Pin)));
             return Array.from({ length: N + 1 }, (_, j) => { const [x, y] = M.relPos(sys, c - 1, t0 + (t1 - t0) * j / N); return [fit.plx * y, fit.plx * x]; }); };
           const ts = rs.map((r) => r.mjd), a = Math.min(...ts), b = Math.max(...ts);
+          if (!(P > 0)) { const m = 0.25 * (b - a); return { line: arc(a, b), dash: [arc(a - m, a), arc(b, b + m)] }; }   // unbound: a quarter of the time of the data on each side
           return b - a >= P ? { line: arc(a, a + P), dash: null } : { line: arc(a, b), dash: arc(b, a + P) }; })() : { line: null, dash: null }),
           pts: rs.map((r) => ({ t: r.mjd, x: r.ra, y: r.dec, ex: r.era, ey: r.edec, row: r.src ? r : null, z: skyZ(c, r),
-          tip: `Companion ${c}|MJD\u00a0${n2(r.mjd, 1)}|δRA ${n2(r.ra, 2)} ± ${n2(r.era, 2)}\u00a0mas, δDec ${n2(r.dec, 2)} ± ${n2(r.edec, 2)}\u00a0mas` })) }] }) + (fit && fit.orbits[c - 1] ? skyRes(c, rs) : ''))).join('')}</div>`;
+          tip: `Companion ${c}|MJD\u00a0${n2(r.mjd, 1)}|δRA ${n2(r.ra, 2)} ± ${n2(r.era, 2)}\u00a0mas, δDec ${n2(r.dec, 2)} ± ${n2(r.edec, 2)}\u00a0mas` })) }] }) + (fit && fit.orbits[c - 1] ? skyRes(c, rs, W) : ''))).join('')}</div>`;
       note = caption(`Each companion around the central body (${STAR}), at its own scale, north up and east to the left.`, fit,
-        'The curve is the orbit of the quick fit over one period, solid between the first and the last measurement and dashed over the rest, all solid when the measurements cover a whole turn.' + (fit && fit.orbits.length > 1 ? ' That of an outer companion wobbles, because the central body, from which the positions are measured, moves around the inner companions.' : '')
-, 'The orbit', t.fmt === 'radec' ? 'δRA and δDec' : 'separation and position angle');
+        'The curve, the quick fit, dashed beyond the measurements.' + (fit && fit.orbits.length > 1 ? ' An outer orbit wobbles, the central body moving around the inner companions.' : ''), 'The orbit');
     } else if (t.key === 'gaia') {
       // w changes direction with each transit, so a curve of w itself means nothing. With a fit, the central body on the
       // sky around the center of mass, the parallax and the proper motion taken out: each transit where the fit puts it
       // on that date, moved by its residual along the scan direction (sin psi, cos psi) in (RA, Dec), its error bar along
       // that direction too; the orbit solid while Gaia observed, dashed over the rest of one period. Then the residuals.
       const res = (r) => r.w_mas - M.gaiaW(sys, fit.g, QF.t0, { t: r.mjd, psi: r.psi_deg, fplx: r.fplx });
-      const tip = (r) => `Central body|MJD\u00a0${n2(r.mjd, 1)}|w ${n2(r.w_mas, 3)} ± ${n2(r.dw_mas, 3)}\u00a0mas, ψ ${n2(r.psi_deg, 1)}°` + (fit ? `, residual ${n2(res(r), 3)}\u00a0mas` : '');
+      // what Gaia sees: the central body, or the photocenter when a companion of the fit shines (beta above 0)
+      const mix = fit ? [['--star', 1 - fit.orbits.reduce((a, o) => a + (o.beta > 0 ? o.beta : 0), 0), 0], ...fit.orbits.map((o, k) => [`--c${k % 5 + 1}`, o.beta > 0 ? o.beta : 0, k + 1])].filter((m) => m[1] > 0) : [];
+      const phot = mix.length > 1, lc = phot ? Oracle.lightColor(mix, fit.orbits.length) : null;
+      const who = phot ? `Photocenter of the ${mix.map(([, , j]) => (j ? `companion ${j}` : 'central body')).join(' and ')}` : 'Central body';
+      const look = phot ? { color: lc, hex: true } : {}, sw = phot ? hexSw(lc) : swatch(-1), HEX = phot ? hexSw(lc) : STAR;
+      const tip = (r) => `${phot ? 'Photocenter' : 'Central body'}|MJD\u00a0${n2(r.mjd, 1)}|w ${n2(r.w_mas, 3)} ± ${n2(r.dw_mas, 3)}\u00a0mas, ψ ${n2(r.psi_deg, 1)}°` + (fit ? `, residual ${n2(res(r), 3)}\u00a0mas` : '');
       if (fit) {
         const at = (t) => { const [x, y] = M.starPos(sys, t); return [fit.plx * y, fit.plx * x]; };   // (δRA, δDec) in mas
         const ts = rows.map((r) => r.mjd), a = Math.min(...ts), b = Math.max(...ts), P = fit.orbits[0].P;
-        const Pin = Math.min(...fit.orbits.map((o) => o.P)), N = (span) => Math.min(6000, Math.max(200, Math.ceil(30 * span / Pin)));
-        const arc = (t0, t1) => { const n = N(t1 - t0); return Array.from({ length: n + 1 }, (_, j) => at(t0 + (t1 - t0) * j / n)); };
+        const Pin = Math.min(Infinity, ...fit.orbits.map((o) => o.P).filter((x) => x > 0)), N = (span) => Math.min(6000, Math.max(200, Math.ceil(30 * span / Pin)));
+        const arcOf = (f, t0, t1) => { const n = N(t1 - t0); return Array.from({ length: n + 1 }, (_, j) => f(t0 + (t1 - t0) * j / n)); };
+        const arc = (t0, t1) => arcOf(at, t0, t1);
+        // with a photocenter, the bodies whose light it mixes are drawn too, around the same center of mass: the central
+        // body is the photocenter moved back by the light of each companion, a companion is the central body plus its
+        // position from it (the barycenter view of Analyze)
+        const rel = (k, t) => { const [x, y] = M.relPos(sys, k, t); return [fit.plx * y, fit.plx * x]; };
+        const bodyAt = (j) => (t) => { const p = at(t); fit.orbits.forEach((o, k) => { if (o.beta > 0) { const q = rel(k, t); p[0] -= o.beta * q[0]; p[1] -= o.beta * q[1]; } });
+          if (j) { const q = rel(j - 1, t); p[0] += q[0]; p[1] += q[1]; } return p; };
         // solid while Gaia observed. One companion: the orbit closed, dashed over the rest of one period (all solid when
         // Gaia covered a whole one). Several: the loops drift and close only over the outer period, so 15 % of the time
         // of the data dashed on each side, and whether the curve closes shows whether Gaia covered a whole inner turn.
-        const one = fit.orbits.length === 1, d = 0.15 * (b - a), seen = one && b - a >= P ? arc(a, a + P) : arc(a, b);
+        const one = fit.orbits.length === 1 && P > 0, d = 0.15 * (b - a), seen = one && b - a >= P ? arc(a, a + P) : arc(a, b);
         const rest = one ? (b - a >= P ? null : arc(b, a + P)) : [arc(a - d, a), arc(b, b + d)];
+        const bodies = phot ? mix.map(([, , j]) => { const f = bodyAt(j);
+          return { k: j - 1, line: one && b - a >= P ? arcOf(f, a, a + P) : arcOf(f, a, b), dash: one ? (b - a >= P ? null : arcOf(f, b, a + P)) : [arcOf(f, a - d, a), arcOf(f, b, b + d)], pts: [] }; }) : [];
+        const bodyName = (j) => (j ? `Companion ${j}` : 'Central body');
+        const legend = phot ? `<div class="legend"><span>${sw}Photocenter</span>${mix.map(([, , j]) => `<span>${swatch(j - 1)}${bodyName(j)}</span>`).join('')}</div>` : '';
         const xr = tspan(ts);
-        body = plotBox(`${swatch(-1)}Central body`, `${rows.length} transits`, chart({
-          w: 700, h: 440, equal: true, xrev: true, com: true, lineInRange: true, dashInRange: true, compass: true, stats, label: 'Orbit of the central body on the sky, with the Gaia transits', zx: 'g-x', zy: 'g-y',
+        body = plotBox(`${sw}${who}`, `${rows.length} transits`, legend + chart({
+          w: 700, h: 440, equal: true, xrev: true, com: true, lineInRange: true, dashInRange: true, compass: true, stats, label: `Orbit of the ${phot ? 'photocenter' : 'central body'} on the sky, with the Gaia transits`, zx: 'g-x', zy: 'g-y',
           xlab: 'δRA (mas)', ylab: 'δDec (mas)',
-          series: [{ k: -1, line: seen, dash: rest, pts: rows.map((r) => {
+          series: [...bodies, { k: -1, ...look, line: seen, dash: rest, pts: rows.map((r) => {
             const [x0, y0] = at(r.mjd), q = res(r), sn = Math.sin(r.psi_deg * Math.PI / 180), cs = Math.cos(r.psi_deg * Math.PI / 180), x = x0 + q * sn, y = y0 + q * cs;
             return { x, y, seg: [[x - r.dw_mas * sn, y - r.dw_mas * cs], [x + r.dw_mas * sn, y + r.dw_mas * cs]], tip: tip(r), row: r.src ? r : null, z: `${sig(q, r.dw_mas)} from the fit` };
           }) }] })
           + strip({ w: 700, h: 130, xr, zx: 'g-t', zy: 'g-r', label: 'Residuals of the Gaia transits', ylab: 'Residual (mas)',
-            series: [{ k: -1, pts: rows.map((r) => ({ x: r.mjd, y: res(r), ey: r.dw_mas, tip: tip(r), row: r.src ? r : null, z: `${sig(res(r), r.dw_mas)} from the fit` })) }] }));
-        note = caption(`The central body (${STAR}) around the center of mass of the system (+), north up and east to the left, once the parallax and the proper motion of the quick fit are taken out.`, fit,
-          (fit.orbits.length > 1 ? 'The curve is the motion of the quick fit, solid while Gaia observed and dashed a little before and after, so whether it closes tells whether Gaia covered a whole turn. With several companions, the central body circles the inner companions while it moves slowly around the outer ones, so its loops do not close exactly.'
-            : 'The curve is the orbit of the quick fit over one period, solid while Gaia observed and dashed over the rest, all solid when Gaia covered a whole period.') + ' Gaia measures one direction at a time, along its scan, so each transit is placed where the fit puts the central body at that date, moved by its residual along the scan, with its error bar along that direction.');
+            series: [{ k: -1, ...look, pts: rows.map((r) => ({ x: r.mjd, y: res(r), ey: r.dw_mas, tip: tip(r), row: r.src ? r : null, z: `${sig(res(r), r.dw_mas)} from the fit` })) }] }));
+        note = caption(`The ${phot ? 'photocenter' : 'central body'} (${HEX}) around the center of mass of the system (+), north up and east to the left, without the parallax and the proper motion of the quick fit.${phot ? ` With the orbits of ${mix.map(([, , j]) => `${j ? `companion ${j}` : 'the central body'} (${j ? swatch(j - 1) : STAR})`).join(' and ')}.` : ''}`, fit,
+          'The curve, the quick fit, dashed beyond the observations of Gaia.' + (fit.orbits.length > 1 ? ' Its loops do not close, the central body moving around the outer companions too.' : '')
+          + ` Each transit is placed where the fit puts the ${phot ? 'photocenter' : 'central body'}, moved by its residual along its scan.`);
       } else {
         body = plotBox(`${swatch(-1)}Central body`, `${rows.length} transits`, chart({ w: 700, h: 300, zx: 'g-t', zy: 'g-y', label: 'Gaia epoch astrometry of the central body', xlab: 'MJD', ylab: 'w (mas)', stats,
           series: [{ k: -1, pts: rows.map((r) => ({ x: r.mjd, y: r.w_mas, ey: r.dw_mas, tip: tip(r), row: r.src ? r : null })) }] }));
-        note = caption(`w, the position of the central body (${STAR}) along the scan direction ψ, against time. ψ changes from one transit to the next, and w mixes parallax, proper motion and orbit, so the points scatter.`, null, '',
+        note = caption(`w, the position of the central body (${STAR}) along the scan of each transit, which mixes parallax, proper motion and orbit.`, null, '',
           'The orbit on the sky, around the center of mass,');
       }
     } else {
@@ -237,14 +265,13 @@
         series: groups.filter(([c]) => !rel || fit.orbits[c - 1]).map(([c, rs]) => ({ k: kOf(c), pts: rs.map((r) => ({ x: r.mjd, y: r[v] - model(+c, r.mjd), ey: r[e], row: r.src ? r : null, z: `${sig(r[v] - model(+c, r.mjd), r[e])} from the fit`,
           tip: `${who(c)}|MJD\u00a0${n2(r.mjd, 1)}|residual ${n2(r[v] - model(+c, r.mjd), 3)} ± ${n2(r[e], 3)}\u00a0km/s` })) })) });
       body = plotBox(title, `${rows.length} measurements`, inner);
-      note = caption(rel ? 'The radial velocity of each companion relative to the central body, against time.' : `The radial velocity of the central body (${STAR}) against time.`, fit,
-        `The curve${rel && groups.length > 1 ? ' of each companion' : ''} is the quick fit of all the data, solid between ${rel && groups.length > 1 ? 'its' : 'the'} first and last measurement and dashed beyond.`);
+      note = caption('', fit, 'The curve, the quick fit, dashed beyond the measurements.');
     }
     $('plot-title').textContent = t.name + (t.sub ? ' ' + t.sub : '');
     $('plot-file').innerHTML = DOC + esc(f.name);
-    const below = fit ? ', and seen in the residuals below' : ' (hover a point to read its uncertainty)';
-    if (stats.hidden) note += stats.hidden === stats.total ? ` The error bars of the plot are all smaller than the markers, so hidden behind them${below}.`
-      : ` ${stats.hidden} of the ${stats.total} error bars of the plot are smaller than the markers, so hidden behind them${below}.`;
+    const below = fit ? ', seen in the residuals' : '';
+    if (stats.hidden) note += stats.hidden === stats.total ? ` Error bars all hidden behind their markers${below}.`
+      : ` ${stats.hidden} of the ${stats.total} error bars hidden behind their markers${below}.`;
     $('plot-body').innerHTML = body + (note ? `<p class="plot-note">${note}</p>` : '');
     $('plot-body').querySelectorAll('.plot-wrap').forEach((w) => {
       const tip = w.querySelector('.tip');

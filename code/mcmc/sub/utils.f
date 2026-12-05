@@ -425,7 +425,10 @@ C
         WRITE(SD,*)'--------------------'
         WRITE(SD,*)'Computation finished'
         WRITE(SD,*)'--------------------'
-        CLOSE(SDL)
+c>>> [MOD M073] logfile.dat ouvert seulement si SD = SDL
+c    AVANT :        CLOSE(SDL)
+        IF (SD.EQ.SDL) CLOSE(SDL)
+c<<< [MOD M073]
 
         END
 
@@ -487,7 +490,11 @@ c...  No seed given : drawn from the default (random) generator state
         CALL RANDOM_SEED(PUT=PUT)
         DEALLOCATE(PUT)
         WRITE(SD,*)'Random seed (ORACLE_SEED) = ',SEED
-        WRITE(SDL,*)'Random seed (ORACLE_SEED) = ',SEED
+c<<< [MOD M029]
+c>>> [MOD M073] Copie dans logfile.dat retiree (deja sur SD)
+c    AVANT :        WRITE(SDL,*)'Random seed (ORACLE_SEED) = ',SEED
+c<<< [MOD M073]
+c>>> [MOD M029] (suite)
 
         END
 c<<< [MOD M029]
@@ -522,7 +529,11 @@ C
         NINFER = MAX((N+NCH-1)/NCH,100)
         NMAX = NINFER*NCH
         WRITE(SD,*)'Models kept (ORACLE_NMODELS) = ',NMAX
-        WRITE(SDL,*)'Models kept (ORACLE_NMODELS) = ',NMAX
+c<<< [MOD M064]
+c>>> [MOD M073] Copie dans logfile.dat retiree (deja sur SD)
+c    AVANT :        WRITE(SDL,*)'Models kept (ORACLE_NMODELS) = ',NMAX
+c<<< [MOD M073]
+c>>> [MOD M064] (suite)
 
         END
 c<<< [MOD M064]

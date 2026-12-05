@@ -29,7 +29,8 @@
     // how well the period is weighed: unknown (no curvature, the L-M lost) counts as not determined
     const slnP = orbits.map((o, j) => (sd[j] && sd[j].P !== null && isFinite(sd[j].P) ? sd[j].P / o.P : Infinity));
     const inWindow = (P) => !opt || ((!opt.pmin || P >= opt.pmin) && (!opt.pmax || P <= opt.pmax));
-    const det = slnP.map((s, j) => s < DETERMINED && inWindow(orbits[j].P));
+    // an unbound orbit has no period: never determined, so a resolved one is on a partial arc (COUV in kepu.f)
+    const det = slnP.map((s, j) => orbits[j].e < 1 && s < DETERMINED && inWindow(orbits[j].P));
     const npart = resol.filter((r, j) => r && !det[j]).length;
     const warnings = [];
     const out = orbits.map((o, j) => {
@@ -48,7 +49,8 @@
         if (resol[j] || gaia) { if (vueVR) ia = 2; if (retro) im = 1; }
         else { if (vueVR) ia = 3; if (retro && !vueVR) im = 1; }
         code = 100 * im + 10 * ia + ie;
-        if (o.e >= 1) { code = 0; warnings.push(`Orbit ${j + 1}: unbound in the quick fit, so it keeps the former parametrization.`); }
+        // not resolved and unbound: no polar parametrization applies, the former one is kept, as in kepu.f
+        if (o.e >= 1) { warnings.push(`Orbit ${j + 1}: unbound in the quick fit and not resolved, so it keeps the former parametrization.`); code = 0; }
       }
       return { code, name: name(code), slnP: slnP[j], determined: det[j] };
     });

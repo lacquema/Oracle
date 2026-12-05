@@ -2113,7 +2113,12 @@ c
         IF (MULTIPLA) MSTAR = EXP(P(N))
 c>>> [MOD M014] Prior logarithmique par defaut sur m0 : -2*ln(1/m0)
 c    = +2*ln(m0) = +2*P(N), derivee 2 par rapport a P(N)
-        IF (MULTIPLA) THEN
+c<<< [MOD M014]
+c>>> [MOD M078] terme de forme : seulement avec LMSHAPE
+c    AVANT :        IF (MULTIPLA) THEN
+        IF (MULTIPLA.AND.LMSHAPE) THEN
+c<<< [MOD M078]
+c>>> [MOD M014] suite
            FMAP = FMAP+2.d0*P(N)
            DFMAP(N) = DFMAP(N)+2.d0
         END IF
@@ -2219,6 +2224,11 @@ c<<< [MOD M054]
           CO = QQ/T
           SO = PP/T
 
+c>>> [MOD M078] Termes de forme (lois de a, P, i) : seulement avec
+c    LMSHAPE. Sans eux, le L-M cherche le minimum du chi2 et des lois a
+c    priori propres, pas le pic de densite (B43)
+          IF (LMSHAPE) THEN
+c<<< [MOD M078]
 c...  Taking into account Period and semi-major axis in FMAP
 c...  prior(P) = 1/P (logarithmic prior) => -2*ln(prior(P))=+2*ln(P)          
 c...  Idem for semi-major axis
@@ -2248,6 +2258,9 @@ c...        and related derivatives
           D2FMAP(IM+4,IM+5) = -2.d0*FF2*CO*SO
           D2FMAP(IM+5,IM+4) = -2.d0*FF2*CO*SO
           D2FMAP(IM+5,IM+5) = -2.d0*(FF2*SO*SO+FF1)
+c>>> [MOD M078] fin des termes de forme
+          END IF
+c<<< [MOD M078]
         END DO
         END
       

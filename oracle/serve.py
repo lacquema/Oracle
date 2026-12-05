@@ -35,6 +35,7 @@ API (JSON):
     POST /api/stop           {folder, run}  stop a run under way on this computer (as Ctrl-C), ready to continue
     POST /api/open           {folder, run}  show the folder of a run in the file manager of this computer
     POST /api/trash          {folder, run}  move the folder of a run to the Trash of this computer (stopped first if under way)
+    POST /api/note     {folder, run, note}  change the note of a run, in its note.txt
     POST /api/run   {folder, run, toml, data, files}  the Run of Prepare: the data files, whole, in data/ of the folder
                                           of the system (never over a different file), the folder of the run made there
                                           with its parameter file and the measurements it uses, then oracle run
@@ -254,7 +255,7 @@ def run_state(folder):
 
 def browse(path, files=False, runs=False):
     """What `path` holds, for the chooser of the pages, as in a file chooser: its folders (with the runs they hold, or
-    the state of a run), and its files when asked. Only names and sizes; nothing is read in the folders macOS protects,
+    the state of a run), and its files when asked. Only names, sizes and dates; nothing is read in the folders macOS protects,
     so that it asks nothing the user did not open."""
     path = os.path.realpath(os.path.expanduser(path or "~"))
     if not os.path.isdir(path):
@@ -275,7 +276,7 @@ def browse(path, files=False, runs=False):
                             pass
                 dirs.append(d)
             elif files and e.is_file(follow_symlinks=True):
-                fl.append(dict(name=e.name, size=e.stat().st_size))
+                fl.append(dict(name=e.name, size=e.stat().st_size, mtime=e.stat().st_mtime))   # mtime: Analyze reads again what changed
     except PermissionError:
         raise ValueError(f"{path} cannot be read (macOS may ask to allow access to it).")
     parent = os.path.dirname(path)
@@ -410,7 +411,7 @@ def moment(text):
 def continue_run(root, run):
     """Start `oracle continue` on a run folder, in the background, as from a terminal in the folder of its system."""
     folder = inside(root, run)
-    if not folder or not os.path.isfile(os.path.join(folder, "dump.dat")):
+    if not folder or not any(os.path.isfile(os.path.join(folder, n)) for n in ("work/dump.dat", "dump.dat")):
         raise ValueError("This run has no dump.dat to continue from.")
     try:
         with open(os.path.join(folder, "status.json")) as f:
@@ -488,6 +489,38 @@ def open_folder(root, run):
     except (OSError, subprocess.SubprocessError):
         raise ValueError(f"No file manager to open it on {socket.gethostname()}. It is {folder}.")
     return dict(opened=True)
+
+
+def note_run(root, run, note):
+    """The note of a run, changed after its start: in its note.txt, where oracle run puts the note of the parameter file
+    (empty: none). A run made before note.txt has its note in status.json: taken out of it, unless a run of that time
+    still writes it (then an empty note.txt says there is none)."""
+    folder = inside(root, run)
+    if not folder or not os.path.isfile(os.path.join(folder, "status.json")):
+        raise ValueError("This folder is no longer a run.")
+    note = str(note).strip()
+    if len(note) > 4000:
+        raise ValueError("The note is too long (4000 characters at most).")
+    path, status = os.path.join(folder, "note.txt"), os.path.join(folder, "status.json")
+    with open(status) as f:
+        st = json.load(f)
+    try:
+        fresh = time.time() - moment(st.get("updated")) < 120
+    except (ValueError, TypeError, OverflowError):
+        fresh = False
+    written = st.get("phase") in UNDER_WAY and fresh                 # by an oracle run: status.json is its own
+    if "note" in st and not written:                                 # a run made before note.txt
+        del st["note"]
+        with open(status + ".tmp", "w") as f:
+            json.dump(st, f, indent=1)
+        os.replace(status + ".tmp", status)
+    if note or ("note" in st and written):
+        with open(path + ".tmp", "w", encoding="utf-8") as f:
+            f.write(note + "\n" if note else "")
+        os.replace(path + ".tmp", path)
+    elif os.path.exists(path):
+        os.remove(path)
+    return dict(note=note)
 
 
 def trash_run(root, run):
@@ -724,6 +757,11 @@ class Handler(BaseHTTPRequestHandler):
                 if not x:
                     raise ValueError("This folder is no longer kept.")
                 return self.reply(trash_run(os.path.realpath(x["path"]), str(data.get("run", ""))))
+            if u.path == "/api/note":
+                x = find(str(data.get("folder", "")))
+                if not x:
+                    raise ValueError("This folder is no longer kept.")
+                return self.reply(note_run(os.path.realpath(x["path"]), str(data.get("run", "")), data.get("note", "")))
             if u.path == "/api/run":
                 return self.reply(start_run(str(data.get("folder", "")), str(data.get("run", "")), data.get("toml", ""),
                                             data.get("data") or [], data.get("files") or []))

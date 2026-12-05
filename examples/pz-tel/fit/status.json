@@ -1,0 +1,89 @@
+{
+ "name": "fit",
+ "setup": {
+  "file": "fit.toml",
+  "method": "lm+mcmc",
+  "variables": "universal",
+  "orbits": 1,
+  "parametrisation": [
+   "Cart-g"
+  ],
+  "data": {
+   "relative_astrometry": {
+    "file": "astrometry_rel.csv",
+    "n": 14
+   }
+  },
+  "flux": null,
+  "priors": [
+   {
+    "coefficients": [
+     1,
+     1
+    ],
+    "law": "normal",
+    "mean": 1.13,
+    "sigma": 0.2,
+    "unit": "Msun"
+   }
+  ],
+  "reference_epoch": 57050,
+  "seed": 12345,
+  "threads": 3,
+  "models": 5000,
+  "unbound": {
+   "rate": 1.0,
+   "dispersion": 2.0
+  },
+  "distance": {
+   "value": 21.162,
+   "unit": "mas",
+   "law": "normal",
+   "uncertainty": 0.022
+  },
+  "ranges": {
+   "q": [
+    0.001,
+    10000
+   ],
+   "e": [
+    0,
+    5
+   ]
+  }
+ },
+ "phase": "done",
+ "started": "2026-12-05T11:09:27+01:00",
+ "updated": "2026-12-05T11:09:42+01:00",
+ "elapsed_s": 15,
+ "seed": 12345,
+ "lm_chi2": 61.9728928,
+ "iterations": null,
+ "chi2_chains": null,
+ "models": 5000,
+ "models_max": 5000,
+ "countok": 625,
+ "message": null,
+ "steps": {
+  "starting": "2026-12-05T11:09:27+01:00",
+  "levenberg-marquardt": "2026-12-05T11:09:27+01:00",
+  "burn-in": "2026-12-05T11:09:27+01:00",
+  "convergence": "2026-12-05T11:09:28+01:00",
+  "collection": "2026-12-05T11:09:28+01:00",
+  "writing results": "2026-12-05T11:09:42+01:00",
+  "done": "2026-12-05T11:09:42+01:00"
+ },
+ "host": "ipag-8122",
+ "pid": 37390,
+ "oracle_pid": 37385,
+ "version": {
+  "oracle": "0.1.0b3",
+  "python": "172770b-modified",
+  "fortran": "172770b-modified",
+  "program": "aa9b907f0604",
+  "stale": false
+ },
+ "ptyp": [
+  50
+ ]
+}

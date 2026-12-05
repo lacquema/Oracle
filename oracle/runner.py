@@ -5,12 +5,13 @@
         <name>/            the run: what Prepare writes, then what the run writes
             <name>.toml    the parameter file
             *.csv          the measurements it uses (a copy, with a first line saying where it comes from)
-            data.dat       the data, as the Fortran reads them
-            input.txt      the answers given to the Fortran
             log.txt        everything the Fortran wrote, and what oracle run says when it has no terminal
+            note.txt       the note of the parameter file, to be changed at any time (by hand, or on the Follow page)
             status.json    progress, rewritten every few seconds (for the Follow page of the site)
             results.dat.gz the orbits drawn by the MCMC (for the Analyze page)
-            dump.dat       state of the chains, to continue an interrupted run
+            work/          what only the Fortran reads: data.dat (the data, as it reads them), input.txt (the answers
+                           given to it), dump.dat (state of the chains, to continue an interrupted run). The runs made
+                           before work/ have these three files in the folder of the run: still read there.
 
 A parameter file in a folder of its own name that holds no run yet is run there. Otherwise (a parameter file next to
 its data files, as before, or a run done already) a new folder <name>/ (<name>_2/, <name>_3/...) is made next to it,
@@ -58,6 +59,7 @@ MARKS = [   # what the Fortran writes, and what it tells about the run
 ]
 
 
+WORK = "work"                     # data.dat, input.txt, dump.dat: what only the Fortran reads
 STOP_FLAG = "stop.flag"           # made in the run folder to ask the Fortran (MCMC) to save its state and stop (M039)
 SAVED = "Stopped on request, dump file written"
 MCMC_PHASES = ("burn-in", "convergence", "collection", "writing results")
@@ -204,7 +206,7 @@ def ran(folder):
     """Whether a run was started in this folder (it then holds its status or its log). An empty log.txt is not one:
     oracle serve makes it before it starts oracle run there, to catch what it says."""
     log = os.path.join(folder, "log.txt")
-    return (any(os.path.exists(os.path.join(folder, f)) for f in ("status.json", "data.dat"))
+    return (any(os.path.exists(os.path.join(folder, f)) for f in ("status.json", WORK, "data.dat"))
             or (os.path.exists(log) and os.path.getsize(log) > 0))
 
 
@@ -245,15 +247,17 @@ class Status:
 
     def __init__(self, folder, run, program, name=None):
         self.path = os.path.join(folder, "status.json")
-        self.s = dict(name=name or os.path.basename(folder), note=run.note if run else None,
+        self.s = dict(name=name or os.path.basename(folder),
                       setup=run.setup() if run else None, phase="starting",
                       started=now_iso(), updated=None, elapsed_s=0, seed=None, lm_chi2=None,
                       iterations=None, chi2_chains=None, models=0, models_max=None, countok=0, message=None,
                       steps={})                                       # when each phase began, for the Follow page
+        note = run.note if run else None
         if run is None and os.path.exists(self.path):         # a continued run keeps what it was, and why
             with open(self.path) as f:
                 old = json.load(f)
-            self.s.update({k: old[k] for k in ("note", "setup", "started", "seed", "lm_chi2", "steps", "ptyp", "models_max")
+            note = old.get("note")                                    # a run made before note.txt: its note moves there
+            self.s.update({k: old[k] for k in ("setup", "started", "seed", "lm_chi2", "steps", "ptyp", "models_max")
                            if k in old})
             self.s["continued"] = old.get("continued", 0) + 1
             steps = self.s.setdefault("steps", {})
@@ -270,6 +274,11 @@ class Status:
         self.s.update(host=socket.gethostname(), pid=None,            # where it runs, and with what, for the Follow page
                       oracle_pid=os.getpid(),                         # this oracle run: oracle serve stops it (SIGTERM)
                       version=versions(program))
+        # the note lives in note.txt alone, where it can be changed during the run (status.json is rewritten from memory)
+        path = os.path.join(folder, "note.txt")
+        if note and not os.path.exists(path):
+            with open(path, "w", encoding="utf-8") as f:
+                f.write(note.strip() + "\n")
         self.t0, self.last, self.lock = time.time(), 0.0, threading.Lock()
         self.write()
 
@@ -340,16 +349,47 @@ class Status:
             self.last = time.time()
 
 
+COUNTOK = re.compile(r"^\s*countok =\s*(\d+)\s*$")
+
+
+class FoldedLog:
+    """log.txt, with the counter of the MCMC folded: of the lines countok = n that follow each other and go up by one,
+    only the last is written (6 000 lines on a short run otherwise). Where the count starts again, the value it had
+    reached stays. A line held more than 30 s is written all the same, for tail -f and the Follow page."""
+
+    def __init__(self, f):
+        self.f, self.held, self.since = f, None, 0.0
+
+    def write(self, text):
+        m = COUNTOK.match(text)
+        if m and self.held and int(m.group(1)) == self.held[1] + 1:
+            self.held = (text, int(m.group(1)))
+        else:
+            self.flush()
+            if m:
+                self.held, self.since = (text, int(m.group(1))), time.time()
+            else:
+                self.f.write(text)
+        if self.held and time.time() - self.since > 30:
+            self.flush()
+
+    def flush(self):
+        if self.held:
+            self.f.write(self.held[0])
+            self.held = None
+
+
 def launch(folder, answers, universal, threads, seed, verbose, run=None):
     """Run the Fortran in `folder` with `answers` on its input; returns the exit code. From here to the end of the run,
     this process works inside the folder, by relative paths as the Fortran does: the folder (or one above it) can then be
     renamed or moved during the run, its files are still written there."""
     os.chdir(folder)
-    with open("input.txt", "w") as f:
+    work = WORK if os.path.isdir(WORK) else os.curdir     # a run made before work/: its files where they are
+    with open(os.path.join(work, "input.txt"), "w") as f:
         f.write(answers)
     if os.path.exists(STOP_FLAG):                     # left by a run killed before it read it
         os.remove(STOP_FLAG)
-    resumed = os.path.exists("dump.dat")              # a continued run: its burn-in is done, it can save at once
+    resumed = os.path.exists(os.path.join(work, "dump.dat"))   # a continued run: its burn-in is done, it can save at once
     env = dict(os.environ, OMP_NUM_THREADS=str(threads), STACKSIZE="1000000", GFORTRAN_UNBUFFERED_ALL="1")
     if seed is not None:
         env["ORACLE_SEED"] = str(seed)
@@ -377,7 +417,8 @@ def launch(folder, answers, universal, threads, seed, verbose, run=None):
         raise KeyboardInterrupt
     signal.signal(signal.SIGTERM, stop)
     # line by line: the log is read while the run goes (Follow, tail -f), not once 8 kB have piled up
-    with open("input.txt") as stdin, open("log.txt", "a", buffering=1) as log:
+    with open(os.path.join(work, "input.txt")) as stdin, open("log.txt", "a", buffering=1) as logfile:
+        log = FoldedLog(logfile)
         p = subprocess.Popen([program], stdin=stdin, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                              cwd=os.curdir, env=env, text=True, errors="replace", bufsize=1,
                              preexec_fn=deaf if os.name == "posix" else None)
@@ -394,12 +435,15 @@ def launch(folder, answers, universal, threads, seed, verbose, run=None):
                 elif status.s["phase"] != phase and sys.stdout.isatty():   # in log.txt, status.json says it
                     phase = status.s["phase"]
                     print(f"  {time.strftime('%H:%M:%S')}  {phase}", flush=True)
+            log.flush()
             code = p.wait()
             status.stopped.set()
         except KeyboardInterrupt:
+            log.flush()
             status.stopped.set()
             print("\noracle: stopping, the Fortran saves its state (dump.dat)...", flush=True)
             saved = ask_stop(p, log, status, resumed or status.s["phase"] in MCMC_PHASES)
+            log.flush()
             if not saved:
                 print(f"oracle: stopped. Continue it with  oracle continue {os.getcwd()}")   # its path now
                 return 130
@@ -441,13 +485,15 @@ def run(toml_path, verbose=False, dry_run=False):
             print(f"  - {p}")
         return 2
     folder = run_folder(r)
-    with open(os.path.join(folder, "data.dat"), "w") as f:
+    os.makedirs(os.path.join(folder, WORK), exist_ok=True)
+    with open(os.path.join(folder, WORK, "data.dat"), "w") as f:
         f.write(r.data_file())
-    answers = r.answers()
+    # the names as the Fortran opens them, from the folder of the run: kept in dump.dat, read again by a continued run
+    answers = r.answers(data_name=f"{WORK}/data.dat", dump=f"{WORK}/dump.dat")
     print(f"oracle: {r.method}, {len(r.orbits)} orbit{'s' if len(r.orbits) > 1 else ''}, "
           f"{sum(len(v) for v in r.rows.values())} measurements, {r.threads} threads -> {folder}")
     if dry_run:
-        with open(os.path.join(folder, "input.txt"), "w") as f:
+        with open(os.path.join(folder, WORK, "input.txt"), "w") as f:
             f.write(answers)
         print("oracle: dry run, the Fortran was not started.")
         return 0
@@ -505,9 +551,9 @@ def stop(target, wait=60):
 def resume(target, verbose=False, threads=None):
     """Continue an interrupted run from its dump file. `target` is the run folder or its parameter file."""
     folder = run_dir(target)
-    dump = os.path.join(folder, "dump.dat")
-    if not os.path.isfile(dump):
-        print(f"oracle: no dump.dat in {folder}, nothing to continue.")
+    name = next((n for n in (f"{WORK}/dump.dat", "dump.dat") if os.path.isfile(os.path.join(folder, n))), None)
+    if not name:                                     # dump.dat: in the folder itself for a run made before work/
+        print(f"oracle: no {WORK}/dump.dat in {folder}, nothing to continue.")
         return 2
     fit = {}
     for f in sorted(os.listdir(folder)):            # the copy of the parameter file: only [fit] is needed here
@@ -520,7 +566,7 @@ def resume(target, verbose=False, threads=None):
     every = fit.get("dump_every", 10_000_000)
     print(f"oracle: continuing {folder}")
     background_here(folder)
-    out = launch(folder, f"1\ndump.dat\n{every}\n", universal, n, None, verbose)
+    out = launch(folder, f"1\n{name}\n{every}\n", universal, n, None, verbose)
     if isinstance(out, int):
         return out
     return finish(folder, *out)

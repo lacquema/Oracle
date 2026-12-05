@@ -90,7 +90,7 @@
     if (f.n) {
       f.span = [lo, hi];
       // dates written in another unit than MJD
-      if (lo > 2.3e6) f.errors.unshift('The dates look like Julian days. Give MJD, that is JD − 2400000.5.');
+      if (lo > 2.3e6) f.errors.unshift('The dates look like Julian days. Give MJD, the Julian day minus 2400000.5.');
       else if (lo > 1000 && hi < 3000) f.errors.unshift('The dates look like years. Give MJD (see the converter in the documentation).');
     }
     if (!f.n && !f.errors.length) f.errors.push('No measurement under the header.');
@@ -124,13 +124,13 @@
   // with the ones that would do (the quick fit points there): on the distance or a mass that fixes the scale with
   // relative astrometry alone; on a mass with the data of the central body alone (docs, What fixes the masses)
   const NEED = {
-    dist: ['Relative astrometry alone does not measure the distance.', 'the distance'],
+    dist: ['Relative astrometry without relative radial velocities nor Gaia does not measure the distance.', 'the distance'],
     mass: ['The data of the central body alone do not fix the masses.', 'a prior on a mass'],
-    flux: ['Gaia measures the photocenter, which depends on the light of the companion.', 'the flux of companion 1'],
+    flux: ['Gaia measures the photocenter, which depends on the light of the companion.', 'the flux fraction of companion 1'],
   };
   const needText = (k) => {
     if (k === 'dist') return `A needed prior is missing. ${NEED.dist[0]} Add one in Priors, on the distance or on ${hasFlag('t_starrv') ? 'any mass' : 'the total mass'}.`;
-    if (k === 'flux') return `A needed prior is missing. ${NEED.flux[0]} Add one in Priors, on the flux of companion 1 (0 if it is dark).`;
+    if (k === 'flux') return `A needed prior is missing. ${NEED.flux[0]} Add one in Priors, on the flux fraction of companion 1 (0 if it is dark).`;
     return `A needed prior is missing. ${NEED.mass[0]} Add one in Priors, ${hasFlag('t_gaia')
       ? 'on any mass, the central mass, a companion or the total mass.'
       : 'on the central mass. One on a companion or on the total mass would also do, but leaves the central mass free with the inclination, which radial velocities do not see.'}`;
@@ -476,7 +476,7 @@
   // universal variables: the Fortran takes the periastron q in the place of a (in the table and the ranges)
   // every parametrisation is in universal variables; elliptic elements come only from a parameter file that asks for them
   const univ = () => $('model').value !== 'elliptic';
-  const emaxDef = () => (univ() ? '1.5' : '0.99');                   // e may exceed 1 only with universal variables
+  const emaxDef = () => (univ() ? '0.9' : '0.99');                   // bound by default; e may exceed 1 only with universal variables
   // the number of orbits: one per companion of the data (the highest index of the relative data kept, 1 with data on
   // the star alone), more when added by hand for companions seen only through the motion of another body (#norb)
   const dataOrbits = () => {
@@ -536,7 +536,8 @@
   const SUB = '₀₁₂₃₄₅';
   function targetOf(coefs, n) {                                       // the menu choice that gives these coefficients
     const c = (coefs || '').split(/[\s,]+/).filter(Boolean).map(Number);
-    if (c.length !== n || c.some(isNaN)) return 'm0';
+    if (!c.length || c.some(isNaN)) return 'm0';
+    if (c.length !== n) return 'custom';                               // not the number of masses: kept as written, completed by 0
     if (c.every((x) => x === 1)) return 'total';
     const k = c.findIndex((x) => x === 1);
     if (k >= 0 && c.every((x, j) => x === (j === k ? 1 : 0))) return 'm' + k;
@@ -549,11 +550,38 @@
   }
   // the flux fraction β of a companion in the light that Gaia sees (its photocenter), with Gaia data: 'b1', 'b2'...
   const isFlux = (t) => /^b\d$/.test(t || '');
+  // one orbit without data of the central body: only the total mass is fitted, a prior on one mass would bear on
+  // nothing the fit knows (oracle run refuses it, M012); its choices are grayed, not hidden
+  // the quick fit could weigh only the total mass: the mass of the companion is no first guess to give (grayed)
+  const sumOnly = () => !!(QF && QF.best && !QF.freeM0 && !QF.starOnly);
+  // the central mass written: the field less the companion when the field holds the total mass
+  const companionMsun = (o) => { const m = num(o && o.mass); return m === null ? null : o.unit === 'Msun' ? m : m / OracleQuickFit.MJUP_PER_MSUN; };
+  const centralOf = (s) => { const t = num(s.m0), m = companionMsun((s.orbits || [])[0]); return t === null || !sumOnly() || m === null ? t : t - m; };
+  // the field becomes the total mass when the quick fit weighs only it, and a central mass and a companion given (an
+  // opened file) are summed into it once; back to the central mass, a total typed there is dropped for the quick fit's
+  let sumShown = false;
+  function syncSum() {
+    const on = sumOnly(), el = $('m0');
+    if (on !== sumShown) {
+      const o = readOrbits()[0], m = companionMsun(o), typed = opts.typed.includes('m0');
+      if (on && typed && typedCells.has('0:mass') && m !== null && num(el.value) > 0) el.value = String(+(num(el.value) + m).toPrecision(4));
+      if (!on && typed) opts.typed = opts.typed.filter((x) => x !== 'm0');
+      sumShown = on;
+      if (on) { ['0:mass', '0:unit'].forEach((c) => typedCells.delete(c)); saveTyped(); fillGuess(); }   // 1 Mjup in the cell
+    }
+    const lab = document.querySelector('label[for="m0"]');
+    lab.firstChild.textContent = on ? 'Total mass ' : 'Central mass ';
+    el.setAttribute('aria-label', on ? 'Total mass' : 'Central mass');
+  }
+  const totalOnly = () => goodFiles().length > 0 && nOrb() === 1 && !hasFlag('t_starrv') && !hasFlag('t_gaia');
+  const useless = (v) => totalOnly() && (/^m\d$/.test(v) || v === 'custom');   // only the total is fitted: any other combination too
+  // the prior on the distance, given as a parallax or as a distance
+  const distLabel = () => 'Distance (ϖ, d)';
   // what a prior bears on, in the menu of every prior: the masses, the distance (one prior on it at most), and the fluxes
   const targetOpts = (n, sel) => [['m0', 'Central mass (m₀)']].concat(Array.from({ length: n - 1 }, (_, j) => ['m' + (j + 1), `Companion ${j + 1} (m${SUB[j + 1]})`]),
-    [['total', 'Total mass (Σ mₖ)'], ['custom', 'Custom combination (Σ cₖ mₖ)'], ['dist', 'Distance']],
-    hasFlag('t_gaia') || isFlux(sel) ? Array.from({ length: n - 1 }, (_, j) => ['b' + (j + 1), `Flux of companion ${j + 1} (β${SUB[j + 1]})`]) : [])
-    .map(([v, l]) => `<option value="${v}"${v === sel ? ' selected' : ''}${v === 'dist' && sel !== 'dist' && distOn() ? ' disabled' : ''}>${l}</option>`).join('');
+    [['total', 'Total mass (Σ mₖ)'], ['custom', 'Custom combination (Σ cₖ mₖ)'], ['dist', distLabel()]],
+    hasFlag('t_gaia') || isFlux(sel) ? Array.from({ length: n - 1 }, (_, j) => ['b' + (j + 1), `Flux fraction of companion ${j + 1} (β${SUB[j + 1]})`]) : [])
+    .map(([v, l]) => `<option value="${v}"${v === sel ? ' selected' : ''}${(v === 'dist' && distOn() || useless(v)) && v !== sel ? ' disabled' : ''}>${l}</option>`).join('');
   // one prior per quantity: in every menu, what another prior bears on is disabled (a custom combination stays free,
   // checked below when it gives the same quantity as another prior)
   function refreshTargets() {
@@ -561,19 +589,24 @@
     rows.concat($('dist-target')).forEach((sel) => {
       const others = new Set(rows.filter((x) => x !== sel).map((x) => x.value));
       if (sel !== $('dist-target') && on) others.add('dist');
-      [...sel.options].forEach((o) => { o.disabled = o.value !== 'custom' && o.value !== sel.value && others.has(o.value); });
+      [...sel.options].forEach((o) => { if (o.value === 'dist') o.textContent = distLabel(); o.disabled = o.value !== sel.value && (o.value !== 'custom' && others.has(o.value) || useless(o.value)); });
     });
   }
   // the first quantity free of a prior: the central mass, a companion, the total mass, else a custom combination
   const freeTarget = () => {
     const used = new Set([...document.querySelectorAll('#priors .prior .p-target')].map((x) => x.value));
     if (hasFlag('t_gaia') && !used.has('b1')) return 'b1';              // needed
-    return ['m0', ...Array.from({ length: nMasses() - 1 }, (_, j) => 'm' + (j + 1)), 'total'].find((v) => !used.has(v)) || 'custom';
+    // nothing left on the masses: the distance, if it has no prior yet
+    return ['m0', ...Array.from({ length: nMasses() - 1 }, (_, j) => 'm' + (j + 1)), 'total'].find((v) => !used.has(v) && !useless(v)) || (!distOn() && totalOnly() ? 'dist' : 'custom');
   };
   // a prior turned to the distance takes the row of the distance, and the distance turned to a mass a row of the masses
+  // where the prior on the distance stands among the others: in the place of the row it was made from (CSS order: the
+  // rows of the masses 2, 4, 6..., the distance odd between them), first when it comes from a parameter file
+  let distAt = 0;
+  const orderPriors = () => { [...$('priors').children].forEach((r, i) => { r.style.order = String(2 * i + 2); }); $('dist-prior').style.order = String(2 * distAt + 1); };
   function toDistance() { $('dprior').checked = true; $('dlaw').value = 'normal'; update(); scheduleFit(); $('dist').focus(); }
   function addPrior(p) {
-    p = p || { target: freeTarget(), law: 'normal', p1: '', p2: '', unit: 'Msun' };
+    p = p || { target: freeTarget() === 'dist' ? 'custom' : freeTarget(), law: 'normal', p1: '', p2: '', unit: 'Msun' };
     if (isFlux(p.target)) p = { ...p, law: 'fixed' };
     const n = nMasses(), target = p.target || targetOf(p.coefs, n);
     const row = document.createElement('div');
@@ -601,7 +634,7 @@
     row.querySelector('.p-del').addEventListener('click', () => { row.remove(); update(); scheduleFit(); });
     row.querySelector('.p-law').addEventListener('change', () => labelPrior(row));
     row.querySelector('.p-target').addEventListener('change', (e) => {
-      if (e.target.value === 'dist') { row.remove(); toDistance(); return; }
+      if (e.target.value === 'dist') { distAt = [...$('priors').children].indexOf(row); row.remove(); toDistance(); return; }   // in the place of that row
       showCoefs(); update();
     });
     showCoefs();
@@ -647,7 +680,7 @@
       };
     });
   }
-  const priorsKey = () => `${nOrb()} ${hasFlag('t_gaia')}`;            // what the menus of the priors depend on
+  const priorsKey = () => `${nOrb()} ${hasFlag('t_gaia')} ${totalOnly()}`;            // what the menus of the priors depend on
   function renderPriors() {                                           // when the number of orbits changes, or Gaia data come or go
     priorsN = priorsKey();
     const ps = readAllPriors().filter((p) => !isFlux(p.target) || +p.target.slice(1) <= nOrb()).map((p) => (p.target === 'custom' ? p : { ...p, coefs: undefined }));
@@ -709,14 +742,21 @@
       }
     });
     L.push('', '[system]');
-    if (measured(s.distcase)) kv('parallax', tomlNum(s.plx), 'mas, first guess');   // the data measure it: fitted from here
-    if (num(s.m0) !== null) L.push(`central_mass = { value = ${tomlNum(s.m0)}, unit = "Msun" }`);
+    // the parallax and the central mass of the quick fit, written whole as the orbits
+    const qfBest = QF && QF.best, plxW = qfBest && QF.fitPlx && !opts.typed.includes('plx') && same(s.plx, AUTO_FIELDS.plx()) ? +qfBest.plx.toPrecision(8) : s.plx;
+    const m0W = qfBest && !opts.typed.includes('m0') && same(s.m0, AUTO_FIELDS.m0()) ? +(sumOnly() ? qfBest.m0 + qfBest.orbits[0].m : qfBest.m0).toPrecision(8) : s.m0;
+    if (measured(s.distcase)) kv('parallax', tomlNum(plxW), 'mas, first guess');   // the data measure it: fitted from here
+    const cen = centralOf({ ...s, m0: m0W });
+    if (cen !== null) L.push(`central_mass = { value = ${tomlNum(+cen.toPrecision(m0W === s.m0 ? 4 : 8))}, unit = "Msun" }`);
     L.push('', '[ranges]');
     const u = s.variables === 'universal';
     if (!u) L.push(`period = [${tomlNum(s.pmin) ?? 0}, ${tomlNum(s.pmax) ?? 0}]  # days`);
     L.push(`${u ? 'q' : 'a'} = [${tomlNum(s.amin) ?? 0}, ${tomlNum(s.amax) ?? 0}]  # au`);
     L.push(`e = [${tomlNum(s.emin) ?? 0}, ${tomlNum(s.emax) ?? 0}]`);
-    s.orbits.forEach((o, j) => {
+    // a cell still at the value of the quick fit is written whole (exactCell), one typed as written
+    const whole = (j, k, v) => { const c = `${j}:${k}`; return !typedCells.has(c) && exactCell[c] !== undefined && autoCell[c] !== undefined && same(v, autoCell[c]) ? exactCell[c] : v; };
+    s.orbits.forEach((o0, j) => {
+      const o = Object.fromEntries(Object.entries(o0).map(([k, v]) => [k, whole(j, k, v)]));
       L.push('', `[orbits.${j + 1}]`);   // numbered as the index of the data, the innermost first
       if (num(o.mass) !== null) L.push(`mass = { value = ${tomlNum(o.mass)}, unit = ${tomlStr(o.unit || 'Mjup')} }`);
       kv(u ? 'q' : 'a', tomlNum(o.a), 'au');
@@ -795,7 +835,7 @@
     if (fluxMissing) err(needText('flux'));
     if (s.t_gaia) {
       s.flux.forEach((p) => {
-        const v = num(p.p1), name = `Prior on the flux of companion ${p.target.slice(1)}`;
+        const v = num(p.p1), name = `Prior on the flux fraction of companion ${p.target.slice(1)}`;
         if (v === null) { if (p !== b1) err(`${name}: give the value, or remove it.`); }
         else if (v < 0 || v >= 1) err(`${name}: β must be between 0 and 1.`);
       });
@@ -806,7 +846,8 @@
       else if (num(s.plx) <= 0) err('The parallax must be above 0.');
     }
     if (num(s.m0) === null) { if (!massMissing) err('Give the central mass in First guess, or a prior on it.' + (wants.length ? FILLS : '')); }   // else asked above, with the prior
-    else if (num(s.m0) <= 0) err('The central mass must be above 0.');
+    else if (num(s.m0) <= 0) err(`The ${sumOnly() ? 'total' : 'central'} mass must be above 0.`);
+    else if (centralOf(s) <= 0) err('The total mass must be above that of the companion, 1 Mjup.');
     if (!(int(s.precision) && +s.precision >= 1 && +s.precision <= 15)) err('The precision is a whole number from 1 to 15.');
     if (!(int(s.threads) && +s.threads >= 1 && +s.threads <= 4096)) err('The number of threads is a whole number from 1 to 4096.');
     if (!(int(s.models) && +s.models >= 800 && +s.models <= 1e7)) err('The sample size is a whole number from 800 to 10000000.');
@@ -818,7 +859,7 @@
     if (s.seed !== '' && !(int(s.seed) && +s.seed >= 1 && +s.seed <= 2e9)) err('The random seed is a whole number from 1 to 2000000000.');
     if (s.output && nameProblem(s.output)) err(nameProblem(s.output));
     const jd = (v) => num(v) !== null && num(v) > 2.3e6;                // a date given in JD instead of MJD
-    if (jd(s.refepoch)) err('The reference epoch looks like a Julian day. Give MJD, that is JD − 2400000.5.');
+    if (jd(s.refepoch)) err('The reference epoch looks like a Julian day. Give MJD, the Julian day minus 2400000.5.');
     // allowed ranges: min below max, and in the domain of each element
     const u = s.variables === 'universal', aname = u ? '<em>q</em>' : '<em>a</em>';
     [...(u ? [] : [['pmin', 'pmax', '<em>P</em>', 0]]), ['amin', 'amax', aname, 0], ['emin', 'emax', '<em>e</em>', null]].forEach(([a, b, name, floor]) => {
@@ -831,18 +872,16 @@
     if (norbOk) s.orbits.forEach((o, j) => {                         // the orbits are read only once their number is right
       if (num(o.mass) !== null && num(o.mass) <= 0) err(`Orbit ${j + 1}: the mass must be above 0.`);
       if (num(o.a) !== null && num(o.a) <= 0) err(`Orbit ${j + 1}: <em>${u ? 'q' : 'a'}</em> must be above 0.`);
-      if (jd(o.tp)) err(`Orbit ${j + 1}: t<sub>p</sub> looks like a Julian day. Give MJD, that is JD − 2400000.5.`);
+      if (jd(o.tp)) err(`Orbit ${j + 1}: t<sub>p</sub> looks like a Julian day. Give MJD, the Julian day minus 2400000.5.`);
       const inRange = (v, a, b) => num(v) === null || num(s[a]) === null || num(s[b]) === null || (num(v) >= num(s[a]) && num(v) <= num(s[b]));
       if (!inRange(o.a, 'amin', 'amax')) warn(`Orbit ${j + 1}: <em>${u ? 'q' : 'a'}</em> is outside the allowed range.`);
       if (!inRange(o.e, 'emin', 'emax')) warn(`Orbit ${j + 1}: <em>e</em> is outside the allowed range.`);
       const e = num(o.e);
       if (e !== null && e < 0) err(`Orbit ${j + 1}: negative <em>e</em>.`);
-      if (e !== null && e >= 1 && s.variables === 'elliptic') err(`Orbit ${j + 1}: <em>e</em> ≥ 1 needs universal variables.`);
+      if (e !== null && e >= 1 && s.variables === 'elliptic') err(`Orbit ${j + 1}: an <em>e</em> of 1 or more needs universal variables.`);
       // oracle run needs the seven values of each orbit to start from, whatever the method
       const missingKeys = ['mass', 'a', 'e', 'i', 'Omega', 'omega', 'tp'].filter((k) => num(o[k]) === null);
-      if (missingKeys.length === 1 && missingKeys[0] === 'mass' && QF && !QF.freeM0 && !QF.starOnly) {
-        err(`Orbit ${j + 1}: give its mass m in First guess. The data weigh only the total mass, and the run needs a mass to start from.`);
-      } else if (missingKeys.length) err(`Orbit ${j + 1}: incomplete first guess.${wants.length ? FILLS : QF || blind ? '' : ' The quick fit fills it.'}`);
+      if (missingKeys.length) err(`Orbit ${j + 1}: incomplete first guess.${wants.length ? FILLS : QF || blind ? '' : ' The quick fit fills it.'}`);
     });
     if (s.t_starrv && s.opts.rvv0 === '') err('Give the first guess of the offset of the radial velocities.' + FILLS);
     else if (s.t_starrv && num(s.opts.rvv0) === null) err('The first guess of the offset of the radial velocities is not a number.');
@@ -855,12 +894,12 @@
     const covered = new Set();                                         // plain messages that the quick fit says better
     if (QF && QF.best) {
       const near = (v, lo, hi) => (lo > 0 && v < lo * 1.5 ? 'lower' : hi > 0 && v > hi / 1.5 ? 'upper' : null);
-      let inside = num(s.m0) || QF.best.m0;
+      let inside = centralOf(s) || QF.best.m0;
       const hits = new Map();                                          // one message per bound, all its orbits in it
       const hit = (key, info, j, v) => { if (!hits.has(key)) hits.set(key, Object.assign(info, { js: [], vs: [] })); hits.get(key).js.push(j + 1); hits.get(key).vs.push(v); };
       QF.best.orbits.forEach((o, j) => {
         inside += o.m;
-        const size = u ? o.a * (1 - o.e) : o.a, P = 365.25 * Math.sqrt(o.a ** 3 / inside);
+        const size = u ? o.q : o.a, P = 365.25 * Math.sqrt(o.a ** 3 / inside);
         const tests = [[u ? '<em>q</em>' : '<em>a</em>', size, num(s.amin), num(s.amax), 'au'], ...(u ? [] : [['<em>P</em>', P, num(s.pmin), num(s.pmax), 'days']])];
         tests.forEach(([name, v, lo, hi, unit]) => {
           const side = near(v, lo, hi);
@@ -871,12 +910,17 @@
           hit('e', { name: '<em>e</em>', past: [] }, j, o.e.toFixed(2)); hits.get('e').past.push(o.e > num(s.emax));
           covered.add(`Orbit ${j + 1}: <em>e</em> is outside the allowed range.`);
         }
+        if (num(s.emin) > 0 && o.e < num(s.emin) + 0.02) {             // held by the lower bound of e
+          hit('elow', { name: '<em>e</em>', past: [], low: true }, j, o.e.toFixed(2)); hits.get('elow').past.push(o.e < num(s.emin));
+          covered.add(`Orbit ${j + 1}: <em>e</em> is outside the allowed range.`);
+        }
       });
       hits.forEach((h) => {
         const who = `orbit${h.js.length > 1 ? 's' : ''} ${andList(h.js)}`, vals = andList(h.vs);
         const where = h.past.every(Boolean) ? 'beyond' : h.past.some(Boolean) ? 'near or beyond' : h.side ? 'near' : 'at';
         warn(h.side ? `The quick fit puts ${who} ${where} the ${h.side} bound of ${h.name} (${vals}\u00a0${h.unit}, allowed ${h.side === 'lower' ? 'from ' + h.lo : 'up to ' + h.hi}). Widen the allowed range.`
-          : `The quick fit puts ${who} ${where} the upper bound of ${h.name} (${vals}, allowed up to ${num(s.emax)}). Widen the allowed range.`);
+          : h.low ? `The quick fit puts ${who} ${where} the lower bound of ${h.name} (${vals}, allowed from ${num(s.emin)}). Widen the allowed range.`
+            : `The quick fit puts ${who} ${where} the upper bound of ${h.name} (${vals}, allowed up to ${num(s.emax)}). Widen the allowed range.`);
       });
     }
     // several orbits seen in relative data only: they weigh the mass inside each orbit, the companions only as
@@ -962,7 +1006,13 @@
     }));
     return data;
   }
-  const scheduleFit = () => { clearTimeout(fitTimer); fitTimer = setTimeout(runFit, 300); };   // a burst of changes, one fit
+  const scheduleFit = () => { clearTimeout(fitTimer); fitTimer = setTimeout(runFit, 300); launchState(); };   // a burst of changes, one fit
+  // Run waits for the quick fit under way, or about to start, and for a parameter file without errors
+  function launchState() {
+    const errs = (lastChecks || []).filter(([c]) => c === 'err').length, busy = !!worker || !!fitTimer;
+    $('launch').disabled = busy || errs > 0;
+    $('launch').title = busy ? 'Run, once the quick fit is done' : errs ? `Run, once the ${errs} error${errs > 1 ? 's are' : ' is'} fixed` : 'Run';
+  }
   function progress(f, label) {
     $('qf-state').hidden = false;
     $('qf-label').textContent = label + '…';
@@ -989,16 +1039,19 @@
     const typedPlx = opts.typed.includes('plx') && num($('plx').value) > 0 ? num($('plx').value) : null;
     const d = dc === 'rel' ? (law ? [distPc(), law] : null) : measured(dc) ? [typedPlx, law] : null;   // as runFit reads the distance
     const m0 = opts.typed.includes('m0') && num($('m0').value) > 0 ? num($('m0').value) : null;
-    return JSON.stringify([gather(), nOrb(), dc, d, m0, univ(), $('pmin').value, $('pmax').value, $('emax').value, usablePriors(), hasFlag('t_gaia') ? fluxes() : null, hasFlag('t_gaia') && opts.gaiajit, hasFlag('t_starrv') && opts.rvjit]);
+    return JSON.stringify([gather(), nOrb(), dc, d, m0, univ(), $('pmin').value, $('pmax').value, $('emin').value, $('emax').value, $('flysig').value, $('flyeps').value, usablePriors(), hasFlag('t_gaia') ? fluxes() : null, hasFlag('t_gaia') && opts.gaiajit, hasFlag('t_starrv') && opts.rvjit]);
   }
   function runFit() {
+    fitTimer = null;
     const key = fitKey();
+    try { return fit(key); } finally { launchState(); }
+  }
+  function fit(key) {
     if (key === lastFitKey) return;                                    // the same fit as the last one (or the one under way)
     lastFitKey = key;
     if (worker) { worker.terminate(); worker = null; }               // the data changed during a fit: start again
     QF = null;
-    $('qf-done').innerHTML = ''; $('qf-sols').innerHTML = '';
-    noteGuess();
+    $('qf-done').innerHTML = '';
     const data = gather();
     if (!data.astro.length && !data.rvStar.length && !data.rvRel.length && !data.gaia.length) { $('qf-state').hidden = true; lastQF = null; forgetFit(); return; }
     const norb = nOrb();
@@ -1031,9 +1084,15 @@
     const ts = [].concat(data.astro, data.rvStar, data.rvRel, data.gaia).map((x) => x.t);
     const opt = { ncomp, dist, m0, t0: (Math.min(...ts) + Math.max(...ts)) / 2, plxPrior: measured(dc) || needDist ? law : null, scale: dc === 'relmass', beta: data.gaia.length ? fluxes() : null, jitter: { rvStar: !!opts.rvjit, gaia: !!opts.gaiajit },
       // the range of P is shown, and used by the run, with elliptic elements only: else the time span bounds the search
-      pmin: num($('pmin').value) > 0 ? num($('pmin').value) : 100, pmax: univ() ? 1e7 : num($('pmax').value) > 0 ? num($('pmax').value) : 1e5,
-      emax: Math.min(0.95, num($('emax').value) ?? 0.95),
-      priors: massPriors };
+      // in universal variables no range of P: the dates of the data alone bound the search (the hidden fields may hold
+      // the range of a file in elliptic elements opened before)
+      pmin: univ() ? 1 : num($('pmin').value) > 0 ? num($('pmin').value) : 100, pmax: univ() ? 1e7 : num($('pmax').value) > 0 ? num($('pmax').value) : 1e5,
+      // in universal variables the range of e as given, so that the quick fit crosses e = 1 when it goes beyond
+      emax: univ() ? num($('emax').value) ?? 0.95 : Math.min(0.95, num($('emax').value) ?? 0.95),
+      emin: Math.max(0, num($('emin').value) ?? 0), priors: massPriors,
+      // the velocity dispersion of the prior of the unbound orbits, as the run uses it (0: no such factor)
+      unboundSigma: univ() && !(num($('emax').value) < 1) && num($('flysig').value) >= 0 ? num($('flysig').value) : 2,
+      unboundRate: univ() && num($('flyeps').value) > 0 && num($('flyeps').value) <= 1 ? num($('flyeps').value) : 1, eFactor: univ() };
     const id = ++runId, t = performance.now();
     progress(0, 'Reading the data');
     worker = new Worker('assets/js/quickfit-worker.js');
@@ -1041,7 +1100,7 @@
       const m = e.data;
       if (m.id !== runId) return;
       if (m.type === 'progress') { progress(m.f, m.label); return; }
-      worker.terminate(); worker = null;
+      worker.terminate(); worker = null; launchState();
       $('qf-state').hidden = true; lastQF = null;
       if (m.type === 'error' || m.r.error) {
         $('qf-done').innerHTML = `<p class="msg warn">${ICON('attention')}<span>The data could not be fitted (${esc(m.message || m.r.error)}).</span></p>`;
@@ -1068,9 +1127,10 @@
   // velocities each has its mirror (Omega + 180, omega + 180). The first guess is the first of the list (those that
   // agree with the priors, then the lightest of those that fit as well), or the one chosen in the window, kept while
   // it still fits.
-  let chosenSol = null, solLost = false;                              // { P: [...], e: [...], mirror } of the orbit chosen
-  const solKey = (x, mirror) => ({ P: x.s.orbits.map((o) => o.P), e: x.s.orbits.map((o) => o.e), mirror });
-  const solMatch = (x, key) => x.s.orbits.every((o, j) => Math.abs(Math.log(o.P / key.P[j])) < 0.03 && Math.abs(o.e - key.e[j]) < 0.05);
+  // an orbit known by its time scale tau and its e, bound or not (tau = sqrt(q^3 / G M), P = 2 pi tau / (1 - e)^1.5)
+  let chosenSol = null, solLost = false;                              // { tau: [...], e: [...], mirror } of the orbit chosen
+  const solKey = (x, mirror) => ({ tau: x.s.orbits.map((o) => o.tau), e: x.s.orbits.map((o) => o.e), mirror });
+  const solMatch = (x, key) => x.s.orbits.every((o, j) => Math.abs(Math.log(o.tau / key.tau[j])) < 0.03 && Math.abs(o.e - key.e[j]) < 0.05);
   function pickSolution() {
     const list = QF.solutions;
     let k = 0, mirror = false;
@@ -1119,17 +1179,17 @@
     // nothing, are in First guess. An orbit whose P or e the data hardly constrain: one line, the local deviations
     // of its other elements meaning little there (another minimum may fit as well)
     b.orbits.forEach((o, j) => {
-      const x = sd.orbits[j], yr = o.P >= 1000, q = o.a * (1 - o.e);
+      const x = sd.orbits[j], yr = o.P >= 1000, q = o.q, bound = o.e < 1;   // an unbound orbit has no P, its size is q
       rows.push([`Orbit ${j + 1}`]);
       // its mass may still be weighed (by the motion of the central body, or a prior on it): then said apart, else
       // one sentence for both
-      if (!(x.P / o.P <= 0.7) || !(x.e <= 0.5)) {
+      if (!(bound ? x.P / o.P <= 0.7 : x.q / q <= 0.7) || !(x.e <= 0.5)) {
         const massLoose = !w.total && !(x.m / o.m <= 0.7);
         rows.push(['', `Covered in part, its elements${massLoose ? ' and its mass' : ''} hardly constrained.`]);
         if (w.total) rows.push([`m${SUB[1]}`, 'not weighed, only the total']); else if (!massLoose) massRow(`m${SUB[j + 1]}`, o.m, x.m);
         return;
       }
-      row('P', yr ? o.P / 365.25 : o.P, yr ? x.P / 365.25 : x.P, yr ? 'yr' : 'd');
+      if (bound) row('P', yr ? o.P / 365.25 : o.P, yr ? x.P / 365.25 : x.P, yr ? 'yr' : 'd');
       if (univ()) row('q', q, x.q, 'au', { loose: !(x.q / q <= 0.7) }); else row('a', o.a, x.a, 'au', { loose: !(x.a / o.a <= 0.7) });
       row('e', o.e, x.e, '');
       if (w.total) rows.push([`m${SUB[1]}`, 'not weighed, only the total']);
@@ -1151,27 +1211,97 @@
   function noteSolutions() {
     const list = QF.solutions, b = QF.best, good = b.chi2data / Math.max(1, QF.nobs - QF.npar) < 3;
     const said = good ? 'Quick fit done.' : 'Quick fit done, with a χ² larger than the noise allows. Check the data or the number of orbits.';   // its numbers in the details
-    let html = `<p class="msg ${good ? 'fitted' : 'warn'}">${ICON(good ? 'preparer' : 'attention')}<span>${said}</span></p>`;
+    let html = '';
     const n = list.length, mir = list.some((x) => x.mirror);
     if (n > 1 || mir) {
       const mine = !!chosenSol;
       let msg = n > 1 ? `${n} orbits fit the data about as well${mir ? ', each with its mirror' : ''}. `
-        : 'This orbit and its mirror (Ω + 180°, ω + 180°) fit the data exactly as well. Radial velocities would tell them apart. ';
+        : 'This orbit and its mirror, with 180° added to Ω and to ω, fit the data exactly as well. Radial velocities would tell them apart. ';
+      // a warning only when nothing tells the orbits apart, neither the data nor the priors: the first guess is then
+      // one of them taken by convention, and the run may stay near it
+      let alert = false;
       if (mine) msg += chosenSol.fromTable ? 'The first guess is the one whose angles are already in the table.' : 'The first guess is the one you chose.';
-      else if (n > 1) msg += list[0].broken.length === 0 && list.some((x) => x.broken.length) ? 'The first guess is the one that agrees with the priors on the masses.'
-        : list.every((x) => x.mass >= list[0].mass) ? 'The data cannot tell them apart. The first guess is the one with the smallest total mass.' : 'The first guess is the one that fits best.';
+      else if (n > 1) {
+        if (list[0].broken.length === 0 && list.some((x) => x.broken.length)) msg += 'The first guess is the one that agrees with the priors on the masses.';
+        else if (list[0].s.orbits.every((o) => o.e < 1) && list.some((x) => x.s.orbits.some((o) => o.e >= 1))) msg += 'The first guess is the best bound one.';
+        else if (list.every((x) => x.mass >= list[0].mass)) { msg += 'The data cannot tell them apart. The first guess is the one with the smallest total mass.'; alert = true; }
+        else msg += 'The first guess is the one that fits best.';
+      }
       if (solLost) msg += ' The orbit you chose no longer fits as well, so the first guess went back to the first.';
-      html += `<div class="sols-msg">${ICON(n > 1 && !list.some((x) => x.broken.length) ? 'attention' : 'info')}<span>${msg} <button type="button" class="linkish" id="open-sols">Choose another orbit</button></span></div>`;
+      html += `<div class="msg sols-msg${alert ? ' warn' : ''}">${ICON(alert ? 'attention' : 'info')}<span>${msg} <button type="button" class="linkish" id="open-sols">Choose another orbit</button></span></div>`;
     }
-    // the fit concerns all the data: in Data; a click on its message opens what the data and the priors weigh
+    html += escapeNote();
+    // the fit concerns all the data: in Data; a click on its message opens what the data and the priors weigh; its
+    // solutions right under it
     const w = weighHtml(), cls = good ? 'fitted' : 'warn', inner = `${ICON(good ? 'preparer' : 'attention')}<span>${said}</span>`;
-    $('qf-done').innerHTML = w ? `<details class="weigh"${weighOpen ? ' open' : ''}><summary class="msg ${cls}">${inner}${CHEV}</summary>${w}</details>` : `<p class="msg ${cls}">${inner}</p>`;
+    $('qf-done').innerHTML = (w ? `<details class="weigh"${weighOpen ? ' open' : ''}><summary class="msg ${cls}">${inner}${CHEV}</summary>${w}</details>` : `<p class="msg ${cls}">${inner}</p>`) + html;
     const det = $('qf-done').querySelector('details.weigh'); if (det) det.addEventListener('toggle', () => { weighOpen = det.open; });
-    $('qf-sols').innerHTML = html.slice(html.indexOf('</p>') + 4);      // its solutions, by the first guess they fill
     const btn = $('open-sols'); if (btn) btn.addEventListener('click', openSols);
   }
-  // the window: one table for all the solutions, with only the elements that tell them apart (mirrors included), Δχ²
-  // always, and a small curve of each
+  // Bound or not, from what the data see (Pearce et al. 2015, criterion of their section 3): at the middle of the dates
+  // of a companion, its separation R and speed V on the sky, from the best orbit, and its speed along the line of sight
+  // when relative radial velocities give it. B = v² R / 2GM. Above 1 it escapes wherever it lies along the line of
+  // sight; below, it is bound only within R √(1/B² − 1) of the sky plane, and, at z = 0, below V √(1/B − 1) along the
+  // line of sight. M (inside its orbit) and the distance from their priors, B taken at their 1σ bounds, else from the
+  // quick fit. For an orbit that may be unbound, a solution beyond e = 0.9. With bound and unbound solutions, what
+  // differs between the best of each, and which of their values leave the priors (beyond 3σ, or out of the interval).
+  const VESC = 42.1219, AUD_KMS = 1731.4568;                          // escape speed at 1 au from 1 Msun; 1 au/day in km/s
+  function escapeNote() {
+    const s = QF.best, d = QF.qfData, o = QF.qfOpt, MD = OracleQuickFit.model, nc = s.orbits.length;
+    const inside = (x, j) => x.m0 + x.orbits.slice(0, j + 1).reduce((a, b) => a + b.m, 0);
+    const losOf = (x, j, t) => {                                       // z (au) and its speed (km/s) of orbit j alone
+      const sys = MD.system(x.m0, x.orbits), ob = x.orbits[j], sg = sys[j].sigma, tau = Math.sqrt(ob.q ** 3 / sg), b = MD.basis(tau, ob.e, ob.tp, t);
+      const si = Math.sin(ob.i * Math.PI / 180), sw = Math.sin(ob.w * Math.PI / 180), cw = Math.cos(ob.w * Math.PI / 180);
+      return { z: ob.q * si * (sw * b.X + cw * b.Y), vz: ob.q / tau * si * (sw * b.b1 + cw * b.b2) * AUD_KMS };
+    };
+    const n1 = (v) => (v >= 10 ? Math.round(v) : Math.round(v * 10) / 10);
+    let html = '';
+    for (let j = 0; j < nc; j++) {
+      const mine = d.astro.filter((x) => x.k === j + 1).map((x) => x.t).sort((a, b) => a - b);
+      if (mine.length < 2 || !QF.solutions.some((x) => x.s.orbits[j].e > 0.9)) continue;
+      const t = mine[mine.length >> 1], h = 5, sys = MD.system(s.m0, s.orbits);
+      const p = MD.relPos(sys, j, t), pa = MD.relPos(sys, j, t - h), pb = MD.relPos(sys, j, t + h);
+      const Rm = Math.hypot(p[0], p[1]) * s.plx, Vm = Math.hypot(pb[0] - pa[0], pb[1] - pa[1]) / (2 * h) * 365.25 * s.plx;   // mas, mas/yr
+      const withRV = d.rvRel.some((x) => x.k === j + 1), vz = withRV ? MD.relRV(sys, j, t) : 0;
+      const pr = (o.priors || []).find((q) => q.c.every((c, i) => (i <= j + 1 ? c === 1 : c === 0)));
+      const mR = pr ? (pr.law === 'fixed' ? [pr.a, pr.a] : pr.law === 'uniform' ? [pr.a, pr.b] : [Math.max(1e-6, pr.a - pr.b), pr.a + pr.b]) : null;
+      const m = pr ? (pr.law === 'uniform' ? (pr.a + pr.b) / 2 : pr.a) : inside(s, j);
+      const wR = o.plxPrior ? [Math.max(1e-6, o.plxPrior.mean - o.plxPrior.sigma), o.plxPrior.mean + o.plxPrior.sigma] : null, w = o.plxPrior ? o.plxPrior.mean : s.plx;
+      const speed = (w_) => Math.hypot(Vm / w_ * 4.740470, vz), esc = (m_, w_) => VESC * Math.sqrt(m_ * w_ / Rm);
+      const B = (m_, w_) => (speed(w_) / esc(m_, w_)) ** 2;
+      const Bs = [].concat(...(mR || [m]).map((m_) => (wR || [w]).map((w_) => B(m_, w_)))), lo = Math.min(...Bs), hi = Math.max(...Bs);
+      // the verdict: the speed against the escape speed at the projected separation (Pearce et al. 2015)
+      // one sentence: the verdict, the speed and the escape speed, and where the mass and the distance of it come from
+      const who = nc > 1 ? `Companion ${j + 1} ` : '', sky = withRV ? '' : ' on the sky';
+      const from = !pr && !o.plxPrior ? ', with the mass and distance of the quick fit' : !pr ? ', with the mass of the quick fit' : !o.plxPrior ? ', with the distance of the quick fit' : '';
+      const escS = `the escape speed at its projected separation, ${n1(esc(m, w))} km/s${from}`;
+      // below the escape speed it is bound only near the sky plane: 'probably' only when no unbound orbit fits too
+      const verdict = lo > 1 ? 'unbound' : hi < 0.8 ? (QF.solutions.some((x) => x.s.orbits[j].e >= 1) ? 'may be bound' : 'probably bound') : 'at the limit of escape';
+      const head = who ? `${who}${verdict === 'may be bound' ? '' : 'is '}${verdict}` : verdict[0].toUpperCase() + verdict.slice(1);
+      const text = lo > 1 || hi < 0.8 ? `${head}, moving at ${n1(speed(w))} km/s${sky}, ${lo > 1 ? 'above' : 'below'} ${escS}.`
+        : `${head}, moving${sky} at about ${escS}.`;
+      // bound and unbound solutions of the quick fit: what the bound one needs (a parallax, a mass, out of their priors
+      // or not), and the radial velocity that would tell them apart when none is measured
+      const sols = QF.solutions.map((x) => x.s), b = sols.find((x) => x.orbits[j].e < 1), u = sols.find((x) => x.orbits[j].e >= 1);
+      let diff = '';
+      if (b && u) {
+        const rel = (x, y) => Math.abs(Math.log(x / y)), mb = inside(b, j), mu = inside(u, j), have = [], val = [[], []];
+        const outW = (v) => o.plxPrior && Math.abs(v - o.plxPrior.mean) > 3 * o.plxPrior.sigma;
+        const outM = (v) => pr && (pr.law === 'uniform' ? v < pr.a || v > pr.b : pr.law === 'fixed' ? Math.abs(v / pr.a - 1) > 1e-3 : Math.abs(v - pr.a) > 3 * pr.b);
+        let outB = false, outU = false;
+        if (rel(b.plx, u.plx) > 0.05) { have.push('a parallax of'); val[0].push(`${n1(b.plx)} mas`); val[1].push(`${n1(u.plx)} mas`); outB = outB || outW(b.plx); outU = outU || outW(u.plx); }
+        if (rel(mb, mu) > 0.1) { have.push(nc > 1 ? 'a mass inside its orbit of' : 'a total mass of'); val[0].push(`${n1(mb)} Msun`); val[1].push(`${n1(mu)} Msun`); outB = outB || outM(mb); outU = outU || outM(mu); }
+        const and = (x) => x.join(' and ');
+        if (have.length) diff += ` The best bound orbit needs ${and(have.map((h, i) => `${h} ${val[0][i]}`))}${outB ? ', out of the priors,' : ''} against ${and(val[1])}${outU ? ', out of the priors,' : ''} for the best unbound one.`;
+        const vb = Math.abs(losOf(b, j, t).vz), vu = Math.abs(losOf(u, j, t).vz);
+        if (!withRV && Math.abs(vb - vu) > 1) diff += ` A relative radial velocity would tell them apart, about ${n1(vb)} km/s if bound against ${n1(vu)} km/s if unbound.`;
+      }
+      html += `<p class="msg">${ICON('info')}<span>${text}${diff}</span></p>`;
+    }
+    return html;
+  }
+  // the window: one table for all the solutions, with only the elements that tell them apart (mirrors included), the
+  // χ² always, why each comes after the first, and a small curve of each
   const SUBS = '₀₁₂₃₄₅';
   function openSols() {
     const list = QF.solutions, J = OracleQuickFit.MJUP_PER_MSUN, nc = QF.best.orbits.length;
@@ -1181,31 +1311,48 @@
     const cols = [];
     for (let j = 0; j < nc; j++) {
       const o = (x) => x.orbits[j];
-      cols.push({ k: `P${sub(j)}`, u: 'days', v: (x) => o(x).P, same: (a, b) => rel(a, b, 0.01), f: sig },
+      // an orbit unbound in one of the solutions: its periastron distance, P having no meaning there
+      const unb = list.some((x) => x.s.orbits[j].e >= 1);
+      cols.push(unb ? { k: `q${sub(j)}`, u: 'au', v: (x) => o(x).q, same: (a, b) => rel(a, b, 0.01), f: sig } : { k: `P${sub(j)}`, u: 'days', v: (x) => o(x).P, same: (a, b) => rel(a, b, 0.01), f: sig },
         { k: `e${sub(j)}`, u: '', v: (x) => o(x).e, same: (a, b) => Math.abs(a - b) < 0.02, f: (v) => n2(v, 2) },
         { k: `i${sub(j)}`, u: '°', v: (x) => o(x).i, same: (a, b) => ang(a, b) < 2, f: (v) => Math.round(v) },
         { k: `Ω${sub(j)}`, u: '°', v: (x) => o(x).W, same: (a, b) => ang(a, b) < 2, f: (v) => Math.round(v), mir: true },
         { k: `ω${sub(j)}`, u: '°', v: (x) => o(x).w, same: (a, b) => ang(a, b) < 2, f: (v) => Math.round(v), mir: true });
     }
-    cols.push({ k: 'm₀', u: 'Msun', v: (x) => x.m0, same: (a, b) => rel(a, b, 0.03), f: sig });
+    // relative data of one orbit alone: m0 holds the total mass
+    cols.push({ k: QF.freeM0 || QF.starOnly ? 'm₀' : 'm₀ + m₁', u: 'Msun', v: (x) => (QF.freeM0 || QF.starOnly ? x.m0 : x.m0 + x.orbits[0].m), same: (a, b) => rel(a, b, 0.03), f: sig });
     if (QF.freeM0 || QF.starOnly) {
       for (let j = 0; j < nc; j++) cols.push({ k: `m${sub(j)}`, u: units[j], v: (x) => x.orbits[j].m * (units[j] === 'Mjup' ? J : 1), same: (a, b) => rel(a, b, 0.03), f: sig });
     }
     const rows = [].concat(...list.map((x) => (x.mirror ? [x.s, x.mirror] : [x.s])));
     const shown = cols.filter((q) => rows.some((x) => !q.same(q.v(x), q.v(rows[0]))));
-    const head = [['', '']].concat(shown.map((q) => [q.k, q.u]), [['Δχ²', '']]);
+    const head = [['', '']].concat(shown.map((q) => [q.k, q.u]), [['χ²', '']]);
     const priors = readPriors(), PNAME = { m0: 'the central mass', total: 'the total mass', custom: 'a sum of masses' };
     const pname = (q) => PNAME[q.target] || `the mass of companion ${q.target.slice(1)}`;
     const pdesc = (q) => `${pname(q)} (${q.law === 'uniform' ? `${q.p1} to ${q.p2}` : q.law === 'fixed' ? q.p1 : `${q.p1} ± ${q.p2}`} ${q.unit})`;
     const first = list[0].s;
-    const remark = (x) => {
-      if (x.broken.length) return `Out of the prior on ${x.broken.filter((j) => priors[j]).map((j) => pdesc(priors[j])).join(' and on ')}.`;
-      const turns = x.s.orbits.map((o, j) => first.orbits[j].P / o.P), j = turns.findIndex((r) => r > 1.5);
-      if (j >= 0) return `It makes about ${Math.round(turns[j])} turns while the first one makes one${nc > 1 ? ` (companion ${j + 1})` : ''}, which the dates of the data cannot rule out.`;
-      return '';
+    // why a solution comes after the first, in the order of the quick fit: the priors on the masses, then the χ² with
+    // the prior in e (the rate of the unbound orbits included), then among those within 9 of the best, the bound
+    // before the unbound, the companions no brighter than they weigh, the lightest
+    const unb = (s) => s.orbits.some((o) => o.e >= 1);
+    const remark = (x, k) => {
+      const s = x.s, out = [];
+      if (x.broken.length) out.push(`Out of the prior on ${x.broken.filter((j) => priors[j]).map((j) => pdesc(priors[j])).join(' and on ')}.`);
+      else if (k > 0) {
+        const away = unb(s) && !unb(first);
+        if (s.chi2e - first.chi2e >= 9) out.push(s.chi2data - first.chi2data >= 9 ? 'Fits less well.'
+          : away ? 'Unbound, weighed down by the prior of the unbound orbits.' : 'Weighed down by the prior in <em>e</em>.');
+        else if (away) out.push('Unbound, after the bound orbits that fit about as well.');
+        else if (s.bright > first.bright) out.push('A companion brighter than it weighs.');
+        else if (s.mass > first.mass * 1.001) out.push(`Heavier, ${sig(s.mass)} Msun in all against ${sig(first.mass)} Msun, which the data cannot tell apart.`);
+      }
+      const turns = s.orbits.map((o, j) => first.orbits[j].P / o.P), j = turns.findIndex((r) => r > 1.5);   // NaN when unbound: no turns
+      if (j >= 0) out.push(`It makes about ${Math.round(turns[j])} turns while the first one makes one${nc > 1 ? ` (companion ${j + 1})` : ''}, which the dates of the data cannot rule out.`);
+      return out.join(' ');
     };
+    const mirK = list.findIndex((x) => x.mirror);                     // the mirror said once, on its first row
     // the small curves show the companion whose orbit differs most between the solutions
-    const differ = (j) => Math.max(...list.map((x) => Math.abs(Math.log(x.s.orbits[j].P / first.orbits[j].P)) + Math.abs(x.s.orbits[j].e - first.orbits[j].e) + ang(x.s.orbits[j].i, first.orbits[j].i) / 90));
+    const differ = (j) => Math.max(...list.map((x) => Math.abs(Math.log(x.s.orbits[j].tau / first.orbits[j].tau)) + Math.abs(x.s.orbits[j].e - first.orbits[j].e) + ang(x.s.orbits[j].i, first.orbits[j].i) / 90));
     const kSpark = Array.from({ length: nc }, (_, j) => j).reduce((a, j) => (differ(j) > differ(a) ? j : a), 0);
     const now = QF.pick.k + (QF.pick.mirror ? "'" : '');
     const pick = (v) => `<input type="radio" name="sol" value="${v}"${now === v ? ' checked' : ''}>`;
@@ -1227,17 +1374,16 @@
     }
     $('sols').innerHTML = `<table class="stab"><thead><tr>${head.map(([k, u]) => `<th>${k}<span class="u">${u || '&nbsp;'}</span></th>`).join('')}${box ? '<th class="cv"></th>' : ''}</tr></thead>`
       + list.map((x, k) => {
-        const why = remark(x);
+        const why = remark(x, k);
         return `<tbody>
-          <tr class="main" data-v="${k}"><td class="r">${pick(String(k))}</td>${shown.map((q) => `<td>${q.f(q.v(x.s))}</td>`).join('')}<td>${n2(Math.max(0, x.dchi2), 1)}</td>${box ? `<td class="cv"${x.mirror ? ' rowspan="2"' : ''}>${draw(curves[k], box)}</td>` : ''}</tr>
-          ${x.mirror ? `<tr class="mir" data-v="${k}'"><td class="r">${pick(k + "'")}</td>${shown.map((q) => `<td>${q.mir ? q.f(q.v(x.mirror)) : ''}</td>`).join('')}<td class="rest">Mirror, the rest the same</td></tr>` : ''}
+          <tr class="main" data-v="${k}"><td class="r">${pick(String(k))}</td>${shown.map((q) => `<td>${q.f(q.v(x.s))}</td>`).join('')}<td>${n2(x.s.chi2data, 1)}</td>${box ? `<td class="cv"${x.mirror ? ' rowspan="2"' : ''}>${draw(curves[k], box)}</td>` : ''}</tr>
+          ${x.mirror ? `<tr class="mir" data-v="${k}'"><td class="r">${pick(k + "'")}</td>${shown.map((q) => `<td>${q.mir ? q.f(q.v(x.mirror)) : ''}</td>`).join('')}<td class="rest">${k === mirK ? 'Mirror, the rest the same' : ''}</td></tr>` : ''}
           ${why ? `<tr class="why"><td></td><td colspan="${head.length - (box ? 0 : 1)}">${why}</td></tr>` : ''}
         </tbody>`;
       }).join('') + '</table>';
     $('sols').querySelectorAll('tr[data-v]').forEach((tr) => tr.addEventListener('click', () => { tr.querySelector('input').checked = true; }));
-    $('sol-lead').textContent = (list.length > 1 ? 'These orbits fit the data about as well. ' : '')
-      + (QF.mirrored ? `${list.length > 1 ? 'Each comes' : 'The orbit comes'} with its mirror, Ω and ω both turned by 180°, which gives the same positions on the sky and opposite radial velocities. ` : '')
-      + 'The run starts from the one you choose' + (QF.mirrored ? ', explores it, and writes both in its results.' : '.');
+    $('sol-lead').textContent = (QF.mirrored ? `${list.length > 1 ? 'Each comes' : 'The orbit comes'} with its mirror, Ω and ω turned by 180°, the same on the sky with opposite radial velocities. ` : '')
+      + 'The run starts from the one you choose' + (QF.mirrored ? ' and writes both mirrors in its results.' : '.');
     $('sol-note').innerHTML = box ? curves[0].note : '';
     $('sol-dialog').showModal();
   }
@@ -1251,7 +1397,10 @@
     const S = OracleDataPlot.STAR;
     const astro = d.astro.filter((x) => x.k === k + 1), rel = d.rvRel.filter((x) => x.k === k + 1);
     // one period on the sky, solid over the dates of the data and dashed over the rest
-    const turn = (at, a, b, P) => { line = Array.from({ length: 241 }, (_, j) => at(a + (b - a) * j / 240)); if (b - a < P) dash = Array.from({ length: 241 }, (_, j) => at(b + (a + P - b) * j / 240)); };
+    // an unbound orbit (P NaN): a quarter of the time of the data on each side, dashed
+    const turn = (at, a, b, P) => { line = Array.from({ length: 241 }, (_, j) => at(a + (b - a) * j / 240));
+      if (!(P > 0)) { const m = 0.25 * (b - a); dash = [a - m, b].map((u) => Array.from({ length: 81 }, (_, j) => at(u + m * j / 80))); }
+      else if (b - a < P) dash = Array.from({ length: 241 }, (_, j) => at(b + (a + P - b) * j / 240)); };
     const swatch = () => OracleDataPlot.swatch(body);
     // against time, as in the plot: solid between the first and the last measurement, dashed 15 % beyond on each side
     const vs = (f, rs) => { const a = Math.min(...rs.map((x) => x.t)), b = Math.max(...rs.map((x) => x.t)), m = 0.15 * ((b - a) || 100);
@@ -1262,13 +1411,13 @@
       const g = astro.map((x) => x.t);
       turn((t) => { const [x, y] = M.relPos(sys, k, t); return [-sol.plx * y, sol.plx * x]; }, Math.min(...g), Math.max(...g), sol.orbits[k].P);
       pts = astro.map((x) => [-x.y, x.x]);
-      note = `The curves, the orbit of ${who} (${swatch()}) around the central body (${S}) over one period, north up and east to the left, solid between the first and the last measurement and dashed over the rest, as in the plot.`;
+      note = `The curves, the ${sol.orbits[k].e < 1 ? 'orbit' : 'path'} of ${who} (${swatch()}) around the central body (${S}), as in the plot.`;
     } else if (rel.length) {
       body = k; vs((t) => M.relRV(sys, k, t), rel); pts = rel.map((x) => [x.t, x.v]);
-      note = `The curves, the radial velocity of ${who} (${swatch()}) relative to the central body against time, solid between the first and the last measurement and dashed beyond, as in the plot.`;
+      note = `The curves, the radial velocity of ${who} (${swatch()}) relative to the central body, as in the plot.`;
     } else if (d.rvStar.length) {
       vs((t) => M.starRV(sys, sol.V0, t), d.rvStar); pts = d.rvStar.map((x) => [x.t, x.v]);
-      note = `The curves, the radial velocity of the central body (${S}) against time, solid between the first and the last measurement and dashed beyond, as in the plot.`;
+      note = `The curves, the radial velocity of the central body (${S}), as in the plot.`;
     } else {
       sky = true; origin = 'com';
       const at = (t) => { const [x, y] = M.starPos(sys, t); return [-sol.plx * y, sol.plx * x]; };   // east to the left
@@ -1277,7 +1426,7 @@
       else { const m = 0.15 * (b - a); line = Array.from({ length: 241 }, (_, j) => at(a + (b - a) * j / 240)); dash = [a - m, b].map((u) => Array.from({ length: 41 }, (_, j) => at(u + m * j / 40))); }
       pts = d.gaia.map((x) => { const [px, py] = at(x.t), q = x.w - M.gaiaW(sys, sol.g, QF.t0, x), sn = Math.sin(x.psi * Math.PI / 180), cs = Math.cos(x.psi * Math.PI / 180);
         return [px - q * sn, py + q * cs]; });
-      note = `The curves, the central body (${S}) around the center of mass of the system (+), north up and east to the left, solid while Gaia observed and dashed ${sol.orbits.length === 1 ? 'over the rest of one period' : 'a little before and after'}, with the transits placed along their scan, as in the plot.`;
+      note = `The curves, the central body (${S}) around the center of mass (+), as in the plot.`;
     }
     return { line, pts, sky, dash, note, body, origin };
   }
@@ -1314,27 +1463,32 @@
     if (QF) {
       const J = OracleQuickFit.MJUP_PER_MSUN, done = new Set();
       QF.best.orbits.forEach((o, j) => {
-        const set = (k, v) => {
+        const set = (k, v, x = v) => {
           const cell = `${j}:${k}`, el = document.querySelector(`#orbits [data-orbit="${j}"][data-key="${k}"]`);
-          autoCell[cell] = String(v); done.add(cell);
+          autoCell[cell] = String(v); exactCell[cell] = x; done.add(cell);
           if (el && typedCells.has(cell) && same(el.value, v)) { typedCells.delete(cell); saveTyped(); }   // a value given (or opened) that the fit finds too: the fit's
           if (el && !typedCells.has(cell)) el.value = v;
         };
         // the unit: Msun above 0.08 Msun (84 Mjup, above the brown dwarfs), else Mjup, unless chosen
         set('unit', (QF.freeM0 || QF.starOnly) && o.m >= 0.08 ? 'Msun' : 'Mjup');   // a companion the data do not weigh: light, Mjup
         const sel = document.querySelector(`#orbits select[data-orbit="${j}"]`), msun = sel && sel.value === 'Msun';
-        if (QF.freeM0 || QF.starOnly) set('mass', msun ? +o.m.toPrecision(3) : +(o.m * J).toPrecision(3));
-        set('a', +(univ() ? o.a * (1 - o.e) : o.a).toFixed(2)); set('e', +o.e.toFixed(2)); set('i', Math.round(o.i)); set('Omega', Math.round(o.W)); set('omega', Math.round(o.w)); set('tp', Math.round(o.tp));
+        // a mass the data do not weigh too, which the run needs: 1 Mjup, the central mass taking the rest of the total
+        // shown rounded, written whole in the parameter file: the run starts from the orbit the quick fit found, not from
+        // one a degree or a day away, which can be far from it in χ² (PZ Tel B, B43)
+        const ang = (x) => +(((x % 360) + 360) % 360).toFixed(5);
+        set('mass', sumOnly() ? 1 : msun ? +o.m.toPrecision(3) : +(o.m * J).toPrecision(3), sumOnly() ? 1 : msun ? +o.m.toPrecision(7) : +(o.m * J).toPrecision(7));
+        const qa = univ() ? o.q : o.a;
+        set('a', +qa.toFixed(2), +qa.toPrecision(8)); set('e', +o.e.toFixed(2), +o.e.toFixed(7)); set('i', Math.round(o.i), +o.i.toFixed(5));
+        set('Omega', Math.round(o.W), ang(o.W)); set('omega', Math.round(o.w), ang(o.w)); set('tp', Math.round(o.tp), +o.tp.toFixed(4));
       });
       clearCells(done);                                                // what this fit no longer gives (a mass it cannot weigh)
       update();
     }
-    noteGuess();
   }
   // the first guess of the offset and jitters from the quick fit, unless typed by hand: V0 is fitted; a jitter is the one that makes
   // the residuals agree with their error bars (maximum likelihood), or a tenth of the typical error bar when they already do
   const AUTO_OPTS = ['rvv0', 'rvjit0', 'gaiajit0'];
-  const autoCell = {}, autoOpt = {};                                    // the last values of the quick fit, cell by cell
+  const autoCell = {}, autoOpt = {}, exactCell = {};                   // exactCell: the same values, not rounded                                    // the last values of the quick fit, cell by cell
   function jitterOf(res, err) {
     return Math.max(OracleQuickFit.mlJitter(res, err), err.slice().sort((a, b) => a - b)[err.length >> 1] / 10);
   }
@@ -1397,6 +1551,9 @@
   function forgetFit() { clearCells(); clearOpts(); update(); }
   // the values not chosen by the user are gray: those put by the quick fit, and the defaults of the page, until typed over
   function markAuto() {
+    document.querySelectorAll('#orbits [data-orbit="0"][data-key="mass"], #orbits [data-orbit="0"][data-key="unit"]').forEach((el) => {
+      el.disabled = sumOnly(); el.title = sumOnly() ? 'The data weigh only the total mass.' : '';
+    });
     document.querySelectorAll('#orbits [data-orbit]').forEach((el) => {
       const k = el.dataset.key, cell = `${el.dataset.orbit}:${k}`;
       const on = el.value !== '' && !typedCells.has(cell) && (cell in autoCell || k === 'unit');
@@ -1413,11 +1570,13 @@
   }
   // fields filled by the page, unless typed: the reference epoch (middle of the data), the seed (drawn once), the run name
   const AUTO_FIELDS = {
-    // the central mass: the center of a prior on it, else the quick fit
+    // the central mass: that of the quick fit, with which it found the orbits of the first guess (the center of a prior
+    // could be far from it, the L-M then starting from an orbit that fits nothing, PZ Tel B), else the center of a prior
+    // on it; when only the total mass is weighed, the field holds it
     m0: () => {
-      const q = readPriors().find((x) => x.target === 'm0'), f = q && q.unit === 'Mjup' ? 1 / OracleQuickFit.MJUP_PER_MSUN : 1, a = q && num(q.p1), b = q && num(q.p2);
-      if (q && a > 0) return String(+((q.law === 'uniform' && b > a ? (a + b) / 2 : a) * f).toPrecision(4));
-      return QF && QF.best ? String(+QF.best.m0.toPrecision(3)) : '';
+      if (QF && QF.best) return String(+(sumOnly() ? QF.best.m0 + QF.best.orbits[0].m : QF.best.m0).toPrecision(4));
+      const q = readPriors().find((x) => x.target === (sumOnly() ? 'total' : 'm0')), f = q && q.unit === 'Mjup' ? 1 / OracleQuickFit.MJUP_PER_MSUN : 1, a = q && num(q.p1), b = q && num(q.p2);
+      return q && a > 0 ? String(+((q.law === 'uniform' && b > a ? (a + b) / 2 : a) * f).toPrecision(4)) : '';
     },
     // the parallax with Gaia: the one of the quick fit
     plx: () => (QF && QF.fitPlx && QF.best && QF.best.plx > 0 ? String(+QF.best.plx.toPrecision(4)) : ''),
@@ -1434,17 +1593,12 @@
   // the same value: as written, or as a number (a parameter file may write 34.70 where the fit puts 34.7)
   const same = (a, b) => String(a).trim() === String(b).trim() || (num(String(a).trim()) !== null && num(String(a).trim()) === num(String(b).trim()));
   const isTyped = (el) => el.value.trim() !== '' && el.value.trim() !== computed(el);
-  function noteGuess() {
-    let note = '';
-    const fit = QF && QF.best;
-    if (fit && !QF.freeM0 && !QF.starOnly) note += `<p class="msg warn">${ICON('attention')}<span>Without the motion of the star, the data give only the total mass, m₀ + m = ${n2(fit.m0 + fit.orbits[0].m, 3)}\u00a0Msun. Give the first guess of m yourself.</span></p>`;
-    $('fg-note').innerHTML = note;
-  }
 
   // the prior on the distance where the data need it (or where it is added), and what the run makes of it
   function distShow() {
     const c = distCase(), on = distOn(), m = measured(c);
     $('dist-prior').hidden = !on;
+    orderPriors();
     // its menu, the same as that of the other priors
     const t = $('dist-target'), key = priorsKey();
     if (t.dataset.n !== key) { t.innerHTML = targetOpts(nMasses(), 'dist'); t.dataset.n = key; }
@@ -1469,10 +1623,12 @@
   $('dist-target').addEventListener('change', (e) => {
     const v = e.target.value, n = nMasses();
     if (v === 'dist') return;
-    if (isFlux(v)) { $('dprior').checked = false; e.target.value = 'dist'; addPrior({ target: v, law: 'fixed', p1: '', p2: '', unit: 'Msun' }); update(); scheduleFit(); return; }
+    // the row made from it takes its place among the others
+    const inPlace = () => { const l = $('priors'), r = l.lastElementChild; l.insertBefore(r, l.children[distAt] || null); };
+    if (isFlux(v)) { $('dprior').checked = false; e.target.value = 'dist'; addPrior({ target: v, law: 'fixed', p1: '', p2: '', unit: 'Msun' }); inPlace(); update(); scheduleFit(); return; }
     $('dprior').checked = false; e.target.value = 'dist';
     addPrior({ target: v, coefs: v === 'custom' ? Array.from({ length: n }, (_, j) => (j ? 0 : 1)).join(' ') : coefsOf(v, n), law: 'normal', p1: '', p2: '', unit: 'Msun' });
-    update(); scheduleFit();
+    inPlace(); update(); scheduleFit();
   });
   $('dist-del').addEventListener('click', () => { $('dprior').checked = false; update(); scheduleFit(); });
 
@@ -1480,7 +1636,7 @@
   // the orbit model: elliptic elements are offered only while a parameter file asks for them
   function modelShow() {
     const ell = $('model').value === 'elliptic';
-    $('model-hint').innerHTML = ell ? 'Elliptic elements, the former program, as the parameter file you opened asks. <em>e</em> stays below 1.'
+    $('model-hint').innerHTML = ell ? 'Elliptic elements, the former program, as the parameter file you opened asks, with <em>e</em> below 1 (<a href="docs/index.html#model">model</a>).'
       : 'The parameters in which the MCMC samples each orbit (<a href="docs/index.html#parametrisation">parametrization</a>).';
     renderPtyp(ell);
   }
@@ -1620,13 +1776,14 @@
     $('prange').hidden = univ();
     $('alabel').innerHTML = (univ() ? '<em>q</em>' : '<em>a</em>') + ' <span class="unit">au</span>';
     // the elements are defined once, in the model section of the docs (their units are in the table)
-    $('orb-legend').innerHTML = 'The elements are defined in the documentation (<a href="docs/index.html#model">model</a>).';
+    $('orb-legend').innerHTML = 'Where the run starts from, in the elements of each orbit (<a href="docs/index.html#model">model</a>).';
     $('ehint').hidden = !univ();
     $('unbound').hidden = !(univ() && !(num($('emax').value) < 1));      // only when unbound orbits are allowed (e max ≥ 1)
     // e: never negative, and below 1 with elliptic elements, refused as it is typed (layout.js)
     [$('emin'), $('emax'), ...document.querySelectorAll('#orbits input[data-key="e"]')].forEach((el) => {
       el.setAttribute('data-nonneg', ''); if (univ()) el.removeAttribute('data-below'); else el.dataset.below = '1';
     });
+    syncSum();
     Object.entries(AUTO_FIELDS).forEach(([id, f]) => {
       const el = $(id), v = f();
       if (opts.typed.includes(id) && v !== '' && same(el.value, v)) opts.typed = opts.typed.filter((x) => x !== id);   // the same as the page would put
@@ -1641,6 +1798,7 @@
     lastChecks = check(s);
     $('checks').innerHTML = lastChecks.map(([c, m]) => `<p class="msg ${c}"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle class="ring" cx="12" cy="12" r="10.6"/><use href="#i-${c === 'ok' ? 'valide' : c === 'warn' ? 'attention' : 'invalide'}"/></svg><span>${m}</span></p>`).join('');
     try { sessionStorage.setItem(STORE_KEY, JSON.stringify(s)); } catch (e) { /* private mode */ }
+    launchState();
   }
 
   // ---------- Init ----------
@@ -1664,7 +1822,7 @@
     if (id) opts.typed = opts.typed.filter((x) => x !== id).concat(isTyped(e.target) ? [id] : []);
     const cell = e.target.closest('#orbits') ? `${e.target.dataset.orbit}:${e.target.dataset.key}` : null;
     if (cell) { if (isTyped(e.target)) typedCells.add(cell); else typedCells.delete(cell); saveTyped(); }
-    if (['dist', 'dsig', 'plx', 'm0', 'pmin', 'pmax', 'emax'].includes(e.target.id) || e.target.closest('#priors')) scheduleFit();
+    if (['dist', 'dsig', 'plx', 'm0', 'pmin', 'pmax', 'emin', 'emax', 'flysig', 'flyeps'].includes(e.target.id) || e.target.closest('#priors')) scheduleFit();
     update();
   });
   // Enter in a field validates it, as leaving it does (the note, a text area, keeps Enter for a new line)
@@ -1691,9 +1849,9 @@
     const toQ = univ();
     if (toQ === wasUniv) return;                                       // universal variables both: the same table
     wasUniv = toQ;
-    // e may exceed 1 only with universal variables: the default upper bound follows, unless it was changed
-    if (toQ && $('emax').value.trim() === '0.99') $('emax').value = '1.5';
-    if (!toQ && $('emax').value.trim() === '1.5') $('emax').value = '0.99';
+    // the default upper bound of e follows the model, unless it was changed
+    if (toQ && $('emax').value.trim() === '0.99') $('emax').value = '0.9';
+    if (!toQ && $('emax').value.trim() === '0.9') $('emax').value = '0.99';
     const rows = readOrbits().map((o) => {
       const a = num(o.a), e = num(o.e);
       if (a !== null && e !== null && (toQ || e < 1)) o.a = String(+(toQ ? a * (1 - e) : a / (1 - e)).toFixed(4));
@@ -1714,7 +1872,7 @@
     update();
   });
   $('form').addEventListener('submit', (e) => e.preventDefault());
-  $('addprior').addEventListener('click', () => { addPrior(); update(); });
+  $('addprior').addEventListener('click', () => { if (freeTarget() === 'dist') { distAt = $('priors').children.length; toDistance(); return; } addPrior(); update(); });
   const drop = $('drop');
   $('pick').addEventListener('change', (e) => { addFiles(e.target.files); e.target.value = ''; });
   ['dragenter', 'dragover'].forEach((t) => drop.addEventListener(t, (e) => { e.preventDefault(); drop.classList.add('over'); }));
@@ -1723,7 +1881,8 @@
   drop.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pickData(); } });
   drop.addEventListener('click', (e) => { if (Oracle.served && e.target !== $('pick')) { e.preventDefault(); e.stopImmediatePropagation(); pickData(); } }, true);
   window.__addTexts = (pairs) => { pairs.forEach(([n, t]) => files.push(readFile(n, t))); filesChanged(); };   // for tests
-  window.__QF = () => QF && { weigh: QF.weigh, m0: QF.best.m0, m: QF.best.orbits.map((o) => o.m), plx: QF.best.plx };                  // for tests
+  window.__QF = () => QF && { weigh: QF.weigh, m0: QF.best.m0, m: QF.best.orbits.map((o) => o.m), plx: QF.best.plx, chi2: QF.best.chi2data,
+    orbits: QF.best.orbits.map((o) => ({ q: o.q, e: o.e, P: o.P, i: o.i, W: o.W, w: o.w, tp: o.tp })), n: QF.solutions.length };                  // for tests
   window.__openPaths = async (paths) => addFiles(await Promise.all(paths.map((p) => Oracle.readPath(p))));   // for tests, with oracle serve
 
   // ---------- Open a parameter file ----------
@@ -1766,7 +1925,7 @@
     s.output = nextName(file.name.replace(/\.toml$/i, ''));
     const pd = (c.priors || {}).distance;
     if (pd) {                                                        // the prior on the distance
-      s.dprior = true; s.dlaw = pd.law === 'fixed' ? 'fixed' : 'normal'; s.distunit = pd.unit === 'mas' ? 'mas' : 'pc';
+      s.dprior = true; distAt = 0; s.dlaw = pd.law === 'fixed' ? 'fixed' : 'normal'; s.distunit = pd.unit === 'mas' ? 'mas' : 'pc';
       s.dist = str(pd.law === 'fixed' ? pd.value : pd.mean); s.dsig = pd.law === 'fixed' ? '' : str(pd.sigma);
     } else if (sys.distance) {                                       // its former place: a prior, or with Gaia a first guess
       const v = +sys.distance.value, mas = sys.distance.unit === 'mas';
@@ -1792,6 +1951,9 @@
     const pri = c.priors && Array.isArray(c.priors.mass) ? c.priors.mass : [];
     s.priors = pri.map((p) => ({ coefs: [].concat(p.coefficients || []).map(Number).join(' '), law: PRIOR_LAWS.some(([v]) => v === p.law) ? p.law : 'normal', unit: p.unit === 'Mjup' ? 'Mjup' : 'Msun',
       p1: str(p.law === 'uniform' ? p.min : p.law === 'fixed' ? p.value : p.mean), p2: str(p.law === 'uniform' ? p.max : p.law === 'fixed' ? '' : p.sigma) }));
+    // the coefficients of a prior give the number of masses too: a file without orbits still says how many companions
+    const nCoef = Math.max(0, ...s.priors.map((p) => p.coefs.split(' ').filter(Boolean).length - 1));
+    if (nCoef > (+s.norb || 0)) s.norb = String(Math.min(5, nCoef));
     // the flux fractions (Gaia), or their former place, beta in the orbits: 0 there for companion 1 only
     const pf = c.priors && Array.isArray(c.priors.flux) ? c.priors.flux : [];
     const fluxOk = pf.filter((p) => p && (p.source === undefined || p.source === 0) && Number.isInteger(p.body) && p.body >= 1 && p.body <= 5 && p.law === 'fixed');
@@ -1814,7 +1976,7 @@
     saveFiles();
     writeState(s);
     const n = s.expected.filter((x) => !files.some((f) => f.type && f.type.key === x.key) && !given.includes(x.name.split('/').pop())).length;
-    say(notes.length ? 'warn' : 'ok', notes.length ? 'attention' : 'valide', `Opened ${esc(file.name)}. The run name became ${esc(s.output)}, to keep the first run.${n ? ` Drop its data file${n > 1 ? 's' : ''} below.` : ''}${notes.length ? ' Note that ' + notes.join(', ') + '.' : ''}`);
+    say(notes.length ? 'warn' : 'ok', notes.length ? 'attention' : 'valide', `Opened ${esc(file.name)}.${n ? ` Drop its data file${n > 1 ? 's' : ''} below.` : ''}${notes.length ? ' Note that ' + notes.join(', ') + '.' : ''}`);
   }
 
   // ---------- The folder of the run: its parameter file and a copy of the measurements it uses ----------

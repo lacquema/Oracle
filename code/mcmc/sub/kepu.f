@@ -980,6 +980,9 @@ c>>> [MOD G018] Parallaxe libre sans Gaia : equation normale, tirage
      &                  XP,ZP           ! Its solution, its draw
         INTEGER*4 ::    IPX,IPLX        ! Its index, function
 c<<< [MOD G018]
+c>>> [MOD M076] ln Phi (fonction)
+        REAL*8 ::       LNPHI           ! ln of the normal CDF
+c<<< [MOD M076]
 c>>> [MOD P002] (suite)
 
         IF (.NOT.LININT) THEN
@@ -1131,13 +1134,25 @@ c>>> [MOD G018] (suite)
               CHI2 = CHI2+(DX*DX+DY*DY-2.d0*REL(5,J)*DX*DY)*REL(6,J)
            END DO
            LNDET = LNDET+LOG(AP)
-           NTRY = 0
-           ZP = -1.d0
-           DO WHILE ((ZP.LE.0.d0).AND.(NTRY.LT.100))
-              NTRY = NTRY+1
-              CALL GASDEV(R)
-              ZP = XP+R/SQRT(AP)
-           END DO
+c<<< [MOD G018]
+c>>> [MOD M076] Integrale sur PLX > 0 seulement : -2 ln Phi(XP sqrt(AP))
+c    en plus ; tirage exact dans la loi tronquee (B42). Sans ce terme,
+c    l'orbite tournee de 180 deg autour de la visee avec PLX < 0 a la
+c    meme vraisemblance ; une chaine y passait, les 100 essais du tirage
+c    echouaient et gardaient PLX < 0, d'ou aucun pas accepte ensuite.
+c    AVANT :           NTRY = 0
+c    AVANT :           ZP = -1.d0
+c    AVANT :           DO WHILE ((ZP.LE.0.d0).AND.(NTRY.LT.100))
+c    AVANT :              NTRY = NTRY+1
+c    AVANT :              CALL GASDEV(R)
+c    AVANT :              ZP = XP+R/SQRT(AP)
+c    AVANT :           END DO
+           CHI2 = CHI2-2.d0*LNPHI(XP*SQRT(AP))
+           CALL TRUNC_GAUSS(-XP*SQRT(AP),R)
+           ZP = XP+R/SQRT(AP)
+           IF (.NOT.(ZP.GT.0.d0)) ZP = TINY(1.d0)
+c<<< [MOD M076]
+c>>> [MOD G018] (suite)
            P(IPX) = ZP
            DEALLOCATE(REL)
         END IF
@@ -1311,6 +1326,60 @@ C
 
         END
 c<<< [MOD P002]
+c>>> [MOD M076] nouvelles routines (LNPHI, TRUNC_GAUSS)
+C
+C -----------------------------------------------------------------------------
+C       ln Phi(X), Phi = normal CDF, without underflow for X << 0 :
+C       Phi(X) = erfc(-X/sqrt 2)/2 = erfc_scaled(-X/sqrt 2)/2 exp(-X^2/2)
+C -----------------------------------------------------------------------------
+C
+        REAL*8 FUNCTION LNPHI(X)
+
+        IMPLICIT NONE
+
+        REAL*8 ::       X               ! Argument
+
+        IF (X.GE.0.d0) THEN
+           LNPHI = LOG(1.d0-0.5d0*ERFC(X/SQRT(2.d0)))
+        ELSE
+           LNPHI = LOG(0.5d0*ERFC_SCALED(-X/SQRT(2.d0)))-0.5d0*X*X
+        END IF
+
+        END
+C
+C -----------------------------------------------------------------------------
+C       Standard normal draw Z >= A. A < 1 : plain rejection (accepted
+C       with probability > 0.15) ; A >= 1 : exponential proposal of
+C       Robert (1995), accepted with probability > 0.76
+C -----------------------------------------------------------------------------
+C
+        SUBROUTINE TRUNC_GAUSS(A,Z)
+
+        IMPLICIT NONE
+
+        REAL*8 ::       A,              ! Lower bound
+     &                  Z,              ! Draw
+     &                  AL,             ! Rate of the exponential
+     &                  U1,U2           ! Uniform numbers
+
+        IF (A.LT.1.d0) THEN
+           Z = A-1.d0
+           DO WHILE (Z.LT.A)
+              CALL GASDEV(Z)
+           END DO
+        ELSE
+           AL = 0.5d0*(A+SQRT(A*A+4.d0))
+           U2 = 2.d0
+           Z = A
+           DO WHILE (U2.GT.EXP(-0.5d0*(Z-AL)**2))
+              CALL RANDOM_NUMBER(U1)
+              CALL RANDOM_NUMBER(U2)
+              Z = A-LOG(1.d0-U1)/AL
+           END DO
+        END IF
+
+        END
+c<<< [MOD M076]
 C
 C -----------------------------------------------------------------------------
 C       Calculating orbital elements from a single MCMC orbital model
@@ -3418,7 +3487,12 @@ c
         IF (MULTIPLA) MSTAR = EXP(P(N))
 c>>> [MOD M014] Prior logarithmique par defaut sur m0 : -2*ln(1/m0)
 c    = +2*ln(m0) = +2*P(N), derivee 2 par rapport a P(N)
-        IF (MULTIPLA) THEN
+c<<< [MOD M014]
+c>>> [MOD M078] terme de forme : seulement avec LMSHAPE
+c    AVANT :        IF (MULTIPLA) THEN
+        IF (MULTIPLA.AND.LMSHAPE) THEN
+c<<< [MOD M078]
+c>>> [MOD M014] suite
            FMAP = FMAP+2.d0*P(N)
            DFMAP(N) = DFMAP(N)+2.d0
         END IF
@@ -3496,6 +3570,11 @@ c...  Taking into account priors on masses in FMAP (-2*ln(prior(m)))
           CO = QQ/T
           SO = PP/T
 
+c>>> [MOD M078] Termes de forme (lois de q, P, phase, e, i, orbites non
+c    liees) : seulement avec LMSHAPE. Sans eux, le L-M cherche le minimum
+c    du chi2 et des lois a priori propres, pas le pic de densite (B43)
+          IF (LMSHAPE) THEN
+c<<< [MOD M078]
 c...  Taking into account Period and periastron prior in FMAP
 c...  prior(P) = 1/P (logarithmic prior) => -2*ln(prior(P))=+2*ln(P)          
 c...  Idem for periastron
@@ -3539,6 +3618,15 @@ c          FF2 = 2.d0*CI*CI/T2-4.d0/(T2*(1.d0+T2)*(1.d0+T2))
           D2FMAP(IM+4,IM+5) = D2FMAP(IM+4,IM+5)-2.d0*FF2*CO*SO
           D2FMAP(IM+5,IM+4) = -2.d0*FF2*CO*SO
           D2FMAP(IM+5,IM+5) = -2.d0*(FF2*SO*SO+FF1)
+c>>> [MOD M078] fin des termes de forme
+          END IF
+c<<< [MOD M078]
+c>>> [MOD M079] Sans les termes de forme, le facteur en e de la loi a
+c    priori reste : (1-e)^1.5 d'une orbite liee, celui de flyby.f d'une
+c    non liee (eps compris), |e-1| tenu a 0,01 au moins, comme le fit
+c    rapide de Prepare
+          IF (.NOT.LMSHAPE) CALL LM_EFACTOR(N,IM,P,FMAP,DFMAP,D2FMAP)
+c<<< [MOD M079]
         END DO
         DEALLOCATE(DLMUF)
         DEALLOCATE(D2LMUF)

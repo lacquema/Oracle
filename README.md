@@ -23,7 +23,7 @@ oracle continue <run>      # continue it
 oracle update              # install the last version
 ```
 
-The files are described in the documentation, in [Parameter file](https://lacquema.github.io/Oracle/docs/index.html#parameters), [Data files](https://lacquema.github.io/Oracle/docs/index.html#data) and [Output files](https://lacquema.github.io/Oracle/docs/index.html#outputs). Five finished runs to start from are in [examples](https://github.com/lacquema/Oracle/tree/main/examples).
+The files are described in the documentation, in [Parameter file](https://lacquema.github.io/Oracle/docs/index.html#parameters), [Data files](https://lacquema.github.io/Oracle/docs/index.html#data) and [Output files](https://lacquema.github.io/Oracle/docs/index.html#outputs). Seven finished runs to start from are in [examples](https://github.com/lacquema/Oracle/tree/main/examples).
 
 ## Cite
 

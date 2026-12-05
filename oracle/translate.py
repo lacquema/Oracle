@@ -345,7 +345,7 @@ class Run:
                 return default
             return v
         # defaults as in Prepare (and the documentation): wide enough never to cut
-        self.range_e = pair("e", [0.0, 1.5] if self.universal else [0.0, 0.99])
+        self.range_e = pair("e", [0.0, 0.9] if self.universal else [0.0, 0.99])
         if not self.universal and self.range_e[1] >= 1:              # as in Prepare: bound orbits only with elliptic elements
             self.problems.append("[ranges] e must stay below 1 with elliptic elements (variables = \"universal\" for e ≥ 1).")
         if self.universal:
@@ -399,13 +399,13 @@ class Run:
         """The prior of the unbound orbits (M068, docs Bound or unbound): an unbound orbit is a passing star, weighted by
         rate (e-1)^1.5 exp(-v_inf^2/(2 dispersion^2)). Passed to the Fortran by ORACLE_FLYBY_EPS and ORACLE_FLYBY_SIGMA;
         dispersion = 0 leaves the unbound orbits without it. Bound orbits only with elliptic elements: no effect then."""
-        self.unbound = dict(rate=1e-4, dispersion=2.0)
+        self.unbound = dict(rate=1.0, dispersion=2.0)
         if u is None:
             return
         if not isinstance(u, dict) or set(u) - {"rate", "dispersion"}:
             self.problems.append("[priors.unbound] takes rate and dispersion (km/s).")
             return
-        r, d = u.get("rate", 1e-4), u.get("dispersion", 2.0)
+        r, d = u.get("rate", 1.0), u.get("dispersion", 2.0)
         if not (_num(r) and 0 < r <= 1):
             self.problems.append("[priors.unbound] rate is a number above 0, at most 1.")
         elif not (_num(d) and d >= 0):

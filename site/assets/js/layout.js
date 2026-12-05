@@ -4,7 +4,7 @@
 (function () {
   const root = document.documentElement.dataset.root || './';
   const page = document.body.dataset.page || '';
-  const VERSION = '0.1.0b3';                          // of Oracle, written by publier.sh version
+  const VERSION = '0.1.0b4';                          // of Oracle, written by publier.sh version
 
   // ----- Width of a classic scrollbar (0 with overlay scrollbars), so full-width pieces reach the edge exactly -----
   const setSbw = () => document.documentElement.style.setProperty('--sbw', (window.innerWidth - document.documentElement.clientWidth) + 'px');
@@ -112,7 +112,7 @@
       if (hs.length) {
         sub = document.createElement('div');
         sub.className = 'toc-sub';
-        sub.innerHTML = hs.map((h) => `<a href="#${h.id}">${h.textContent}</a>`).join('');
+        sub.innerHTML = hs.map((h) => `<a href="#${h.id}">${h.innerHTML}</a>`).join('');   // the markup of the page itself: the name in its font
         a.after(sub);
       }
       return { a, sec, hs, sub };
@@ -184,6 +184,28 @@
 
 // Small helpers shared by the pages
 window.Oracle = {
+  // the colour of the photocenter Gaia sees, the same in Prepare and Analyze: the colours of the bodies that shine,
+  // mix = [[colour variable, share of the light], ...], blended in proportion to their light, as the photocenter itself
+  // is placed (so close to the brightest body when it dominates), hue by hue as paints (gold and blue make green: the
+  // mean of their RGB would be a gray, the one of the secondary family). Moved toward the ink while it comes close to
+  // the colour of another of the nb companions or of a reference. From the colours of the theme at the time of the call.
+  lightColor(mix, nb) {
+    if (mix.length === 1) return `var(${mix[0][0]})`;
+    const css = (n) => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+    const rgb = (v) => { let h = (css(v) || '#888888').replace('#', ''); if (h.length === 3) h = h.split('').map((c) => c + c).join(''); return [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16)); };
+    const hsl = ([r, g, b]) => { r /= 255; g /= 255; b /= 255; const M = Math.max(r, g, b), m = Math.min(r, g, b), d = M - m, l = (M + m) / 2; return [d ? 60 * (M === r ? ((g - b) / d + 6) % 6 : M === g ? (b - r) / d + 2 : (r - g) / d + 4) : 0, d ? d / (1 - Math.abs(2 * l - 1)) : 0, l]; };
+    let h = null, sum = 0;
+    for (const [v, f] of mix) { const x = hsl(rgb(v)); sum += f; h = h ? [h[0] + (((x[0] - h[0] + 540) % 360) - 180) * f / sum, h[1] + (x[1] - h[1]) * f / sum, h[2] + (x[2] - h[2]) * f / sum] : x; }
+    const C = (1 - Math.abs(2 * h[2] - 1)) * h[1], H6 = ((h[0] % 360) + 360) % 360 / 60, X6 = C * (1 - Math.abs(H6 % 2 - 1)), m0 = h[2] - C / 2;
+    let c = [[C, X6, 0], [X6, C, 0], [0, C, X6], [0, X6, C], [X6, 0, C], [C, 0, X6]][Math.floor(H6) % 6].map((v) => (v + m0) * 255);
+    const ink = rgb('--ink'), mine = new Set(mix.map((m) => m[0]));
+    const others = [...Array.from({ length: nb }, (_, j) => `--c${j % 5 + 1}`).filter((v) => !mine.has(v)), '--best', '--muted'].map(rgb);
+    const near = (x) => others.some((o) => Math.hypot(x[0] - o[0], x[1] - o[1], x[2] - o[2]) < 60);
+    for (let t = .15; near(c) && t <= 1; t += .15) c = c.map((v, i) => v + (ink[i] - v) * .15);
+    return '#' + c.map((v) => Math.round(v).toString(16).padStart(2, '0')).join('');
+  },
+  // a Gaia transit on the photocenter: a hexagon, which no body has
+  hexPath(x, y, r) { return 'M' + Array.from({ length: 6 }, (_, i) => { const a = i * Math.PI / 3; return `${Math.round((x + r * Math.cos(a)) * 10) / 10} ${Math.round((y + r * Math.sin(a)) * 10) / 10}`; }).join('L') + 'Z'; },
   formatBytes(n) {
     if (n < 1024) return n + ' B';
     const u = ['kB', 'MB', 'GB']; let i = -1;

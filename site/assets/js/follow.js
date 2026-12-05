@@ -43,7 +43,8 @@
   const FOLDER = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 4.5 V12.5 H14.5 V5.5 H7.5 L6 3.5 H1.5 Z"/></svg>';
   const EVERY = 5000;            // ms between two readings of a live folder
   const SILENT = 120;            // s without news after which a run under way is said to have no news (it writes every 30 s)
-  const PARTIAL = 'results_partial.dat.gz';   // written by the MCMC during the run (M017), same format as the results
+  const PARTIAL = 'results_partial.dat.gz';
+  const TRACES = 'traces.dat.gz';             // the traces of the chains (M074), from the start of the MCMC, kept at the end   // written by the MCMC during the run (M017), same format as the results
 
   // ---------- Sources ----------
   // A source lists its files as { path: 'sys/run/status.json', file() -> Promise<File> }.
@@ -107,16 +108,21 @@
       try {
         const st = cleanStatus(JSON.parse(await textOf(x)));
         const has = (n) => byPath.get(dir ? `${dir}/${n}` : n);
+        const nt = has('note.txt');                                    // the note (status.json: the runs made before note.txt)
+        if (nt) st.note = (await textOf(nt)).trim();
         const sysDir = parts.slice(0, -1).join('/');
         const inSys = (n) => byPath.get(sysDir ? `${sysDir}/${n}` : n);
-        const d = has('dump.dat');                                     // the last save of the chains: where Continue starts from
+        const d = has('work/dump.dat') || has('dump.dat');             // the last save of the chains: where Continue starts from (in the run itself before work/)
         const saved = d ? (d.mtime ? d.mtime * 1000 : (await d.file()).lastModified) : null;
         // the provisional results the MCMC rewrites every 5 min or more while it runs (M017), removed at the end
         const p = has(PARTIAL);
         const partial = p ? (p.mtime ? p.mtime * 1000 : (await p.file()).lastModified) : null;
+        // the traces of the chains (M074), rewritten from the start of the MCMC and kept
+        const t = has(TRACES);
+        const traces = t ? (t.mtime ? t.mtime * 1000 : (await t.file()).lastModified) : null;
         const ptyp = st.ptyp || (st.setup && st.setup.variables === 'universal' ? await ptypFromLog(has('log.txt')) : null);
         const warns = await warnsFromLog(has('log.txt'));
-        runs.push({ st, dir, system: parts.length > 1 ? sysDir : '', has, inSys, saved, partial, ptyp, warns });
+        runs.push({ st, dir, system: parts.length > 1 ? sysDir : '', has, inSys, saved, partial, traces, ptyp, warns });
       } catch (e) { /* a status.json being renamed into place, or not one of Oracle: skipped */ }
     }
     return runs;
@@ -219,7 +225,7 @@
     try { runs = await read(f.src); f.error = null; }
     catch (e) { f.error = e.message; }
     // what is shown changes: a new status, a results file, a run that falls silent
-    const text = JSON.stringify([f.error, runs.map((r) => [r.dir, r.st, !!r.has('results.dat.gz'), silent(r.st), r.saved, r.partial, r.ptyp, r.warns])]);
+    const text = JSON.stringify([f.error, runs.map((r) => [r.dir, r.st, !!r.has('results.dat.gz'), silent(r.st), r.saved, r.partial, r.traces, r.ptyp, r.warns])]);
     if (text === f.text) { tick(f); return; }
     f.text = text; f.runs = runs;
     renderZone(f);
@@ -335,7 +341,7 @@
   const m = (k) => `<em>m</em><sub>${k}</sub>`;   // in the text font: the mono zero has a dot that reads as ⊙
   function rangesText(s) {                         // the ranges as inequalities, the unit after the upper bound
     const r = s.ranges || {}, u = s.variables === 'universal', x = u ? 'q' : 'a';
-    const le = (v, lim, unit) => (lim ? `${lim[0]} ≤ <em>${v}</em> ≤ ${big(lim[1])}${unit ? ' ' + unit : ''}` : null);
+    const le = (v, lim, unit) => (lim ? `<em>${v}</em> from ${lim[0]} to ${big(lim[1])}${unit ? ' ' + unit : ''}` : null);
     return [u ? null : le('P', r.period, 'days'), le(x, r[x], 'au'), le('e', r.e)].filter(Boolean).join('<br>');
   }
   function priorText(p) {                          // on which mass (the index says the body), its values, then its law
@@ -355,7 +361,7 @@
     const usesDist = data.includes('relative_astrometry') || data.includes('gaia');
     if (d && usesDist && (d.law === 'normal' || d.law === 'fixed'))
       out.push(`distance: ${d.value}${d.law === 'normal' && d.uncertainty ? ` ± ${d.uncertainty}` : ''} ${esc(d.unit || '')} (${d.law})`);
-    if (Array.isArray(s.flux)) s.flux.forEach((b, k) => { if (typeof b === 'number' && (b > 0 || k === 0)) out.push(`flux of companion ${k + 1}: β = ${b} (fixed)`); });
+    if (Array.isArray(s.flux)) s.flux.forEach((b, k) => { if (typeof b === 'number' && (b > 0 || k === 0)) out.push(`flux fraction of companion ${k + 1}: β = ${b} (fixed)`); });
     const u = s.unbound, e = (s.ranges || {}).e;
     if (u && s.variables === 'universal' && !(e && e[1] < 1))
       out.push(u.dispersion > 0 ? `unbound orbits: rate ${u.rate}, dispersion ${u.dispersion} km/s` : 'unbound orbits: no weight');
@@ -409,11 +415,11 @@
     if (serve && serve.desktop !== false && zf && zf.serveId) b.push(`<button class="btn" type="button" data-act="open" data-z="${z}" data-k="${k}">Open its folder</button>`);
     // on the right, apart from the others: Continue the run, Analyze the results, and Stop the run in red
     const right = [];
-    if ((st.phase === 'stopped' || silent(st)) && r.has('dump.dat')) right.push(waiting(z, r, 'continue')
+    if ((st.phase === 'stopped' || silent(st)) && r.saved) right.push(waiting(z, r, 'continue')
       ? '<button class="btn primary" type="button" disabled>Continuing the run…</button>'
       : `<button class="btn primary" type="button" data-act="continue" data-z="${z}" data-k="${k}">Continue the run</button>`);
     if (r.has('results.dat.gz')) right.push(`<button class="btn${st.phase === 'done' ? ' primary' : ''}" type="button" data-act="analyze" data-z="${z}" data-k="${k}">Analyze the results</button>`);
-    else if (r.partial) right.push(`<button class="btn" type="button" data-act="analyze-partial" data-z="${z}" data-k="${k}" title="The provisional results, written at ${dayOf(r.partial)}">Analyze so far</button>`);
+    else if (r.partial || r.traces) right.push(`<button class="btn" type="button" data-act="analyze-partial" data-z="${z}" data-k="${k}" title="${r.partial ? `The provisional results, written at ${dayOf(r.partial)}` : `The traces of the chains, written at ${dayOf(r.traces)}`}">Analyze so far</button>`);
     // asked to stop from here: greyed out until the run says stopped (then Continue the run), or usable again if it did not
     if (state(st)[0] === 'running') right.push(waiting(z, r, 'stop')
       ? '<button class="btn danger" type="button" disabled>Stopping the run…</button>'
@@ -427,19 +433,21 @@
   function runBox(r, k, isOpen, z) {
     const st = r.st, s = st.setup || {};
     const [cls, word, when] = state(st);
-    const prov = r.partial && !r.has('results.dat.gz');
+    const prov = (r.partial || r.traces) && !r.has('results.dat.gz');
     const fit = st.lm_chi2 || st.chi2_chains || st.models || prov;
+    const zf = folders.find((x) => x.id === z), editable = !!(serve && zf && zf.serveId);   // the note, written by oracle serve
     return `<details class="runbox" data-id="${esc(r.dir)}"${isOpen ? ' open' : ''}>
       <summary>
         <div class="head">
           <div class="line1"><span class="nm">${esc((r.dir || '').split('/').pop() || st.name || 'run')}</span><span class="rstate ${cls}"><i></i>${word}<span class="when" data-when="${k}">${when}</span></span></div>
-          ${st.note ? `<div class="rnote">${esc(st.note)}</div>` : ''}
+          ${st.note ? `<div class="rnote${editable ? ' ed' : ''}">${esc(st.note)}</div>` : ''}
           <div class="line3">${s.method ? stepBar(st) : ''}</div>
         </div>
         <svg class="chev" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3.5 L10.5 8 L6 12.5"/></svg>
       </summary>
       <div class="detail">
         ${why(r, z)}
+        ${editable ? `<div class="note-row"><h4>Note</h4><textarea class="run-note" rows="2" aria-label="Note" data-z="${z}" data-k="${k}">${esc(st.note || '')}</textarea></div>` : ''}
         <div>
           ${s.method ? `<h4>Steps</h4>${timeline(st)}` : ''}
           <h4>The run</h4>
@@ -471,7 +479,7 @@
             ${st.lm_chi2 ? `<dt>χ² of the L-M</dt><dd>${st.lm_chi2.toFixed(2)}</dd>` : ''}
             ${st.chi2_chains ? `<dt>χ² of the chains</dt><dd>${st.chi2_chains[0].toFixed(1)} to ${st.chi2_chains[1].toFixed(1)}</dd>` : ''}
             ${st.models ? `<dt>Orbits collected</dt><dd>${big(st.models)} of ${big(nmax(st))}</dd>` : ''}
-            ${prov ? `<dt>So far</dt><dd class="prose">${partialText(st, r.partial)}</dd>` : ''}
+            ${prov ? `<dt>So far</dt><dd class="prose">${r.partial ? partialText(st, r.partial) : `Written at ${dayOf(r.traces)}, the traces of the chains, no orbit kept yet`}</dd>` : ''}
           </dl>` : ''}
         </div>
         ${actions(r, k, z)}
@@ -628,9 +636,9 @@
       trashd.dataset.folder = f.serveId; trashd.dataset.run = r.dir;
       trashd.showModal();
     } else if (act === 'analyze') {
-      hand('analyse.html', [r.has('results.dat.gz')], [f.name, r.dir].filter(Boolean).join('/').split('/').slice(-2).join('/'));
+      hand('analyse.html', [r.has('results.dat.gz'), r.has(TRACES)].filter(Boolean), [f.name, r.dir].filter(Boolean).join('/').split('/').slice(-2).join('/'));
     } else if (act === 'analyze-partial') {
-      hand('analyse.html', [r.has(PARTIAL)], [f.name, r.dir].filter(Boolean).join('/').split('/').slice(-2).join('/'));
+      hand('analyse.html', [r.has(PARTIAL) || r.has(TRACES), r.has(PARTIAL) && r.has(TRACES)].filter(Boolean), [f.name, r.dir].filter(Boolean).join('/').split('/').slice(-2).join('/'));
     } else if (act === 'prepare') {
       // the parameter file of the run, and the data files it names: in the folder of the run (a run since 2026-11-17
       // holds a copy of them), else in the folder of its system (the runs made before)
@@ -641,7 +649,14 @@
       const text = file.size > MAX ? await file.slice(file.size - MAX).text() : await file.text();
       $('log-title').textContent = `${(r.dir || '').split('/').pop() || r.st.name}, log.txt`;
       $('log-note').textContent = file.size > MAX ? `The last ${big(Math.round(MAX / 1000))} kB of ${Oracle.formatBytes(file.size)}.` : '';
-      $('log-text').textContent = text;
+      // the counter of the MCMC (countok = n, one line each time): only the last of the lines that follow each other
+      // (a count that goes up by one; where it starts again, the value it had reached stays)
+      const out = [], CO = /^\s*countok =\s*(\d+)/;
+      for (const l of text.split('\n')) {
+        const m = CO.exec(l), p = m && out.length && CO.exec(out[out.length - 1]);
+        if (p && +m[1] === +p[1] + 1) out[out.length - 1] = l; else out.push(l);
+      }
+      $('log-text').textContent = out.join('\n');
       logd.showModal();
       const pre = logd.querySelector('pre'); pre.scrollTop = pre.scrollHeight;   // the end, where the run is
     }
@@ -681,6 +696,15 @@
     $('trash-go').disabled = false;
   });
   trashd.addEventListener('click', (e) => { if (e.target === trashd) trashd.close(); });
+  // the note of a run, changed in its box (oracle serve) when the field is left: in its note.txt (oracle/serve.py, note_run)
+  $('zones').addEventListener('change', async (e) => {
+    const t = e.target.closest('textarea.run-note');
+    if (!t) return;
+    const f = folders.find((x) => x.id === +t.dataset.z), r = f && f.shown[+t.dataset.k];
+    if (!r) return;
+    try { await post('api/note', { folder: f.serveId, run: r.dir, note: t.value }); refreshLive(); }
+    catch (err) { complain(err.message); }
+  });
 
   // ---------- Adding a folder ----------
   const canHandle = 'showDirectoryPicker' in window;

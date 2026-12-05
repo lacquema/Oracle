@@ -1,0 +1,120 @@
+ Choice :
+   1 = Continuation of an interruped computation
+   2 = New MCMC with starting least squares
+   3 = New MCMC without starting least squares
+   4 = Least square only with no MCMC
+   5 = Generate simulated data
+ Give types of data present (1=present, 0=absent, ex: 1 1 0 0):
+   Number #1 => relative astrometric data
+   Number #2 => stellar radial velocity data
+   Number #3 => relative radial velocity data
+   Number #4 => absolute stellar astrometric data
+ Number of planets :
+ Name of data file ?
+ Precision ?
+ Choose data format options :
+ DDMMYR/JD (1/2), (DEC,RA)/(SEP,PA) (1/2), corr. coefs (1/0)
+ Chosen HCI data (type 1 data) line format :
+ #Planet ipl JD(-offset) Sep(mas) PA(deg) dSep(mas) dPA(deg)
+ Chosen relative planet RV data (type 3 data) line format :
+ #Planet JD(-offset) RV(km/s) dRV(km/s)
+ Distance of system (pc) or parallax (mas) (specify unit) ?
+ Preceded by its type on its own line :
+    0 = Free, no prior : value + unit
+    1 = Gaussian prior : mean, std + unit
+    2 = Fixed : value + unit
+ (without type : fixed, fitted with Gaia)
+ Free parallax, gaussian prior   20.0000000      +/-   5.00000007E-02  mas
+ Mass of central body (Msun) (Initial guess) ?
+ Name of output file ?
+ Name of dump file ?
+ Dump frequency ?
+ Models kept (ORACLE_NMODELS) =         5000
+ Number of mass priors
+ Prior on masses : Enter list of coefficients
+         a_0*m0+a_1*m1+...+a_n*mn
+  Enter type of prior :
+    0 = Logarithmic (default)
+    1 = Gaussian
+    2 = Log-Normal
+    3 = Linear
+    4 = Fixed
+ Enter mean and standard deviation + unit (ms or mj) 
+ Random seed (ORACLE_SEED) =        12345
+ Unbound orbits (ORACLE_FLYBY) : eps =    1.0000000000000000      , sigma (km/s) =    2.0000000000000000     
+ Give reference time for data (JD) : 
+Enter initial orbital guess for each planet under the form
+ mass unit: ms ou mj (solar or jupiter mass)
+ m unit a/q e i Omega omega tp, where
+   m = Mass
+   unit = ms ou mj (Solar or Jupiter mass)
+   a/q = Semi major axis / Periastron (au)
+   e = Eccentricity
+   i = Inclination (deg)
+   Omega = Long. of periastron (deg, relative to North)
+   omega = Argument of periastron (deg)
+   tp = Time for periastron (JD-offset)
+ Give input for planet #           1
+ Range of periastra : (au)
+ Range of eccentricities : 
+ Initial chi2 =    16885.576162561738     
+         ---->    50.9883575      <----   9.99999975E-05
+         ---->    30.0553036      <----   9.99999975E-06
+         ---->    30.0347424      <----   9.99999997E-07
+         ---->    30.0347404      <----   1.00000001E-07
+         ---->    30.0347404      <----   9.99999994E-09
+ End of Levenberg-Marquardt
+ Chi2+Fmap =   30.0347404     Chi2 =   20.9747581     Fmap =   9.05998230    
+ Orbit           1  : parametrisation Cart-g (type          50 )
+ chi2init =    20.974758664472045      map =   -40.234554388289489     
+ q   29.1054649    
+ exc   1.83679533    
+ i   53.7972374    
+ tp   58730.8555    
+ M*   1.32609367    
+ init_mcmc
+ Linear parameters integrated :           1
+ beta initiation successful ! 
+ beta values =    6.89872503E-02   3.44894268E-02   2.64799094       5.14231724E-05   2.01338717E-05   2.17508728E-04   7.19460472E-02  0.500000000    
+ Starting MCMC...
+   28.2264671       204.438995       189.075256       128.767578       69.0869293       97.3556137       133.310684       93.0707779    
+ ******************************************
+ Changing directions :
+beta ok..  1  2  3  4  5  6  7  8  
+ ******************************************
+ Burn-in over after                  1001  sweeps
+ ******************************************
+ Changing directions :
+beta ok..  1  2  3  4  5  6  7  8  
+ ******************************************
+Dump file created... ok
+ Inference now, sampling probability =    77.736318407960198     
+ Convergence reached, models refilled, sampling probability =    48.039969254419674     
+ countok =           88
+ ******************************************
+ Changing directions :
+beta ok..  1  2  3  4  5  6  7  8  
+ ******************************************
+ countok =          124
+ modele         1000
+ countok =          249
+ modele         2000
+ countok =          374
+ modele         3000
+ countok =          499
+ modele         4000
+ countok =          624
+ modele         5000
+           1 ess   4339.82568    
+           2 ess   4702.03564    
+           3 ess   4582.08496    
+           4 ess   4840.82080    
+           5 ess   4727.30078    
+           6 ess   4532.99072    
+           7 ess   4590.67383    
+           8 ess   4265.85693    
+ Effective sample size ok :    4265.85693    
+ countok =          625
+ --------------------
+ Computation finished
+ --------------------

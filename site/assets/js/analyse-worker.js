@@ -106,7 +106,13 @@ function parseHeader(lines) {
     return { header: false, NbOrbits, NbParams, NbBodies, shift: 0, gaiaNames: NbParams > 13 ? ['dRA', 'dDec', 'pmRA', 'pmDec', 'plx'].concat(Array.from({ length: NbParams - 18 }, (_, k) => 'gaia' + (k + 6))) : [] };
   }
   let c = 0;
-  const [Univ, , NbPlanets, , , JitterYN, NbPriors, NbRanges] = nums(lines[c++]).map(Math.round);
+  const l1 = nums(lines[c++]).map(Math.round), [Univ, , NbPlanets, , , JitterYN, NbPriors, NbRanges] = l1;
+  // the traces of the chains (traces.dat.gz, M074): their layout after NLIM, chains, points per chain, first checks
+  // kept in full, step between the next ones, sweeps per check, check at which the collection began (0 not yet)
+  // MULTIPLA (io.f) : 0 when the masses are not fitted apart, one orbit without data of the central body, the column of
+  // the mass then holding the total mass and m0 the value given
+  const multipla = l1[3];
+  const trace = l1.length >= 14 ? { nch: l1[8], nt: l1[9], n0: l1[10], step: l1[11], sweeps: l1[12], charv: l1[13] } : null;
   const l2 = nums(lines[c++]);
   const isData = l2.slice(0, 6).map(Math.round);
   const [gaiaJitter, gaiaColour] = isData.length >= 6 ? isData.slice(4, 6) : [0, 0];
@@ -139,7 +145,7 @@ function parseHeader(lines) {
   const [NbOrbits, NbParams, NbBodies] = nums(lines[c++]).map(Math.round);
   const gaiaNames = isData[3] ? ['dRA', 'dDec', 'pmRA', 'pmDec', 'plx'].concat(gaiaColour ? ['dnu'] : [], gaiaJitter ? ['JitGaia'] : []) : [];
   return { header: true, universal: Univ === 2, jitter: !!JitterYN, isData, gaiaJitter, gaiaColour, gaiaBeta, jdOffset, shift, distPc, plxMas, plxFree, sigPlx,
-    munit, priors, ranges, NbOrbits, NbParams, NbBodies, gaiaNames,
+    munit, priors, ranges, NbOrbits, NbParams, NbBodies, gaiaNames, trace, multipla,
     data: { rel, rv, rvp, gaia }, ndata: nGaia + nStarRV + 2 * nAstrom.reduce((a, b) => a + b, 0) + nRV.reduce((a, b) => a + b, 0) };
 }
 
@@ -206,8 +212,9 @@ function sampleIndices(n) {
   const out = p.subarray(0, m); if (STRIDE > 1) for (let k = 0; k < m; k++) out[k] *= STRIDE;
   return out;
 }
-function sendSample(n) {
-  const idx = sampleIndices(n), m = idx.length, out = new Float64Array(COLS.cols.length * m);
+function sendSample(n, ordered) {
+  // the traces: every orbit after the starting solution, in the order of the file (chain after chain)
+  const idx = ordered ? Uint32Array.from({ length: H.NbOrbits - 1 }, (_, k) => k + 1) : sampleIndices(n), m = idx.length, out = new Float64Array(COLS.cols.length * m);
   COLS.cols.forEach((c, i) => { for (let q = 0; q < m; q++) out[i * m + q] = value(c, idx[q]); });
   self.postMessage({ type: 'sample', n: m, cols: out }, [out.buffer]);
 }
@@ -237,13 +244,13 @@ self.onmessage = async (e) => {
     try { H = parseHeader(lines); } catch (err) { throw new Error(`The header of ${file.name} could not be read (${err.message}).`); }
     DATA = data;
     COLS = describe();
-    STRIDE = copies();
+    STRIDE = e.data.ordered ? 1 : copies();
     const names = COLS.cols.map((c) => c[0]), ic = COLS.cols.find((c) => c[0] === 'chi2');
     let best = 0; for (let q = 1; q < H.NbOrbits; q++) if (DATA[ic[1] + q] < DATA[ic[1] + best]) best = q;
     const at = (q) => Object.fromEntries(COLS.cols.map((c) => [c[0], value(c, q)]));
     const { data: d, munit, ...rest } = H;
     post('result', { info: Object.assign(rest, { names, massUnit: COLS.massUnit, foldAngles: COLS.foldAngles, best: at(best), lm: at(0), bestIndex: best, NbOrbits: Math.floor(H.NbOrbits / STRIDE), copies: STRIDE, data: d || { rel: [], rv: [], rvp: [], gaia: [] } }) });
-    sendSample(e.data.n || 50000);
+    sendSample(e.data.n || 50000, e.data.ordered);
   } catch (err) {
     post('error', { message: String(err && err.message || err) });
   }
