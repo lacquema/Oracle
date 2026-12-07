@@ -42,13 +42,14 @@ def read(path, key, shown=None):
     decimal_comma = sep == ";"
     cols = [c.lower() for c in _split(head, sep)]
     need, opt, imin, imax = TYPES[key]
-    missing = [c for c in need if c not in cols]
+    # index may be left out: every line is then of the smallest index the type allows, the central body or companion 1
+    missing = [c for c in need if c not in cols and c != "index"]
     if missing:
         raise DataError(f"{shown}: missing column{'s' if len(missing) > 1 else ''} {', '.join(missing)}.")
     twice = sorted({c for c in cols if c and cols.count(c) > 1})
     if twice:
         raise DataError(f"{shown}: column {', '.join(twice)} appears twice.")
-    used = need + [c for c in opt if c in cols]
+    used = [c for c in need if c != "index" or c in cols] + [c for c in opt if c in cols]
     where = {c: cols.index(c) for c in used}
     rows, errors = [], []
     for k, line in lines[1:]:
@@ -80,6 +81,8 @@ def read(path, key, shown=None):
                         f" (only the central body, index 0, for {'Gaia data' if key == 'gaia' else 'absolute velocities'})" if imax == 0 else "")
                 else:
                     row["index"] = int(i)
+        if bad is None and "index" not in row:
+            row["index"] = imin
         if bad is None and 2.3e6 < row["mjd"]:
             bad = "the date looks like a Julian day, give MJD (JD - 2400000.5)"
         if bad is None and 1000 <= row["mjd"] <= 3000:
@@ -94,6 +97,32 @@ def read(path, key, shown=None):
     if not rows:
         raise DataError(f"{shown}: no measurement under the header.")
     return rows, set(cols)
+
+
+def astrometry_format(path):
+    """The format of a file of relative astrometry from its columns, "seppa" or "radec", or None if neither."""
+    try:
+        with open(path, encoding="utf-8-sig") as f:
+            head = next((l for l in f if l.strip() and not l.lstrip().startswith("#")), "")
+    except OSError:
+        return None
+    sep = "\t" if "\t" in head else ";" if ";" in head else ","
+    cols = {c.lower() for c in _split(head, sep)}
+    return "seppa" if "sep_mas" in cols else "radec" if "dec_mas" in cols else None
+
+
+def seppa_to_radec(row):
+    """(Sep, PA) with their errors and correlation to (Dec, RA), to first order, as READ_INPUTLINE of io.f does it
+    (with the covariance of M037), for files of both formats in one run."""
+    pa, dpa = math.radians(row["pa_deg"]), math.radians(row["dpa_deg"])
+    sep, dsep, rho = row["sep_mas"], row["dsep_mas"], row.get("corr", 0.0)
+    c, s = math.cos(pa), math.sin(pa)
+    vs, vp, cv = dsep * dsep, dpa * dpa, rho * dsep * dpa
+    dx = math.sqrt(c * c * vs + sep * sep * s * s * vp - 2.0 * sep * c * s * cv)
+    dy = math.sqrt(s * s * vs + sep * sep * c * c * vp + 2.0 * sep * c * s * cv)
+    r = (c * s * vs - sep * sep * s * c * vp + (c * c - s * s) * sep * cv) / (dx * dy)
+    return {"index": row["index"], "mjd": row["mjd"], "dec_mas": sep * c, "ra_mas": sep * s,
+            "ddec_mas": dx, "dra_mas": dy, "corr": r}
 
 
 def safe_name(name):

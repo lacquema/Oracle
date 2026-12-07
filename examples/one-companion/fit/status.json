@@ -1,8 +1,7 @@
 {
  "name": "fit",
- "note": "Example with one companion: a planet of 10 Mjup seen by imaging over two thirds of its orbit.",
  "setup": {
-  "file": "fit.toml",
+  "file": "parameters.toml",
   "method": "lm+mcmc",
   "variables": "universal",
   "orbits": 1,
@@ -13,13 +12,14 @@
     "n": 20
    }
   },
+  "flux": null,
   "priors": [],
   "reference_epoch": 56650,
   "seed": 12345,
   "threads": 3,
   "models": 5000,
   "unbound": {
-   "rate": 0.0001,
+   "rate": 1.0,
    "dispersion": 2.0
   },
   "distance": {
@@ -40,31 +40,34 @@
   }
  },
  "phase": "done",
- "started": "2026-12-02T13:39:56",
- "updated": "2026-12-02T13:40:28",
- "elapsed_s": 32,
+ "started": "2026-12-07T13:38:08+01:00",
+ "updated": "2026-12-07T13:38:24+01:00",
+ "elapsed_s": 16,
  "seed": 12345,
  "lm_chi2": 30.2340755,
  "iterations": null,
  "chi2_chains": null,
  "models": 5000,
  "models_max": 5000,
- "countok": 623,
+ "countok": 622,
  "message": null,
  "steps": {
-  "starting": "2026-12-02T13:39:56",
-  "levenberg-marquardt": "2026-12-02T13:39:56",
-  "burn-in": "2026-12-02T13:39:56",
-  "convergence": "2026-12-02T13:39:58",
-  "collection": "2026-12-02T13:39:59",
-  "writing results": "2026-12-02T13:40:28",
-  "done": "2026-12-02T13:40:28"
+  "starting": "2026-12-07T13:38:08+01:00",
+  "levenberg-marquardt": "2026-12-07T13:38:08+01:00",
+  "burn-in": "2026-12-07T13:38:08+01:00",
+  "convergence": "2026-12-07T13:38:09+01:00",
+  "collection": "2026-12-07T13:38:09+01:00",
+  "writing results": "2026-12-07T13:38:24+01:00",
+  "done": "2026-12-07T13:38:24+01:00"
  },
+ "host": "ipag-8122",
+ "pid": 21556,
+ "oracle_pid": 21542,
  "version": {
-  "oracle": "0.1.0b1",
-  "python": "2805f0e",
-  "fortran": "2805f0e",
-  "program": "b70e01f2dc54",
+  "oracle": "0.1.0b4",
+  "python": "6ff695f",
+  "fortran": "6ff695f",
+  "program": "aa9b907f0604",
   "stale": false
  },
  "ptyp": [

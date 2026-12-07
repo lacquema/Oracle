@@ -1,0 +1,36 @@
+[fit]
+method = "lm+mcmc"
+variables = "universal"
+parametrisation = "automatic"
+reference_epoch = 56650  # MJD
+precision = 7
+threads = 3
+models = 5000
+dump_every = 10000000  # iterations
+seed = 12345
+note = "Example with one companion: a planet of 10 Mjup seen by imaging over two thirds of its orbit."
+
+[data.relative_astrometry]
+file = "astrometry_rel.csv"
+format = "seppa"
+
+[system]
+central_mass = { value = 1.2177369, unit = "Msun" }
+
+[ranges]
+q = [0.01, 10000]  # au
+e = [0, 1.5]
+
+[orbits.1]
+mass = { value = 1, unit = "Mjup" }
+q = 6.0125202  # au
+e = 0.3999826
+i = 49.78453  # deg
+Omega = 320.09827  # deg
+omega = 249.96797  # deg
+tp = 58501.1449  # MJD
+
+[priors.distance]
+law = "fixed"
+value = 30
+unit = "pc"

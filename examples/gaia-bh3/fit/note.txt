@@ -1,0 +1,1 @@
+Gaia BH3 from the DR4 pre-release, Gaia alone: 63 transits (CCDs kept by Gaia's solution, averaged per transit), star mass held at 0.76 Msun as in the ESA paper.

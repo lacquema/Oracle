@@ -38,6 +38,8 @@
   const missingTypes = () => expected.filter((x) => !goodFiles().some((f) => f.type.key === x.key));                                                     // { name, text, type, n, perComp, span, corr, color, errors, dup }
   let opts = { ...OPT_DEFAULTS };
 
+  // a second file of the same name is kept as astrometry_rel (2).csv, on disk and in the parameter file; on the page it
+  // reads astrometry_rel.csv (2)
   function readFile(name, text) {
     // What a spreadsheet writes is accepted: a byte-order mark, quotes around the values, a semicolon or a tab between
     // them (with a decimal comma after a semicolon, as in French Excel). Rows with an error are not counted.
@@ -49,9 +51,10 @@
     const cells = (l) => l.split(sep).map((x) => x.trim().replace(/^"(.*)"$/, '$1').trim());
     const value = (x) => (sep === ';' ? x.replace(',', '.') : x);
     const head = cells(lines[0][1]).map((c) => c.toLowerCase());
-    f.type = TYPES.find((t) => t.need.every((c) => head.includes(c)));   // the most specific type first in the list
+    // index may be left out: then every line is of the central body (index 0) or of companion 1, as the type allows
+    f.type = TYPES.find((t) => t.need.every((c) => c === 'index' || head.includes(c)));   // the most specific type first in the list
     if (!f.type) {
-      const best = TYPES.map((t) => [t, t.need.filter((c) => !head.includes(c))]).sort((a, b) => a[1].length - b[1].length)[0];
+      const best = TYPES.map((t) => [t, t.need.filter((c) => c !== 'index' && !head.includes(c))]).sort((a, b) => a[1].length - b[1].length)[0];
       f.errors.push(`Type not recognized. The closest is ${best[0].name}${best[0].sub ? ' ' + best[0].sub : ''}, which also needs ${best[1].map((c) => '<code>' + c + '</code>').join(', ')}.`);
       return f;
     }
@@ -60,7 +63,7 @@
     f.corr = head.includes('corr'); f.color = head.includes('color');
     const col = Object.fromEntries(head.map((c, j) => [c, j]));
     f.hasIns = col.instrument !== undefined;                          // an instrument column: a choice by instrument
-    const used = f.type.need.concat(f.type.opt.filter((c) => head.includes(c)));
+    const used = f.type.need.filter((c) => c !== 'index' || 'index' in col).concat(f.type.opt.filter((c) => head.includes(c)));
     let lo = Infinity, hi = -Infinity, extra = 0;
     const bad = (k, m) => { if (f.errors.length < 3) f.errors.push(`Line ${k}: ${m}`); else extra++; };
     for (const [k, l] of lines.slice(1)) {
@@ -79,12 +82,13 @@
         if (!(Number.isInteger(x) && x >= min)) { bad(k, `<code>index</code> must be ${min === 0 ? '0, 1, 2, …' : '1, 2, …'}`); continue; }
         if (f.type.max !== undefined && x > f.type.max) { bad(k, `index ${x}. ${f.type.key === 'gaia' ? 'Gaia measurements of a resolved companion' : 'Absolute velocities of companions'} are not handled yet, only those of the central body (index 0).`); continue; }
       }
+      if (!('index' in col)) v.index = f.type.min ?? 1;
       v.no = k;                                                       // its line in the file: what a copy keeps or leaves out
       v.ins = f.hasIns ? (raw[col.instrument] || '') : '';
       f.n++;
       f.rows.push(v);
       lo = Math.min(lo, v.mjd); hi = Math.max(hi, v.mjd);
-      if ('index' in col) f.perComp[v.index] = (f.perComp[v.index] || 0) + 1;
+      f.perComp[v.index] = (f.perComp[v.index] || 0) + 1;
     }
     if (extra) f.errors.push(`And ${extra} more line${extra > 1 ? 's' : ''} with errors.`);
     if (f.n) {
@@ -181,7 +185,7 @@
   function fileBox(f) {
     const errs = f.errors.concat(f.dup ? [f.dup] : []), i = files.indexOf(f);
     return `<div class="file${errs.length ? ' bad' : ''}">
-      <div class="file-name"><span class="nm">${DOC}${esc(f.name)}</span><button type="button" data-del="${i}" title="Remove this file" aria-label="Remove this file">✕</button></div>
+      <div class="file-name"><span class="nm">${DOC}${esc(f.name)}${f.type && f.type.sub ? `<span class="fmt">${f.type.sub}</span>` : ''}</span><button type="button" data-del="${i}" title="Remove this file" aria-label="Remove this file">✕</button></div>
       <div class="file-body">${f.n ? `<span>${facts(f)}</span>` : ''}${f.from ? `<p class="made">${esc(f.from)} <button type="button" class="linkish" data-dl="${i}">Download it</button></p>` : ''}${errs.map((e) => `<p class="msg err">${ICON('invalide')}<span>${e}</span></p>`).join('')}</div>
       ${f.type && f.n && !errs.length ? keepBox(f, i) : ''}
     </div>`;
@@ -222,8 +226,7 @@
       f.dup = '';
       if (!f.type) return;
       const g = first[f.type.key];
-      if (g && g.type.fmt !== f.type.fmt) f.dup = `The other file${files.filter((x) => x.type && x.type.key === f.type.key && x !== f).length > 1 ? 's' : ''} of this type ${g.type.sub ? 'give ' + g.type.sub : 'are in another format'}. Give them all in one format.`;
-      else if (!g) first[f.type.key] = f;
+      if (!g) first[f.type.key] = f;                                 // (Sep, PA) and (Dec, RA) together: each file in its own
     });
     const box = (ok, name, sub, inner, plot) => `<div class="dtype${ok ? '' : ' bad'}">
       <div class="dtype-head">${ICON(ok ? 'valide' : 'invalide')}<span>${name}</span>${sub ? `<span class="sub">${sub}</span>` : ''}${plot !== undefined ? `<button type="button" class="plot-btn" data-plot="${plot}" title="Plot these data">${OracleDataPlot.PLOT_ICON}Plot</button>` : ''}</div>${inner}</div>`;
@@ -234,7 +237,7 @@
       const ins = key === 'absolute_rv' ? rvInstruments() : [];
       const typeErr = ins.length > 1 ? `<p class="msg err">${ICON('invalide')}<span>Radial velocities from ${ins.length} instruments (${esc(andList(ins))}) need an offset each, and the run fits only one for now. Keep the measurements of one instrument only.</span></p>` : '';
       const nk = fs.reduce((n, f) => n + (f.errors.length || f.dup ? 0 : kept(f).length), 0);
-      const sub = (t.sub || '') + (fs.length > 1 && good ? ` · ${nk} measurements kept in ${fs.length} files` : '');
+      const sub = fs.length > 1 && good ? `${nk} measurements kept in ${fs.length} files` : '';   // the format of each file is on its own line
       const ok = good && !typeErr, set = good ? typeOptions(t) : '';
       return box(ok, t.name, sub, fs.map(fileBox).join('') + typeErr + (set ? `<div class="settings">${set}</div>` : ''), good ? key : undefined);
     }).join('');
@@ -242,7 +245,12 @@
     const unknown = files.filter((f) => !f.type);
     if (unknown.length) html += box(false, 'Not recognized', '', unknown.map(fileBox).join(''));
     $('files').innerHTML = html;
-    $('files').querySelectorAll('button[data-del]').forEach((b) => b.addEventListener('click', () => { files.splice(+b.dataset.del, 1); filesChanged(); }));
+    $('files').querySelectorAll('button[data-del]').forEach((b) => b.addEventListener('click', () => {
+      // a file taken away on purpose: the opened parameter file no longer waits for its type, once none of it is left
+      const [gone] = files.splice(+b.dataset.del, 1);
+      if (gone && gone.type && !files.some((f) => f.type && f.type.key === gone.type.key)) expected = expected.filter((x) => x.key !== gone.type.key);
+      filesChanged();
+    }));
     // a file made here (Gaia DR4): to put next to the parameter file when the fit is run from a terminal
     $('files').querySelectorAll('button[data-dl]').forEach((b) => b.addEventListener('click', () => {
       const f = files[+b.dataset.dl], a = document.createElement('a');
@@ -276,7 +284,10 @@
     const rows = fs.flatMap((f) => f.rows.map((r) => ({ ...r, id: byChoice(f, r) ? '' : `${f.name}\t${r.no}`, fixed: byChoice(f, r), out: isOut(f, r),
       src: fs.length > 1 || f.hasIns ? `${f.name}${r.ins ? ' · ' + r.ins : ''}` : f.name })));
     // while the quick fit runs again (a measurement just left out), the plot keeps the curves of the last one
-    OracleDataPlot.open({ name: fs.map((f) => f.name).join(', '), type: fs[0].type, rows }, plotQF, (id) => {
+    // (Sep, PA) and (Dec, RA) together: all shown in (Dec, RA), as the fit sees them
+    const mixed = fs.some((f) => f.type.fmt !== fs[0].type.fmt);
+    if (mixed) rows.forEach((r) => { if (!('sep_mas' in r)) return; const q = Oracle.polar.to(r.sep_mas, r.pa_deg * Math.PI / 180, r.dsep_mas, r.dpa_deg * Math.PI / 180, r.corr || 0); Object.assign(r, { dec_mas: q.n, ra_mas: q.e, ddec_mas: q.sn, dra_mas: q.se, corr: q.rho }); });
+    OracleDataPlot.open({ name: fs.map((f) => f.name).join(', '), type: mixed ? TYPES[0] : fs[0].type, rows }, plotQF, (id) => {
       const [name, no] = id.split('\t'), f = files.find((x) => x.name === name);
       if (!f) return;
       f.sel.offPts = f.sel.offPts.includes(+no) ? f.sel.offPts.filter((n) => n !== +no) : f.sel.offPts.concat(+no);
@@ -301,8 +312,8 @@
   const setDir = (d) => { sysDir = d || ''; try { sessionStorage.setItem(DIR_KEY, sysDir); } catch (e) { /* private mode */ } };
   const dirOf = (p) => p.slice(0, p.lastIndexOf('/'));
   // the folder of the system, from a file of it: above data/ for a data file; above the folder of a run for its parameter
-  // file (fit/fit.toml) and the copies next to it; else the folder of the file (the layout before run folders)
-  const inRun = (t) => t && t.path && dirOf(t.path).split('/').pop() === t.name.replace(/\.toml$/i, '');
+  // file (fit/parameters.toml, fit/fit.toml before 2026-12-07) and the copies next to it; else the folder of the file
+  const inRun = (t) => t && t.path && (t.name === 'parameters.toml' || dirOf(t.path).split('/').pop() === t.name.replace(/\.toml$/i, ''));
   function sysOf(f, t) {
     if (f.sysDir) return f.sysDir;
     const d = dirOf(f.path);
@@ -310,17 +321,43 @@
     if (t && t.path && d === dirOf(t.path)) return t.sysDir || (inRun(t) ? dirOf(d) : d);
     return inRun(f) ? dirOf(d) : d;
   }
-  // a copy made for a run keeps only part of its file: with oracle serve, the whole file is read again from data/, with
-  // the same choice of what is kept, so that a measurement left out can be taken back
+  // a copy made for a run holds its whole file, the measurements left out written as comments: it is read back
+  // as the file it came from, with the same choice of what is kept, so that a measurement left out can be taken back.
+  // The copies of earlier versions held only what was kept, the whole file read again from data/ with oracle serve.
+  const OURS = /^# (first named |oracle-keep |\d+ of \d+ measurements kept|from data\/)/;
   async function fromCopy(name, text, path) {
     const m = String(text).match(/^# oracle-keep (\{.*\})\s*$/m);
-    if (m && Oracle.served && path) {
-      try {
-        const j = JSON.parse(m[1]), g = await Oracle.readPath(dirOf(path) + '/' + j.from), f = readFile(g.name, await g.text());
-        if (f.type && !f.errors.length) return Object.assign(f, { sel: { ...SEL0(), ...j.sel } });
-      } catch (e) { /* the original is gone: the copy is used as it is */ }
+    if (!m) return readFile(name, /^# first named /.test(text) ? String(text).replace(/^# first named (.*)\r?\n/, '') : text);
+    let j;
+    try { j = JSON.parse(m[1]); } catch (e) { return readFile(name, text); }
+    const orig = j.name ? { orig: j.name } : {};
+    if (j.from) {                                                     // a copy of an earlier version
+      if (Oracle.served && path) {
+        try {
+          const g = await Oracle.readPath(dirOf(path) + '/' + j.from), f = readFile(g.name, await g.text());
+          if (f.type && !f.errors.length) return Object.assign(f, orig, { sel: { ...SEL0(), ...j.sel } });
+        } catch (e) { /* the original is gone: the copy is used as it is */ }
+      }
+      return readFile(name, text);
     }
-    return readFile(name, text);
+    return readWhole(name, text, Object.assign(orig, { sel: { ...SEL0(), ...j.sel } }));
+  }
+  // the file back from its copy: the choice by companion, instrument and dates from oracle-keep, and the measurements
+  // left out one by one from the lines of comment under the header that read as a measurement (a note stays a comment),
+  // so that a # taken away by hand in the copy takes the measurement back, and one added leaves it out
+  function readWhole(name, text, more) {
+    const lines = String(text).replace(/^\uFEFF/, '').split(/\r?\n/).filter((l) => !OURS.test(l)), marked = [];
+    const h = lines.findIndex((l) => l.trim() && !l.trim().startsWith('#'));
+    const isRow = (l) => { const g = readFile(name, lines[h] + '\n' + l); return g.type && !g.errors.length && g.n === 1; };
+    const whole = lines.map((l, k) => {
+      const c = l.trim().replace(/^#\s*/, '');
+      return k > h && h >= 0 && l.trim().startsWith('#') && c && isRow(c) ? (marked.push(k + 1), c) : l;
+    }).join('\n');
+    const f = readFile(name, whole);
+    if (!f.type || f.errors.length) return readFile(name, text);
+    Object.assign(f, more);
+    f.sel.offPts = marked.filter((no) => f.rows.some((r) => r.no === no && !byChoice(f, r)));
+    return f;
   }
   // a file that cannot be read (a folder dropped, a file gone) is said, the others are taken
   async function addFiles(list) {
@@ -333,7 +370,24 @@
     list = [...list];                                                 // a copy: the picker empties its list right after the call
     const tomls = list.filter((f) => /\.toml$/i.test(f.name));
     if (tomls.length) { list = list.filter((f) => !tomls.includes(f)); await openToml(tomls[tomls.length - 1], list.map((f) => f.name)); }
-    const put = (f) => { const k = files.findIndex((g) => g.name === f.name); if (k >= 0) files[k] = f; else files.push(f); };   // the same name replaces
+    // a file of the same name and the same contents replaces it; with other contents, from another folder say, both are
+    // kept and the new one is numbered, astrometry_rel_2.csv
+    const put = (f) => {
+      // a name that oracle serve would refuse is made one it takes, accents dropped and other signs as _, the original
+      // kept in the first line of the copies: données été.csv becomes donnees ete.csv
+      let safe = f.name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Za-z0-9 ._+()-]/g, '_');
+      if (!/^[A-Za-z0-9]/.test(safe)) safe = 'data ' + safe;
+      if (safe !== f.name) { f.orig = f.name; f.name = safe; }
+      const same = (name) => files.findIndex((g) => g.name === name);
+      let k = same(f.name);
+      if (k >= 0 && files[k].text !== f.text) {
+        const [, stem, ext] = f.name.match(/^(.*?)((?:\.[A-Za-z0-9]+)?)$/);
+        let n = 2, name;
+        do { name = `${stem}_${n++}${ext}`; k = same(name); } while (k >= 0 && files[k].text !== f.text);
+        f.name = name;
+      }
+      if (k >= 0) files[k] = f; else files.push(f);
+    };
     for (const file of list) {
       const text = /\.gz$/i.test(file.name) ? await Oracle.readText(file) : await file.text();
       if (window.OracleGaiaDR4 && OracleGaiaDR4.detect(text)) {        // Gaia DR4 epoch astrometry: made into astrometry_gaia.csv
@@ -476,7 +530,7 @@
   // universal variables: the Fortran takes the periastron q in the place of a (in the table and the ranges)
   // every parametrisation is in universal variables; elliptic elements come only from a parameter file that asks for them
   const univ = () => $('model').value !== 'elliptic';
-  const emaxDef = () => (univ() ? '0.9' : '0.99');                   // bound by default; e may exceed 1 only with universal variables
+  const emaxDef = () => '0.99';                                       // bound by default; e may exceed 1 only with universal variables
   // the number of orbits: one per companion of the data (the highest index of the relative data kept, 1 with data on
   // the star alone), more when added by hand for companions seen only through the motion of another body (#norb)
   const dataOrbits = () => {
@@ -607,7 +661,7 @@
   function toDistance() { $('dprior').checked = true; $('dlaw').value = 'normal'; update(); scheduleFit(); $('dist').focus(); }
   function addPrior(p) {
     p = p || { target: freeTarget() === 'dist' ? 'custom' : freeTarget(), law: 'normal', p1: '', p2: '', unit: 'Msun' };
-    if (isFlux(p.target)) p = { ...p, law: 'fixed' };
+    if (isFlux(p.target) && p.law !== 'normal') p = { ...p, law: 'fixed' };
     const n = nMasses(), target = p.target || targetOf(p.coefs, n);
     const row = document.createElement('div');
     row.className = 'prior';
@@ -642,7 +696,7 @@
   }
   function labelPrior(row) {
     const t = row.querySelector('.p-target').value, flux = isFlux(t);
-    [...row.querySelectorAll('.p-law option')].forEach((o) => { o.disabled = flux && o.value !== 'fixed'; });   // a flux fraction is fixed, for now
+    [...row.querySelectorAll('.p-law option')].forEach((o) => { o.disabled = flux && !['fixed', 'normal'].includes(o.value); });   // a flux fraction is fixed, or fitted with a normal law (G024)
     row.querySelector('.p-unit').closest('label').style.visibility = flux ? 'hidden' : '';   // it has no unit
     row.hidden = flux && !hasFlag('t_gaia');                         // kept, for when the Gaia data come back
     const law = row.querySelector('.p-law').value;
@@ -652,7 +706,7 @@
     row.querySelector('.p-2').disabled = law === 'fixed';
   }
   const readPriors = () => readAllPriors().filter((p) => !isFlux(p.target));   // on the masses
-  const readFlux = () => readAllPriors().filter((p) => isFlux(p.target)).map((p) => ({ target: p.target, law: p.law, p1: p.p1 }));
+  const readFlux = () => readAllPriors().filter((p) => isFlux(p.target)).map((p) => ({ target: p.target, law: p.law === 'normal' ? 'normal' : 'fixed', p1: p.p1, p2: p.law === 'normal' ? p.p2 : '' }));
   // the flux fractions, companion 1 first: 0 where none is given; null while that of companion 1, needed, is missing; 'bad' when they cannot be
   function fluxes() {
     const out = Array(nOrb()).fill(0);
@@ -747,7 +801,7 @@
     const m0W = qfBest && !opts.typed.includes('m0') && same(s.m0, AUTO_FIELDS.m0()) ? +(sumOnly() ? qfBest.m0 + qfBest.orbits[0].m : qfBest.m0).toPrecision(8) : s.m0;
     if (measured(s.distcase)) kv('parallax', tomlNum(plxW), 'mas, first guess');   // the data measure it: fitted from here
     const cen = centralOf({ ...s, m0: m0W });
-    if (cen !== null) L.push(`central_mass = { value = ${tomlNum(+cen.toPrecision(m0W === s.m0 ? 4 : 8))}, unit = "Msun" }`);
+    if (cen !== null) L.push(`central_mass = { value = ${tomlNum(+cen.toPrecision(8))}, unit = "Msun" }`);
     L.push('', '[ranges]');
     const u = s.variables === 'universal';
     if (!u) L.push(`period = [${tomlNum(s.pmin) ?? 0}, ${tomlNum(s.pmax) ?? 0}]  # days`);
@@ -789,8 +843,8 @@
     // the flux fractions: source, the index of the Gaia measurements; body, the companion whose light it holds
     if (s.t_gaia) s.flux.filter((p) => num(p.p1) !== null).forEach((p) => {
       L.push('', '[[priors.flux]]', 'source = 0', `body = ${p.target.slice(1)}`);
-      kv('law', tomlStr('fixed'));
-      kv('value', tomlNum(p.p1));
+      kv('law', tomlStr(p.law));
+      if (p.law === 'normal') { kv('mean', tomlNum(p.p1)); kv('sigma', tomlNum(p.p2)); } else kv('value', tomlNum(p.p1));
     });
     return L.join('\n') + '\n';
   }
@@ -838,6 +892,7 @@
         const v = num(p.p1), name = `Prior on the flux fraction of companion ${p.target.slice(1)}`;
         if (v === null) { if (p !== b1) err(`${name}: give the value, or remove it.`); }
         else if (v < 0 || v >= 1) err(`${name}: β must be between 0 and 1.`);
+        if (p.law === 'normal' && !(num(p.p2) > 0)) err(`${name}: give σ, above 0, or make it fixed.`);
       });
       if (s.flux.reduce((a, p) => a + (num(p.p1) || 0), 0) >= 1) err('The flux fractions β add up to 1 or more, which leaves no light to the central body.');
     }
@@ -1050,7 +1105,8 @@
     if (key === lastFitKey) return;                                    // the same fit as the last one (or the one under way)
     lastFitKey = key;
     if (worker) { worker.terminate(); worker = null; }               // the data changed during a fit: start again
-    QF = null;
+    // the last fit stays until this one ends, so that all its values stay in place together (the first guess in the
+    // table, the central mass, the parallax, the parametrisation), and change at once; forgetFit drops it
     $('qf-done').innerHTML = '';
     const data = gather();
     if (!data.astro.length && !data.rvStar.length && !data.rvRel.length && !data.gaia.length) { $('qf-state').hidden = true; lastQF = null; forgetFit(); return; }
@@ -1088,7 +1144,7 @@
       // the range of a file in elliptic elements opened before)
       pmin: univ() ? 1 : num($('pmin').value) > 0 ? num($('pmin').value) : 100, pmax: univ() ? 1e7 : num($('pmax').value) > 0 ? num($('pmax').value) : 1e5,
       // in universal variables the range of e as given, so that the quick fit crosses e = 1 when it goes beyond
-      emax: univ() ? num($('emax').value) ?? 0.95 : Math.min(0.95, num($('emax').value) ?? 0.95),
+      emax: univ() ? num($('emax').value) ?? 0.99 : Math.min(0.95, num($('emax').value) ?? 0.95),
       emin: Math.max(0, num($('emin').value) ?? 0), priors: massPriors,
       // the velocity dispersion of the prior of the unbound orbits, as the run uses it (0: no such factor)
       unboundSigma: univ() && !(num($('emax').value) < 1) && num($('flysig').value) >= 0 ? num($('flysig').value) : 2,
@@ -1122,6 +1178,15 @@
     };
     worker.postMessage({ id, data, opt });
   }
+  // Stop: the fit under way is dropped, the first guess stays as it is, and Run no longer waits; the same data are
+  // not fitted again until something changes
+  $('qf-stop').addEventListener('click', () => {
+    if (!worker) return;
+    worker.terminate(); worker = null; runId++;
+    $('qf-state').hidden = true;
+    $('qf-done').innerHTML = `<p class="msg warn">${ICON('attention')}<span>Quick fit stopped.</span></p>`;
+    launchState();
+  });
   // ---------- The solutions of the quick fit ----------
   // Several orbits may fit the data about as well (aliases of the sampling, other minima), and without radial
   // velocities each has its mirror (Omega + 180, omega + 180). The first guess is the first of the list (those that
@@ -1203,14 +1268,16 @@
       : r.length === 2 ? (r[0] ? `<span class="wk">${r[0]}</span><span class="wl">${r[1]}</span>` : `<span class="wl wall">${r[1]}</span>`)
         : r[5] ? `<span class="wk">${r[0]}</span><span class="wv">${r[1]}</span><span class="wt">${[r[3], r[4]].filter(Boolean).join(' ')}</span>`   // a unit and words, right after the value
           : `<span class="wk">${r[0]}</span><span class="wv">${r[1]}</span><span class="we">${r[2]}</span><span class="wn">${r[3]}</span><span class="wr">${r[4]}</span>`);
-    return `<div class="weigh-body"><p class="weigh-desc">The best orbit, with the uncertainty that the data and the priors give each element (<a href="docs/index.html#weigh">what the data and the priors weigh</a>).</p>`
+    return `<div class="weigh-body"><p class="weigh-desc">The best orbit, with the uncertainty that the data and the priors give each element (<a href="docs/preparing.html#weigh">what the data and the priors weigh</a>).</p>`
       + `<div class="weigh-grid">${rows.map(cell).join('')}</div></div>`;
   }
   let weighOpen = false;                                               // the details of the quick fit, open or closed, kept from one fit to the next
   // the message of the quick fit, and of its solutions
   function noteSolutions() {
-    const list = QF.solutions, b = QF.best, good = b.chi2data / Math.max(1, QF.nobs - QF.npar) < 3;
-    const said = good ? 'Quick fit done.' : 'Quick fit done, with a χ² larger than the noise allows. Check the data or the number of orbits.';   // its numbers in the details
+    const list = QF.solutions, b = QF.best, few = QF.nobs < QF.npar, good = !few && b.chi2data / Math.max(1, QF.nobs - QF.npar) < 3;
+    // fewer measurements than parameters: any number of orbits go through them, and the first guess is one of them
+    const said = few ? `Quick fit done, with ${QF.nobs} measurement${QF.nobs > 1 ? 's' : ''} for ${QF.npar} parameters. Many orbits fit them as well as this one.`
+      : good ? 'Quick fit done.' : 'Quick fit done, with a χ² larger than the noise allows. Check the data or the number of orbits.';   // its numbers in the details
     let html = '';
     const n = list.length, mir = list.some((x) => x.mirror);
     if (n > 1 || mir) {
@@ -1231,10 +1298,9 @@
       html += `<div class="msg sols-msg${alert ? ' warn' : ''}">${ICON(alert ? 'attention' : 'info')}<span>${msg} <button type="button" class="linkish" id="open-sols">Choose another orbit</button></span></div>`;
     }
     html += escapeNote();
-    // the fit concerns all the data: in Data; a click on its message opens what the data and the priors weigh; its
-    // solutions right under it
+    // the state of the fit and its solutions, then what the data and the priors weigh in a box that opens
     const w = weighHtml(), cls = good ? 'fitted' : 'warn', inner = `${ICON(good ? 'preparer' : 'attention')}<span>${said}</span>`;
-    $('qf-done').innerHTML = (w ? `<details class="weigh"${weighOpen ? ' open' : ''}><summary class="msg ${cls}">${inner}${CHEV}</summary>${w}</details>` : `<p class="msg ${cls}">${inner}</p>`) + html;
+    $('qf-done').innerHTML = `<p class="msg ${cls}">${inner}</p>` + html + (w ? `<details class="weigh"${weighOpen ? ' open' : ''}><summary><span>What the data and the priors weigh</span>${CHEV}</summary>${w}</details>` : '');
     const det = $('qf-done').querySelector('details.weigh'); if (det) det.addEventListener('toggle', () => { weighOpen = det.open; });
     const btn = $('open-sols'); if (btn) btn.addEventListener('click', openSols);
   }
@@ -1462,11 +1528,15 @@
   function fillGuess() {
     if (QF) {
       const J = OracleQuickFit.MJUP_PER_MSUN, done = new Set();
+      // a value as the form shows it: the mass to 3 digits, q or a and e to 2 decimals, the angles and tp to the unit
+      const shown = (k, x) => k === 'mass' ? +x.toPrecision(3) : k === 'a' || k === 'e' ? +x.toFixed(2) : k === 'tp' || k === 'i' ? Math.round(x) : k === 'Omega' || k === 'omega' ? Math.round(((x % 360) + 360) % 360) : x;
       QF.best.orbits.forEach((o, j) => {
         const set = (k, v, x = v) => {
           const cell = `${j}:${k}`, el = document.querySelector(`#orbits [data-orbit="${j}"][data-key="${k}"]`);
           autoCell[cell] = String(v); exactCell[cell] = x; done.add(cell);
-          if (el && typedCells.has(cell) && same(el.value, v)) { typedCells.delete(cell); saveTyped(); }   // a value given (or opened) that the fit finds too: the fit's
+          // a value given (or opened) that the fit finds too, as shown: the fit's. A parameter file of Prepare, opened
+          // again, writes the values of its quick fit whole, which this one finds within the digits shown
+          if (el && typedCells.has(cell) && (same(el.value, v) || same(el.value, x) || (num(el.value) !== null && same(shown(k, num(el.value)), v)))) { typedCells.delete(cell); saveTyped(); }
           if (el && !typedCells.has(cell)) el.value = v;
         };
         // the unit: Msun above 0.08 Msun (84 Mjup, above the brown dwarfs), else Mjup, unless chosen
@@ -1548,7 +1618,7 @@
   }
   fitPreview();
   if (document.fonts) document.fonts.ready.then(fitPreview);
-  function forgetFit() { clearCells(); clearOpts(); update(); }
+  function forgetFit() { QF = null; clearCells(); clearOpts(); update(); }
   // the values not chosen by the user are gray: those put by the quick fit, and the defaults of the page, until typed over
   function markAuto() {
     document.querySelectorAll('#orbits [data-orbit="0"][data-key="mass"], #orbits [data-orbit="0"][data-key="unit"]').forEach((el) => {
@@ -1618,7 +1688,7 @@
       : c === 'relmass' ? 'With the positions, the prior on a mass fixes the distance (the dynamical parallax). This prior adds an outer measurement of it.'
       : m ? `The data measure the distance. This prior adds an outer measurement of it${c === 'gaia' ? ', which must not come from Gaia itself, whose measurements are already in the fit' : ''}.`
       : 'The radial velocities do not depend on the distance, so this prior does not change the fit. It gives the distance of the results.';
-    $('dist-hint').innerHTML = `${what.replace(/\.$/, '')} (<a href="docs/index.html#distance">the distance</a>).`;   // a link to the docs, as a reference
+    $('dist-hint').innerHTML = `${what.replace(/\.$/, '')} (<a href="docs/method.html#distance">the distance</a>).`;   // a link to the docs, as a reference
   }
   $('dist-target').addEventListener('change', (e) => {
     const v = e.target.value, n = nMasses();
@@ -1636,8 +1706,8 @@
   // the orbit model: elliptic elements are offered only while a parameter file asks for them
   function modelShow() {
     const ell = $('model').value === 'elliptic';
-    $('model-hint').innerHTML = ell ? 'Elliptic elements, the former program, as the parameter file you opened asks, with <em>e</em> below 1 (<a href="docs/index.html#model">model</a>).'
-      : 'The parameters in which the MCMC samples each orbit (<a href="docs/index.html#parametrisation">parametrization</a>).';
+    $('model-hint').innerHTML = ell ? 'Elliptic elements, the former program, as the parameter file you opened asks, with <em>e</em> below 1 (<a href="docs/method.html#model">model</a>).'
+      : 'The parameters in which the MCMC samples each orbit (<a href="docs/method.html#parametrisation">parametrization</a>).';
     renderPtyp(ell);
   }
   // the parametrisation of each orbit (P009): three menus per orbit, the angles, the scale and the direction (prograde,
@@ -1726,7 +1796,8 @@
       s[el.id] = el.type === 'checkbox' ? el.checked : el.value.trim();
     });
     ['t_relastro', 't_starrv', 't_relrv', 't_gaia'].forEach((t) => { s[t] = hasFlag(t); });
-    s.files = order().map((key) => { const fs = goodFiles().filter((f) => f.type.key === key); return fs.length ? { key, fmt: fs[0].type.fmt, names: fs.map((f) => f.name) } : null; }).filter(Boolean);   // the TOML in the order of the boxes
+    // format only when all the files of the type share it; each is read in its own otherwise
+    s.files = order().map((key) => { const fs = goodFiles().filter((f) => f.type.key === key); return fs.length ? { key, fmt: fs.every((f) => f.type.fmt === fs[0].type.fmt) ? fs[0].type.fmt : undefined, names: fs.map((f) => f.name) } : null; }).filter(Boolean);   // the TOML in the order of the boxes
     s.opts = { ...opts };
     s.middle = middle();
     s.distcase = distCase();
@@ -1751,7 +1822,7 @@
     (s.priors || []).forEach(addPrior);
     // the flux fractions, or their former place (beta, in the orbits): 0 is written for companion 1 only
     (s.flux || (s.orbits || []).map((o, j) => ({ target: 'b' + (j + 1), p1: String((o && o.beta) ?? '') })).filter((p) => p.p1 !== '' && (p.target === 'b1' || num(p.p1) !== 0)))
-      .forEach((p) => addPrior({ p2: '', unit: 'Msun', ...p, law: 'fixed' }));
+      .forEach((p) => addPrior({ p2: '', unit: 'Msun', ...p, law: p.law === 'normal' ? 'normal' : 'fixed' }));
     priorsN = priorsKey();
     wasUniv = univ();
     renderOrbits(s.orbits || []);
@@ -1776,7 +1847,7 @@
     $('prange').hidden = univ();
     $('alabel').innerHTML = (univ() ? '<em>q</em>' : '<em>a</em>') + ' <span class="unit">au</span>';
     // the elements are defined once, in the model section of the docs (their units are in the table)
-    $('orb-legend').innerHTML = 'Where the run starts from, in the elements of each orbit (<a href="docs/index.html#model">model</a>).';
+    $('orb-legend').innerHTML = 'Where the run starts from, in the elements of each orbit (<a href="docs/method.html#model">model</a>).';
     $('ehint').hidden = !univ();
     $('unbound').hidden = !(univ() && !(num($('emax').value) < 1));      // only when unbound orbits are allowed (e max ≥ 1)
     // e: never negative, and below 1 with elliptic elements, refused as it is typed (layout.js)
@@ -1786,7 +1857,10 @@
     syncSum();
     Object.entries(AUTO_FIELDS).forEach(([id, f]) => {
       const el = $(id), v = f();
-      if (opts.typed.includes(id) && v !== '' && same(el.value, v)) opts.typed = opts.typed.filter((x) => x !== id);   // the same as the page would put
+      // the same as the page would put, or for the central mass and the parallax the value of the quick fit within
+      // the 4 digits shown (a parameter file of Prepare opened again, which writes them whole)
+      const fitted = QF && QF.best && (id === 'm0' || (id === 'plx' && QF.fitPlx)), x = num(el.value);
+      if (opts.typed.includes(id) && v !== '' && (same(el.value, v) || (fitted && x !== null && (same(+x.toPrecision(4), v) || (id === 'm0' && same(+x.toPrecision(4), +QF.best.m0.toPrecision(4))))))) opts.typed = opts.typed.filter((y) => y !== id);
       if (!opts.typed.includes(id) && document.activeElement !== el) el.value = v;
     });
     markAuto();
@@ -1889,8 +1963,7 @@
   // The form is filled from it, as typed by hand (black). The data files it names cannot be read by the page by
   // itself: they are listed as expected until dropped (or dropped with it). The run name gets _2 (or the next number),
   // the seed stays the same, so that running it again repeats the run.
-  $('open').addEventListener('click', pickToml);
-  $('load').addEventListener('click', pickToml);                      // the same, by the parameter file
+  $('load').addEventListener('click', pickToml);
   $('pick-toml').addEventListener('change', (e) => { const f = e.target.files[0]; e.target.value = ''; if (f) addFiles([f]); });
   $('reseed').addEventListener('click', () => { opts.seedDrawn = ''; opts.typed = opts.typed.filter((x) => x !== 'seed'); update(); });
   const nextName = (stem) => { const m = stem.match(/^(.*)_(\d+)$/); return m ? `${m[1]}_${+m[2] + 1}` : `${stem}_2`; };
@@ -1903,6 +1976,8 @@
     // fit or simulation: told by the file itself, and its tab is shown
     if (!c.fit && c.simulation) { say('warn', 'attention', `${esc(file.name)} is a simulation. Opening simulations comes with the simulation sheet.`); return; }
     if (!c.fit && !c.orbits && !c.data) { say('err', 'invalide', `${esc(file.name)} is not a parameter file of Oracle (no [fit] section).`); return; }
+    // a parameter file read: the form starts again from it, with the data files given with it (data files alone are added)
+    QF = null; resetAll();
     const tab = document.querySelector('#mode .tab[data-mode="fit"]');
     if (tab && !tab.classList.contains('on')) tab.click();
     const notes = [];
@@ -1922,7 +1997,10 @@
     const pu = (c.priors || {}).unbound || {};                         // the prior of the unbound orbits
     s.flyeps = str(pu.rate ?? defaults.flyeps); s.flysig = str(pu.dispersion ?? defaults.flysig);
     s.seed = str(fit.seed); s.note = str(fit.note);
-    s.output = nextName(file.name.replace(/\.toml$/i, ''));
+    // the run name: that of the file, X.toml; for the parameters.toml of a run, that of its folder, when known (an example: its name)
+    const fpath = file.path || file.webkitRelativePath || (file.dir ? file.dir + '/' + file.name : ''), fdir = fpath.includes('/') ? dirOf(fpath).split('/').pop() : '';
+    const stem = file.name === 'parameters.toml' ? fdir : file.name.replace(/\.toml$/i, '');
+    s.output = stem ? nextName(stem) : '';
     const pd = (c.priors || {}).distance;
     if (pd) {                                                        // the prior on the distance
       s.dprior = true; distAt = 0; s.dlaw = pd.law === 'fixed' ? 'fixed' : 'normal'; s.distunit = pd.unit === 'mas' ? 'mas' : 'pc';
@@ -1956,9 +2034,9 @@
     if (nCoef > (+s.norb || 0)) s.norb = String(Math.min(5, nCoef));
     // the flux fractions (Gaia), or their former place, beta in the orbits: 0 there for companion 1 only
     const pf = c.priors && Array.isArray(c.priors.flux) ? c.priors.flux : [];
-    const fluxOk = pf.filter((p) => p && (p.source === undefined || p.source === 0) && Number.isInteger(p.body) && p.body >= 1 && p.body <= 5 && p.law === 'fixed');
+    const fluxOk = pf.filter((p) => p && (p.source === undefined || p.source === 0) && Number.isInteger(p.body) && p.body >= 1 && p.body <= 5 && ['fixed', 'normal'].includes(p.law));
     if (fluxOk.length < pf.length) notes.push('a prior on a flux that Oracle does not read was left out');
-    s.flux = pf.length ? fluxOk.map((p) => ({ target: 'b' + p.body, law: 'fixed', p1: str(p.value) }))
+    s.flux = pf.length ? fluxOk.map((p) => (p.law === 'normal' ? { target: 'b' + p.body, law: 'normal', p1: str(p.mean), p2: str(p.sigma) } : { target: 'b' + p.body, law: 'fixed', p1: str(p.value) }))
       : orbits.slice(0, 5).map((o, j) => ({ target: 'b' + (j + 1), law: 'fixed', p1: str(o && o.beta) })).filter((p) => p.p1 !== '' && (p.target === 'b1' || num(p.p1) !== 0));
     const rv = data.absolute_rv, ga = data.gaia;
     if (rv) { s.opts.rvv0 = str(rv.offset_guess); s.opts.rvjit = rv.jitter !== false; s.opts.rvjit0 = str(rv.jitter_guess); }
@@ -1976,15 +2054,22 @@
     saveFiles();
     writeState(s);
     const n = s.expected.filter((x) => !files.some((f) => f.type && f.type.key === x.key) && !given.includes(x.name.split('/').pop())).length;
-    say(notes.length ? 'warn' : 'ok', notes.length ? 'attention' : 'valide', `Opened ${esc(file.name)}.${n ? ` Drop its data file${n > 1 ? 's' : ''} below.` : ''}${notes.length ? ' Note that ' + notes.join(', ') + '.' : ''}`);
+    // the file shown from the folder of its system, as in Analyze: system/run/parameters.toml, system/my_fit.toml
+    const shown = (() => {
+      if (file.path) { const up = dirOf(sysOf(file)); return up && file.path.startsWith(up + '/') ? file.path.slice(up.length + 1) : file.path; }
+      if (file.webkitRelativePath) return file.webkitRelativePath;
+      return file.dir ? `${file.dir.split('/').pop()}/${file.name}` : file.name;
+    })();
+    say(notes.length ? 'warn' : 'ok', notes.length ? 'attention' : 'valide', `Opened ${esc(shown)}.${n ? ` Drop its data file${n > 1 ? 's' : ''} below.` : ''}${notes.length ? ' Note that ' + notes.join(', ') + '.' : ''}`);
   }
 
   // ---------- The folder of the run: its parameter file and a copy of the measurements it uses ----------
-  // A file kept whole is copied as it is. Otherwise the copy keeps its lines but those of the measurements left out, and
-  // starts with two comments: where it comes from and what was left out, in words, then the same for Prepare, which
-  // reads it back from the original in data/ when the run is opened again (oracle run skips the lines of comments).
+  // A file kept whole is copied as it is. Otherwise the copy holds it whole too, the lines of the measurements left out
+  // written as comments (oracle run skips them), after two comments: what was left out, in words, then the same for
+  // Prepare, which takes the file back from the copy alone when the run is opened again (fromCopy).
   function copyText(f) {
-    if (!partial(f)) return f.text;
+    const was = f.orig ? `# first named ${f.orig}\n` : '';         // a name made acceptable: the one it had
+    if (!partial(f)) return was + f.text;
     const sel = f.sel, out = [], who = (k) => (k ? `companion ${k}` : 'the central body');
     if (sel.offK.length) out.push(andList(sel.offK.map(who)));
     if (sel.offIns.length) out.push(andList(sel.offIns.map((x) => x || 'the measurements without instrument')));
@@ -1993,9 +2078,9 @@
     if (pts.length) out.push(`the measurement${pts.length > 1 ? 's' : ''} of MJD ${andList(pts.map((r) => fmt1(r.mjd)))} (left out in the plot)`);
     const gone = new Set(f.rows.filter((r) => isOut(f, r)).map((r) => r.no));
     const day = new Date().toISOString().slice(0, 10);
-    return `# from data/${f.name}: ${kept(f).length} of ${f.rows.length} measurements, without ${andList(out)} (Prepare, ${day})\n`
-      + `# oracle-keep ${JSON.stringify({ from: '../data/' + f.name, sel })}\n`
-      + String(f.text).replace(/^\uFEFF/, '').split(/\r?\n/).filter((l, k) => !gone.has(k + 1)).join('\n');
+    return was + `# ${kept(f).length} of ${f.rows.length} measurements kept, without ${andList(out)}, their lines commented out (Prepare, ${day})\n`
+      + `# oracle-keep ${JSON.stringify({ ...(f.orig ? { name: f.orig } : {}), sel })}\n`
+      + String(f.text).replace(/^\uFEFF/, '').split(/\r?\n/).map((l, k) => (gone.has(k + 1) ? '# ' + l : l)).join('\n');
   }
   const runFiles = () => goodFiles().map((f) => ({ name: f.name, text: copyText(f) }));
   // a zip of the folder of the run, its files stored as they are (no compression: small texts)
@@ -2043,7 +2128,8 @@
   const dlg = $('reset-dialog');
   $('reset').addEventListener('click', () => dlg.showModal());
   // the action hangs on the click of its button (the form of the pop-up then closes it), not on the close event
-  dlg.querySelector('button[value="reset"]').addEventListener('click', () => { chosenSol = null; files = []; saveFiles(); setDir(''); typedCells.clear(); saveTyped(); opts.typed = []; opts.seedDrawn = ''; writeState({ ...defaults, expected: [] }); $('open-note').innerHTML = ''; renderFiles(); renderOrbits([]); update(); scheduleFit(); });
+  const resetAll = () => { chosenSol = null; files = []; saveFiles(); setDir(''); typedCells.clear(); saveTyped(); opts.typed = []; opts.seedDrawn = ''; writeState({ ...defaults, expected: [] }); $('open-note').innerHTML = ''; renderFiles(); renderOrbits([]); update(); };
+  dlg.querySelector('button[value="reset"]').addEventListener('click', () => { resetAll(); scheduleFit(); });
   dlg.addEventListener('click', (e) => { if (e.target === dlg) dlg.close('cancel'); });   // a click outside the box cancels
 
   // Run: with oracle serve, the folder of the run is made in the folder of the system (chosen here, or made in the
@@ -2060,10 +2146,10 @@
     const sys = sysDir && Oracle.served ? sysDir.split('/').pop() + '/' : 'the folder of the system/';
     $('run-tree').innerHTML = [esc(sys), '  data/',
       ...goodFiles().map((f) => `    ${esc(pad(f.name, w))}<span class="c">whole, as you keep it</span>`),
-      `  <span class="new">${esc(name)}/</span>`, `    <span class="new">${esc(pad(name + '.toml', w))}</span><span class="c">the parameter file</span>`,
+      `  <span class="new">${esc(name)}/</span>`, `    <span class="new">${esc(pad('parameters.toml', w))}</span><span class="c">the parameter file</span>`,
       ...goodFiles().map((f) => `    <span class="new">${esc(pad(f.name, w))}</span><span class="c">${partial(f) ? `${kept(f).length} of ${f.rows.length} measurements` : 'all its measurements'}</span>`)].join('\n');
     document.querySelectorAll('[data-zip]').forEach((el) => { el.textContent = name + '.zip'; });
-    document.querySelectorAll('[data-run-cmd]').forEach((el) => { el.textContent = `${name}/${name}.toml`; });
+    document.querySelectorAll('[data-run-cmd]').forEach((el) => { el.textContent = `${name}/parameters.toml`; });
   }
   function runWhere() {
     $('run-dir').textContent = sysDir ? tilde(sysDir) : 'not chosen yet';
@@ -2125,7 +2211,7 @@
   });
   $('run-zip').addEventListener('click', () => {
     const name = freeName();
-    save(zip([{ name: `${name}/${name}.toml`, text: toml }, ...runFiles().map((f) => ({ name: `${name}/${f.name}`, text: f.text }))]), name + '.zip');
+    save(zip([{ name: `${name}/parameters.toml`, text: toml }, ...runFiles().map((f) => ({ name: `${name}/${f.name}`, text: f.text }))]), name + '.zip');
   });
   run.addEventListener('click', (e) => { if (e.target === run) run.close('close'); });
 

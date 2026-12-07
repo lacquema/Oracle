@@ -1,8 +1,7 @@
 {
  "name": "fit",
- "note": "Example with two companions: a brown dwarf and a planet, with relative astrometry, radial velocities and Gaia.",
  "setup": {
-  "file": "fit.toml",
+  "file": "parameters.toml",
   "method": "lm+mcmc",
   "variables": "universal",
   "orbits": 2,
@@ -22,20 +21,24 @@
    },
    "gaia": {
     "file": "astrometry_gaia.csv",
-    "n": 70
+    "n": 63
    }
   },
+  "flux": [
+   0,
+   0.0
+  ],
   "priors": [],
   "reference_epoch": 57936.375,
   "seed": 12345,
   "threads": 3,
   "models": 5000,
   "unbound": {
-   "rate": 0.0001,
+   "rate": 1.0,
    "dispersion": 2.0
   },
   "distance": {
-   "value": 20,
+   "value": 20.005477,
    "unit": "mas",
    "law": "free",
    "uncertainty": null
@@ -52,34 +55,37 @@
   }
  },
  "phase": "done",
- "started": "2026-11-30T17:40:42",
- "updated": "2026-11-30T18:03:48",
- "elapsed_s": 1385,
+ "started": "2026-12-07T13:38:08+01:00",
+ "updated": "2026-12-07T13:51:04+01:00",
+ "elapsed_s": 776,
  "seed": 12345,
- "lm_chi2": 106.217194,
- "iterations": 400001,
+ "lm_chi2": 135.774673,
+ "iterations": 200001,
  "chi2_chains": [
-  180.095596,
-  218.902542
+  195.469437,
+  248.34436
  ],
  "models": 5000,
  "models_max": 5000,
- "countok": 2247,
+ "countok": 1192,
  "message": null,
  "steps": {
-  "starting": "2026-11-30T17:40:42",
-  "levenberg-marquardt": "2026-11-30T17:40:42",
-  "burn-in": "2026-11-30T17:40:45",
-  "convergence": "2026-11-30T17:41:00",
-  "collection": "2026-11-30T17:42:10",
-  "writing results": "2026-11-30T18:03:48",
-  "done": "2026-11-30T18:03:48"
+  "starting": "2026-12-07T13:38:08+01:00",
+  "levenberg-marquardt": "2026-12-07T13:38:08+01:00",
+  "burn-in": "2026-12-07T13:38:10+01:00",
+  "convergence": "2026-12-07T13:38:24+01:00",
+  "collection": "2026-12-07T13:40:00+01:00",
+  "writing results": "2026-12-07T13:51:04+01:00",
+  "done": "2026-12-07T13:51:04+01:00"
  },
+ "host": "ipag-8122",
+ "pid": 21555,
+ "oracle_pid": 21539,
  "version": {
-  "oracle": "0.1.0",
-  "python": "0807667-modified",
-  "fortran": "0807667",
-  "program": "7edd936e38f7",
+  "oracle": "0.1.0b4",
+  "python": "6ff695f",
+  "fortran": "6ff695f",
+  "program": "aa9b907f0604",
   "stale": false
  },
  "ptyp": [

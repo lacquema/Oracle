@@ -1,0 +1,398 @@
+<!doctype html>
+<html lang="en" data-root="../">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' blob: data:; worker-src 'self'; object-src 'none'; base-uri 'none'">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Documentation of Oracle: installation, data files, model, priors, and results.">
+  <title>Method · Oracle Documentation</title>
+  <link rel="icon" href="../assets/img/icon.svg" type="image/svg+xml">
+  <link rel="icon" href="../assets/img/favicon-32.png" sizes="32x32" type="image/png">
+  <link rel="apple-touch-icon" href="../assets/img/apple-touch-icon.png">
+  <link rel="manifest" href="../manifest.webmanifest">
+  <script src="../assets/js/boot.js"></script>
+  <link rel="preload" href="../assets/fonts/Cinzel.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="../assets/css/style.css">
+</head>
+<body data-page="docs">
+<header class="site-header">
+  <div class="bar">
+    <a class="brand" href="../index.html" aria-label="Oracle home">
+      <img class="logo-light" src="../assets/img/logo-light.svg" alt="Oracle" width="132" height="28">
+      <img class="logo-dark" src="../assets/img/logo-dark.svg" alt="Oracle" width="132" height="28">
+    </a>
+    <button class="menu-toggle" aria-expanded="false" aria-controls="site-nav">Menu</button>
+    <nav class="nav" id="site-nav"><a href="../docs/index.html" aria-current="page">Documentation</a><a href="../prepare.html">Prepare</a><a href="../follow.html">Follow</a><a href="../analyse.html">Analyze</a></nav>
+    <button class="theme-toggle" title="Switch light / dark theme" aria-label="Switch theme"></button>
+  </div>
+</header>
+<main>
+  <div class="docs">
+    <nav aria-label="Contents">
+      <a class="toc-group" href="index.html">Get started</a>
+      <a class="toc-group" href="examples.html">Examples</a>
+      <a class="toc-group" href="preparing.html">Prepare a fit</a>
+      <span class="toc-group toc-here">Method</span>
+      <a class="toc-sec" href="#model">Model</a>
+      <a class="toc-sec" href="#fix">What the data fix</a>
+      <a class="toc-sec" href="#conventions">Conventions</a>
+      <a class="toc-sec" href="#priors">Priors</a>
+      <a class="toc-sec" href="#parametrisation">Parametrization</a>
+      <a class="toc-group" href="results.html">Results</a>
+      <a class="toc-group" href="about.html">About</a>
+    </nav>
+
+    <article>
+      <section id="model">
+        <h2>Model</h2>
+        <p>The notations below are used everywhere in <span class="oracle">Oracle</span>, in the forms, the parameter file, and the results.</p>
+        <p><strong>Central body.</strong> Choose one body as the reference of the system. It is called the central body and has index 0 (mass <em>m</em><sub>0</sub>), for example the star of a planetary system or one of the stars of a multiple system. The companions are numbered 1, 2, … and defined from it, in Jacobi coordinates. Companion <em>k</em> orbits the center of mass of the central body and of companions 1 to <em>k</em> − 1. The positions and velocities measured are those of the companions relative to the central body, so the orbit of an outer companion seen from the central body wobbles with the inner orbits.</p>
+        <p>Each companion <em>k</em> has a Keplerian orbit in its Jacobi coordinates, described by these elements.</p>
+        <table class="elements">
+          <tr><th>Symbol</th><th>Meaning</th><th>Unit</th></tr>
+          <tr><td><em>m</em></td><td>Mass of the companion</td><td>M<sub>jup</sub> or M<sub>sun</sub></td></tr>
+          <tr><td><em>a</em></td><td>Semi-major axis</td><td>au</td></tr>
+          <tr><td><em>q</em></td><td>Periastron distance, <em>q</em> = <em>a</em>(1 − <em>e</em>), used instead of <em>a</em> with universal variables since it stays defined for unbound orbits</td><td>au</td></tr>
+          <tr><td><em>e</em></td><td>Eccentricity, below 1 with elliptic elements, any value with universal variables for an orbit in a <a href="#ptyp-cart">Cartesian parametrization</a> (a resolved orbit seen on a partial arc)</td><td></td></tr>
+          <tr><td><em>i</em></td><td>Inclination</td><td>°</td></tr>
+          <tr><td>Ω</td><td>Longitude of the ascending node (<a href="#conventions">conventions</a>)</td><td>°</td></tr>
+          <tr><td>ω</td><td>Argument of periastron</td><td>°</td></tr>
+          <tr><td><em>t</em><sub>p</sub></td><td>Time of a periastron passage</td><td>MJD</td></tr>
+          <tr><td><em>P</em></td><td>Period, set by <em>a</em> and the masses inside the orbit, <math displaystyle="true"><mrow><msup><mi>P</mi><mn>2</mn></msup><mo>=</mo><mfrac><mrow><mn>4</mn><msup><mi mathvariant="normal">π</mi><mn>2</mn></msup><msup><mi>a</mi><mn>3</mn></msup></mrow><mrow><mi>G</mi><mo stretchy="false">(</mo><msub><mi>m</mi><mn>0</mn></msub><mo>+</mo><mi mathvariant="normal">…</mi><mo>+</mo><msub><mi>m</mi><mi>k</mi></msub><mo stretchy="false">)</mo></mrow></mfrac></mrow></math></td><td>days</td></tr>
+          <tr><td>β</td><td>With Gaia data, the fraction of the G-band flux of the source that comes from the companion (<a href="#flux-priors">flux fractions</a>)</td><td></td></tr>
+        </table>
+      </section>
+
+      <section id="fix">
+        <h2>What the data fix</h2>
+        <h3 id="masses">Masses</h3>
+        <p>The data never weigh a body directly. They measure the size of an orbit and its period, and Kepler’s third law turns them into a mass. One question decides which masses come out, which motions the data see, that of the companions around the central body, that of the central body around the center of mass, or both.</p>
+        <table class="fixed">
+          <tr><th style="width:20%">The data…</th><th>For example</th><th>You give</th><th>The run</th></tr>
+          <tr><td><strong>weigh every mass</strong></td><td>both motions, relative data with absolute radial velocities or Gaia, once the relative orbit is known in au, from relative astrometry and the distance, or from relative radial velocities and the inclination</td><td>nothing but the <a href="#distance">distance</a> when the data need it (<a href="#imposes">what Prepare imposes</a>), or a mass measured elsewhere as a prior</td><td>fits each mass, from the ratio of the two orbits</td></tr>
+          <tr><td><strong>weigh the mass inside each orbit</strong></td><td>relative data only, the positions in mas, in au with the distance, or the relative radial velocities, which give it times <math><mrow><msup><mrow><mi>sin</mi></mrow><mn>3</mn></msup><mspace width="0.17em"/><mi>i</mi></mrow></math> until <em>i</em> is known</td><td>nothing but the <a href="#distance">distance</a> with relative astrometry alone. With one orbit, a prior on the masses bears on the total. With several, a prior on a mass hardly weighed fixes it</td><td>with one orbit, fits the total mass only. With several, fits every mass, each outer companion as the difference of two totals, loose for a light one far out, and <em>m</em><sub>0</sub> apart from <em>m</em><sub>1</sub> only through their pull on the outer positions</td></tr>
+          <tr><td><strong>weigh only the mass function</strong></td><td>the central body alone, absolute radial velocities or Gaia, which give <math displaystyle="true"><mfrac><msup><mi>m</mi><mn>3</mn></msup><mrow><mo stretchy="false">(</mo><msub><mi>m</mi><mn>0</mn></msub><mo>+</mo><mi>m</mi><msup><mo stretchy="false">)</mo><mn>2</mn></msup></mrow></mfrac></math> (times <math><mrow><msup><mrow><mi>sin</mi></mrow><mn>3</mn></msup><mspace width="0.17em"/><mi>i</mi></mrow></math> with velocities alone)</td><td>a prior on a mass, required, <em>m</em><sub>0</sub> from the spectrum most often</td><td>with Gaia, every mass. With velocities alone, <em>m</em> sin <em>i</em>, and <em>m</em> from the prior on <em>i</em></td></tr>
+        </table>
+        <details class="more">
+          <summary>Which mass needs a prior, and why</summary>
+        <p><strong>Why a prior is needed with the data of the central body alone.</strong> The mass function is one equation for two masses. Every pair (<em>m</em><sub>0</sub>, <em>m</em>) on its curve fits the data exactly as well, up to infinite masses. For Gaia BH3, whose mass function is 33.2 M<sub>sun</sub>, a star of 0.1, 0.76 or 10 M<sub>sun</sub> gives a companion of 33.4, 34.7 or 48.4 M<sub>sun</sub>. The data still say much, since the companion is at least 33 M<sub>sun</sub> whatever the star, but not where on the curve the system sits.</p>
+        <p>Without a prior, the L-M has no minimum to reach and the chains of the MCMC drift along the curve without converging. So Prepare and <code>oracle run</code> refuse such a run without a prior on a mass, most often that of the central body, known from its spectrum. Prepare says so above the parameter file, with the priors that would do, and the quick fit waits for one.</p>
+        <p><strong>Which mass.</strong> With Gaia, which sees the orbit of the central body on the sky and so its inclination, a prior on any one mass, or on the total mass, fixes all the others. The mass function then ties <em>m</em><sub>0</sub> and <em>m</em> without sin <em>i</em>, and with several companions each orbit ties its companion to the mass inside it. With radial velocities alone, the inclination stays free. A prior on <em>m</em><sub>0</sub> then gives <em>m</em> sin <em>i</em>, and <em>m</em> itself follows from the prior on <em>i</em> (isotropic orbits). A prior on a companion or on the total mass gives a run too, but the central mass then moves with <em>i</em> and is hardly learnt, so the usual choice there is <em>m</em><sub>0</sub>, known from the spectrum.</p>
+        <p><strong>Companions seen in relative data only.</strong> With one orbit, only the total mass <em>m</em><sub>0</sub> + <em>m</em><sub>1</sub> is fitted, so a prior on the masses bears on it (Prepare and <code>oracle run</code> refuse one on <em>m</em><sub>0</sub> or <em>m</em><sub>1</sub> alone). With several, the data still weigh the mass inside each orbit, so each outer companion as the difference of two of these totals, which is loose for a light companion far out, and <em>m</em><sub>0</sub> apart from <em>m</em><sub>1</sub> only through the pull of the companions on the central body, which moves the positions of the outer ones. No prior is needed, but some masses may be hardly weighed. The quick fit measures how well each one is, and Prepare warns of those known to worse than 50%. A prior on them, or data of the central body, fixes them.</p>
+        <p>On the example with two companions, relative astrometry alone gives <em>m</em><sub>1</sub> to ±49% and hardly weighs <em>m</em><sub>2</sub> (7.6&nbsp;M<sub>jup</sub> out of 1.05&nbsp;M<sub>sun</sub> inside its orbit), while the radial velocities of the central body bring both to a few percent.</p>
+        </details>
+        <h3 id="distance">Distance</h3>
+        <p>The distance turns the positions measured in mas into au, and through Kepler’s law into masses, which go as the cube of the distance. One question decides what <span class="oracle">Oracle</span> does with it, whether the data measure it.</p>
+        <table class="fixed">
+          <tr><th style="width:20%">The data…</th><th>For example</th><th>You give</th><th>The run</th></tr>
+          <tr><td><strong>measure it</strong></td><td>Gaia, or relative astrometry with relative radial velocities of the companion (the positions give <em>a</em> in mas, the velocities <em>a</em> sin <em>i</em> in au), or relative astrometry with a prior on a mass that fixes its scale (below)</td><td>nothing, or an outer measurement of it as a prior</td><td>fits the parallax, freely or with your prior</td></tr>
+          <tr><td><strong>need it without measuring it</strong></td><td>relative astrometry alone, or with absolute radial velocities, without such a prior on a mass (only the product of <em>a</em> and the parallax is seen)</td><td>its prior, fixed (a value) or normal (a value and its uncertainty), or a prior on a mass that fixes the scale</td><td>fixed, its uncertainty kept out of the masses, or following your prior, which the data do not change, its uncertainty passed on to the masses</td></tr>
+          <tr><td><strong>do not use it</strong></td><td>radial velocities only, which give the orbit in au directly</td><td>nothing, or a distance for the results</td><td>nothing, the distance only goes with the results</td></tr>
+        </table>
+        <details class="more">
+          <summary>Dynamical parallax, and giving the distance</summary>
+        <p><strong>A prior on a mass instead of the distance.</strong> Relative astrometry gives the orbit in mas and its period, so Kepler’s law ties the mass inside the orbit to the parallax,</p>
+        <div class="eq"><math display="block"><mrow><mi>M</mi><mo>=</mo><mfrac><mn>1</mn><msup><mi>P</mi><mn>2</mn></msup></mfrac><msup><mrow><mo fence="true" stretchy="true">(</mo><mfrac><msub><mi>a</mi><mi mathvariant="normal">mas</mi></msub><mi mathvariant="normal">ϖ</mi></mfrac><mo fence="true" stretchy="true">)</mo></mrow><mn>3</mn></msup></mrow></math></div>
+        <p>with <em>M</em> in M<sub>sun</sub>, <em>P</em> in years, and <em>a</em><sub>mas</sub> and ϖ in mas. A prior on that mass thus fixes the parallax, the dynamical parallax, three times more precisely than the mass,</p>
+        <div class="eq"><math display="block"><mrow><mi mathvariant="normal">ϖ</mi><mo>=</mo><mfrac><msub><mi>a</mi><mi mathvariant="normal">mas</mi></msub><mrow><mo stretchy="false">(</mo><mi>M</mi><msup><mi>P</mi><mn>2</mn></msup><msup><mo stretchy="false">)</mo><mrow><mn>1</mn><mo lspace="0" rspace="0">/</mo><mn>3</mn></mrow></msup></mrow></mfrac><mspace width="1em"/><mtext>and</mtext><mspace width="1em"/><mfrac><msub><mi mathvariant="normal">σ</mi><mi mathvariant="normal">ϖ</mi></msub><mi mathvariant="normal">ϖ</mi></mfrac><mo>=</mo><mfrac><mn>1</mn><mn>3</mn></mfrac><mfrac><msub><mi mathvariant="normal">σ</mi><mi>M</mi></msub><mi>M</mi></mfrac></mrow></math></div>
+        <p>so a total mass known to 3% gives the parallax to 1%. It holds the same information as a prior on the distance.</p>
+        <p>With relative astrometry alone, the prior must bear on a mass that the positions weigh, the total mass, or more generally one with the same coefficient for <em>m</em><sub>0</sub> and <em>m</em><sub>1</sub>. With radial velocities of the central body too, which weigh every mass up to the scale, a prior on any mass does, <em>m</em><sub>0</sub> most often. The parallax is then fitted, without a prior on it, from the parallax of <span class="ui">First guess</span>.</p>
+        <p><strong>In Prepare</strong>, the prior on the distance is in the <span class="ui">Priors</span> box, with those on the masses. When the data need one, an error above the parameter file says so, with the priors that would do (on the distance, or on a mass that fixes the scale). The <span class="ui">+</span> of the box adds a prior at any time, and <span class="ui">Distance</span> in its menu, beside the masses, makes it a prior on the distance (one at most).</p>
+        <p>When the data measure the distance, the parallax of <span class="ui">First guess</span>, filled by the quick fit, is only where the run starts. When they do not use it, the prior does not change the fit and gives the distance of the results. A prior added to Gaia must come from elsewhere (a cluster, another catalog), since a parallax of Gaia itself would count the same measurements twice.</p>
+        <p><strong>In the parameter file</strong>, the prior is a table of its own, in pc or mas.</p>
+        <pre class="file"><code>[priors.distance]
+law = "normal"              # or "fixed", with value = …
+mean = 30
+sigma = 0.3
+unit = "pc"</code></pre>
+        <p>When the data measure the distance, or a prior on a mass fixes it, <code>[system]</code> gives the parallax to start from, <code>parallax = 33.2  # mas</code>. Without astrometry, nothing is needed. The former key <code>[system] distance = { value = 30, unit = "pc", uncertainty = 0.3 }</code> is still read. A prior given where the data do not use the distance does not change the fit, and <code>log.txt</code> says so.</p>
+        </details>
+        <h3 id="imposes">Required priors</h3>
+        <p>Only what the run cannot do without, in three cases. Every other combination of data needs no prior.</p>
+        <table class="fixed">
+          <tr><th style="width:34%">The data</th><th style="width:36%">The prior needed</th><th>Why</th></tr>
+          <tr><td>absolute radial velocities, Gaia, or both, without relative data</td><td>one on a mass, <em>m</em><sub>0</sub> most often</td><td>they weigh only the <a href="#masses">mass function</a></td></tr>
+          <tr><td>relative astrometry without relative radial velocities nor Gaia, alone or with absolute radial velocities</td><td>one on the distance, or on a mass that fixes the scale, the total mass, or any mass with absolute radial velocities</td><td>they do not measure the <a href="#distance">distance</a></td></tr>
+          <tr><td>any data with Gaia</td><td>the flux fraction β<sub>1</sub> of companion 1, 0 for a dark one</td><td>Gaia sees the <a href="#flux-priors">photocenter</a></td></tr>
+        </table>
+        <p>Each is an error above the parameter file, which names the priors that would do, and goes away once one is given. The quick fit waits for it. The rest is warned of, not refused.</p>
+      </section>
+
+      <section id="conventions">
+        <h2>Conventions</h2>
+        <ul>
+          <li><strong>Axes.</strong> <em>x</em> points north, <em>y</em> toward increasing right ascension, and <em>z</em> toward the observer.</li>
+          <li><strong>Units.</strong> Dates in MJD (JD − 2400000.5), angles in degrees, distances in au, sky positions in mas, velocities in km/s, masses in M<sub>jup</sub> or M<sub>sun</sub> as chosen.</li>
+          <li><strong>Longitude of the node.</strong> Because <em>z</em> points toward the observer, Ω in <span class="oracle">Oracle</span> equals Ω of most catalogs (Gaia, radial-velocity orbits, orvara) plus 180°. Add 180° before comparing.</li>
+          <li><strong>Without radial velocities</strong>, (Ω, ω) and (Ω + 180°, ω + 180°) fit the astrometry equally well, and both solutions are kept. The choice is made for each orbit on its own, so with several orbits what joins two of them, like their mutual inclination, takes two values for the same sky (ΔΩ and ΔΩ + 180°). Analyze shows them both under <span class="ui">Branch</span> › <span class="ui">Both</span>.</li>
+        </ul>
+      </section>
+
+      <section id="priors">
+        <h2>Priors</h2>
+        <p>The prior is the knowledge of the system before the data. <span class="oracle">Oracle</span> sets it on the physical quantities, the elements of each orbit and the global parameters, and not on the parameters that the chains move in (<a href="#parametrisation">parametrization</a>). The Jacobian of the change of variables carries it from one to the other, so the prior is the same whatever the parametrization, and it is generally not uniform in the parameters sampled. It is the product of four factors, the default prior below, the priors you give on the masses and the distance, the prior of the unbound orbits, and the allowed ranges.</p>
+        <h3 id="default-prior">The default prior</h3>
+        <p>It says only what holds for any system, that the scale of an orbit is unknown by orders of magnitude, that its orientation is random, and that the system is seen at any moment of its orbit.</p>
+        <table>
+          <tr><th>Quantity</th><th>Prior</th><th>Meaning</th></tr>
+          <tr><td><em>a</em>, or <em>q</em> with universal variables</td><td>log-uniform, a density <math><mrow><mn>1</mn><mo lspace="0" rspace="0">/</mo><mi>a</mi></mrow></math></td><td>no preferred scale</td></tr>
+          <tr><td><em>P</em>, or <em>P<sub>q</sub></em> with universal variables (the period of a circular orbit of radius <em>q</em>)</td><td>log-uniform, a density <math><mrow><mn>1</mn><mo lspace="0" rspace="0">/</mo><mi>P</mi></mrow></math></td><td>no preferred time scale, so with <em>a</em> no preferred mass inside the orbit</td></tr>
+          <tr><td><em>e</em></td><td>uniform in its range</td><td></td></tr>
+          <tr><td><em>i</em></td><td>a density <math><mrow><mrow><mi>sin</mi><mspace width="0.17em"/></mrow><mi>i</mi></mrow></math></td><td>orbital planes oriented at random</td></tr>
+          <tr><td>Ω, ω</td><td>uniform</td><td></td></tr>
+          <tr><td><em>t</em><sub>p</sub></td><td>uniform mean anomaly, a density <math><mrow><mn>1</mn><mo lspace="0" rspace="0">/</mo><mi>P</mi></mrow></math> per day of <em>t</em><sub>p</sub> for a bound orbit</td><td>the system seen at any moment of its orbit, more often near the apoastron where it moves slowly (Kepler’s second law)</td></tr>
+          <tr><td><em>m</em><sub>0</sub>, when the masses are fitted apart</td><td>log-uniform</td><td>the masses of the companions follow from their orbits</td></tr>
+          <tr><td>Offset of the radial velocities</td><td>uniform</td><td></td></tr>
+          <tr><td>Jitter <em>σ</em><sub>jit</sub></td><td>a density <math displaystyle="true"><mfrac><mn>1</mn><mrow><msub><mi>σ</mi><mi mathvariant="normal">jit</mi></msub><mo>+</mo><msub><mi>σ</mi><mn>0</mn></msub></mrow></mfrac></math>, <em>σ</em><sub>0</sub> = 0.1&nbsp;km/s for radial velocities, 0.01&nbsp;mas for Gaia</td><td>log-uniform above <em>σ</em><sub>0</sub>, flat below, so that no jitter at all stays possible</td></tr>
+          <tr><td>Position, proper motion, and parallax of Gaia</td><td>uniform</td><td>the values of the catalog only start the fit</td></tr>
+        </table>
+        <p>An unbound orbit (<em>e</em> ≥ 1, universal variables) has no period. Its phase takes the density <math><mrow><mn>1</mn><mo lspace="0" rspace="0">/</mo><msub><mi>P</mi><mi>q</mi></msub></mrow></math> per day of <em>t</em><sub>p</sub>, times the weight of a passing star (<a href="#bound">bound or unbound</a>).</p>
+        <h3 id="mass-priors">Priors on the masses</h3>
+        <p>A prior bears on a mass or on a sum of masses (its coefficients, the central body first, so <code>1 0</code> for <em>m</em><sub>0</sub>, <code>1 1</code> for <em>m</em><sub>0</sub> + <em>m</em><sub>1</sub>). Its law is one of these.</p>
+        <ul>
+          <li><strong>Normal</strong>, a mean and a standard deviation, for a mass measured otherwise.</li>
+          <li><strong>Log-normal</strong>, the same in logarithm, for a relative uncertainty.</li>
+          <li><strong>Uniform</strong>, a lower and an upper bound, flat between them and excluded outside. This is an allowed range for a mass, as for <em>a</em>, <em>e</em> and <em>P</em>.</li>
+          <li><strong>Fixed</strong>, one value (a normal law of relative width 10<sup>−6</sup>).</li>
+        </ul>
+        <details class="more">
+          <summary>A range of mass and the ranges of a and P</summary>
+        <p>Kepler’s law ties the mass inside an orbit to <em>a</em> and <em>P</em>, so the ranges of <em>a</em> and <em>P</em> already bound that total mass, but very loosely (the default ranges allow masses from far below a planet to far above a galaxy). A uniform prior on the total mass is thus not redundant, it cuts the plane (<em>a</em>, <em>P</em>) along Kepler’s law. A range on one mass, such as <em>m</em><sub>0</sub>, is new information altogether, since Kepler’s law says nothing of how the total splits.</p>
+        </details>
+        <p>The prior on the distance, given or fitted, is described in <a href="#distance">what fixes the distance</a>.</p>
+        <h3 id="flux-priors">Flux fractions</h3>
+        <p>Gaia sees one point of light for the central body and the companions too close to it to be separated, the photocenter. Seen from the central body, it is moved toward each of these companions by β times its position, where β is the part of the G-band light of the whole source that comes from that companion.</p>
+        <ul>
+          <li>A dark companion, or one that Gaia sees as another source, has β = 0.</li>
+          <li>With Gaia data, β<sub>1</sub> is needed, 0 included. The β of the other companions are 0 unless given. Several companions may share the light, as long as their β add up to less than 1.</li>
+          <li>β is fixed, or fitted with a normal prior when it is known within an uncertainty, as from photometry. The prior is cut at 0 and where the β add up to 1. Use a value in the G band. A colder companion is brighter in the infrared, so its β is larger there than in G.</li>
+        </ul>
+        <p>With one companion, Gaia measures about <em>m</em>/(<em>m</em><sub>0</sub> + <em>m</em>) − β, so an error on β goes straight into the mass fraction. A fitted β carries its uncertainty into the masses, unless other data weigh the mass ratio. The chains move in that difference rather than in β, so that they do not have to crawl along the ridge where β and the mass fraction change together, and the results give β. When Gaia alone draws the orbit, two masses fit equally well, one on each side of that difference. The quick fit shows both, first the one where the companion is heavier than its light.</p>
+        <details class="more">
+          <summary>In the parameter file</summary>
+        <pre class="file"><code>[[priors.flux]]
+source = 0
+body = 1
+law = "fixed"
+value = 0.16</code></pre>
+        <p><code>source</code> is the index of the Gaia measurements (0, the central body, the only one read for now), <code>body</code> the companion. A fitted β takes <code>law = "normal"</code> with <code>mean</code> and <code>sigma</code> in place of <code>value</code>. The former form, <code>beta</code> in each orbit, is still read.</p>
+        </details>
+        <h3 id="bound">Bound or unbound</h3>
+        <p>With universal variables an orbit may be unbound (<em>e</em> ≥ 1) as well as bound, within the range of <em>e</em> of the run. Positions on a short arc give the position and the motion on the sky, not the depth or the velocity along the line of sight, so they often fit bound and unbound orbits equally well. Where the data do not decide, the posterior follows the prior, so the prior of an unbound orbit has to say how likely one is.</p>
+        <details class="more">
+          <summary>The prior of unbound orbits</summary>
+        <p><strong>The prior.</strong> For a bound orbit, the phase is a uniform mean anomaly, a density <math displaystyle="true"><mfrac><mrow><mo stretchy="false">(</mo><mn>1</mn><mo>−</mo><mi>e</mi><msup><mo stretchy="false">)</mo><mrow><mn>3</mn><mo lspace="0" rspace="0">/</mo><mn>2</mn></mrow></msup></mrow><msub><mi>P</mi><mi>q</mi></msub></mfrac></math> per day of <em>t</em><sub>p</sub>, which vanishes at <em>e</em> = 1. An unbound companion is a star passing by, and its prior is weighted by how rare such an encounter is and by how fast the stars around move,</p>
+        <div class="eq"><math display="block"><mrow><mfrac><mrow><mi>ε</mi><mspace width="0.17em"/><mo stretchy="false">(</mo><mi>e</mi><mo>−</mo><mn>1</mn><msup><mo stretchy="false">)</mo><mrow><mn>3</mn><mo lspace="0" rspace="0">/</mo><mn>2</mn></mrow></msup></mrow><msub><mi>P</mi><mi>q</mi></msub></mfrac><mspace width="0.17em"/><mrow><mi>exp</mi></mrow><mrow><mo fence="true" stretchy="true">(</mo><mo>−</mo><mfrac><msubsup><mi>v</mi><mi mathvariant="normal">∞</mi><mn>2</mn></msubsup><mrow><mn>2</mn><msup><mi>σ</mi><mn>2</mn></msup></mrow></mfrac><mo fence="true" stretchy="true">)</mo></mrow><mo>,</mo><mspace width="1em"/><mtext>with</mtext><mspace width="1em"/><msubsup><mi>v</mi><mi mathvariant="normal">∞</mi><mn>2</mn></msubsup><mo>=</mo><mfrac><mrow><mi>G</mi><mi>M</mi><mo stretchy="false">(</mo><mi>e</mi><mo>−</mo><mn>1</mn><mo stretchy="false">)</mo></mrow><mi>q</mi></mfrac><mo>,</mo></mrow></math></div>
+        <p>where <em>v</em><sub>∞</sub> is the velocity at infinity, <em>M</em> the mass inside the orbit, <em>σ</em> the velocity dispersion of the stars around the system (their relative velocities following a Maxwell law) and <em>ε</em> the chance that an encounter is under way at the time of the data, compared with a bound companion. The prior vanishes at <em>e</em> = 1 on both sides, so the distribution of <em>e</em> goes down continuously through 1 when the data leave it open, instead of filling the range above 1. Everything else is unchanged, log-uniform in <em>q</em> and <em>P<sub>q</sub></em>, uniform in <em>e</em>, isotropic in orientation.</p>
+        <p><strong>The values.</strong> By default <em>σ</em> = 2&nbsp;km/s, that of a young association such as Taurus, where the stars move at 1 to 4&nbsp;km/s relative to one another (<a href="https://ui.adsabs.harvard.edu/abs/2019A%26A...630A.137G">Galli et al. 2019</a>, <a href="https://ui.adsabs.harvard.edu/abs/2021ApJ...917...23K">Kerr et al. 2021</a>). The real rate is far smaller than its default of 1, since a star is caught in an encounter some 10<sup>−4</sup> to 10<sup>−5</sup> of the time there (from the rate of <a href="https://ui.adsabs.harvard.edu/abs/2024A%26A...691A..43W">Winter et al. 2024</a>).</p>
+        <p><strong>Why ε is 1 by default.</strong> At the real rate, the unbound orbits vanish from the posterior even when the data allow them as well as the bound ones, and a run says nothing of them. With <em>ε</em> = 1 they show, with the right shape. Within each side, bound or unbound, the distributions do not depend on <em>ε</em>, since it is the same factor for every unbound orbit. Only the shares do. The share of the unbound orbits is that of a rate of 1, and their odds against the bound ones scale with <em>ε</em>. For a share at the real rate, multiply these odds by it, or run again with <code>rate</code> set to it.</p>
+        <p><strong>When they matter.</strong> Rarely. When the projected velocity exceeds the escape velocity at the projected separation, no bound orbit fits and the result is unbound whatever they are (<a href="https://ui.adsabs.harvard.edu/abs/2015MNRAS.448.3679P">Pearce et al. 2015</a>). When radial velocities or a long arc require a bound orbit, they do not count either. They decide only when the data cannot tell, and then a real rate gives a bound orbit. Under the quick fit, Prepare compares the speed of the companion with the escape speed at its projected separation and says what the best bound and unbound orbits need.</p>
+        <p>At a real rate of 10<sup>−4</sup>, the data must favor the unbound orbits by a factor of 10<sup>4</sup> or more, a χ² lower by about 18, and a fast passage (<em>v</em><sub>∞</sub> well above <em>σ</em>) even more. A real fast flyby seen on a short arc is thus called bound. Even with <em>ε</em> = 1, the factor in <em>σ</em> keeps a fast passage rare. To test that hypothesis, run again with <em>σ</em> = 0, the former prior without the weight, and compare. In the field, where stars move at tens of km/s, give a larger <em>σ</em>.</p>
+        </details>
+        <p><strong>In Prepare</strong>, the rate and the velocity dispersion have a box of their own, <span class="ui">Unbound orbits</span>, after the allowed ranges, shown with universal variables when the range of <em>e</em> reaches 1. In the parameter file, they are a table of their own, <code>[priors.unbound]</code> with <code>rate = 1</code> and <code>dispersion = 2  # km/s</code>, where <code>dispersion = 0</code> leaves the unbound orbits without the weight. For a system known to be bound, a range of <em>e</em> below 1 leaves out the unbound orbits altogether.</p>
+
+        <h3 id="ranges">Allowed ranges</h3>
+        <p>The allowed ranges are the last factor of the prior, strict bounds, the same for every orbit. An orbit outside one of them is never kept, so a range too narrow cuts the solution without warning in the results.</p>
+        <ul>
+          <li><strong><em>P</em> and <em>a</em> both apply</strong>, and since they are tied by the masses, the narrower of the two decides. By default <em>P</em> goes from 1&nbsp;day to 10<sup>7</sup> days, wide enough never to cut, so that only the range of <em>a</em> matters (0.01 to 10&#8239;000&nbsp;au).</li>
+          <li><strong>With universal variables</strong>, the ranges bear on <em>q</em> and <em>e</em> only, and <em>e</em> goes up to 0.99 by default. Above 1, the run and the quick fit look for unbound orbits too.</li>
+          <li><strong>The quick fit of <a href="../prepare.html">Prepare</a> checks them.</strong> When it finds an orbit near a bound, Prepare warns that the range may cut the solution.</li>
+        </ul>
+      </section>
+
+      <section id="parametrisation">
+        <h2>Parametrization</h2>
+        <p>With universal variables, the chains of the MCMC do not move in the elements themselves (<em>a</em>, <em>e</em>, <em>i</em>, …) but in seven parameters per orbit, built so that the posterior looks as much as possible like a Gaussian in them. The sampler of <span class="oracle">Oracle</span> moves well along straight correlations and badly along curved ones, so the parameters are the quantities that the data measure, and an angle that the data cannot fix is carried by a radius that vanishes where the angle is undefined (at the center of a disk, where it costs nothing).</p>
+        <p>Each orbit gets its own parametrization, chosen from the data and the quick fit. The choice changes how fast the chains converge, never the result. The prior is set once in the elements and the Jacobian of each change of variables is included, so every parametrization samples the same posterior, and the results are always written in elements.</p>
+        <p><strong>In <a href="../prepare.html">Prepare</a></strong>, the <span class="ui">Parametrization</span> box gives each orbit its angles, its <a href="#ptyp-rule">scale</a>, and its direction, in lapis as the quick fit chooses them, until a choice by hand. <span class="ui">Automatic</span> angles leave the orbit to the run, which chooses it at the start of the MCMC, as without a quick fit. <span class="ui">Retrograde</span> is the mirror image, marked by a prime. The scale and the direction belong to the polar angles only, and the direction not to SEP. <span class="ui">Former</span> is the <a href="#ptyp-0">former parametrization</a>, for comparisons.</p>
+        <details class="more">
+          <summary>In the parameter file, and in Follow</summary>
+        <p><strong>In the parameter file</strong>, the choice is a list of names in <code>[fit]</code>, one per orbit from the innermost out. Its key has the British spelling.</p>
+        <pre class="file"><code>parametrisation = ["SD′", "Cart-g"]</code></pre>
+        <ul>
+          <li><code>"automatic"</code>, for an orbit or for all (as in files written by hand), leaves the choice to the run. It takes the same tree, with one difference. Without the quick fit, an orbit counts as determined when its relative astrometry spans at least 0.99 of its period, so the two may differ (both sample the same posterior).</li>
+          <li><code>"former"</code> puts every orbit in the former parametrization.</li>
+          <li>Unknown names are refused, and an orbit unbound at the start keeps the former parametrization instead of a polar one, with a warning.</li>
+        </ul>
+        <p><a href="../follow.html">Follow</a> shows the parametrization of each orbit of a run, and <code>log.txt</code> gives it at the start of the MCMC. With elliptic elements there is no choice, every orbit is sampled in the parameters of <a href="#ptyp-10">SD</a> without radial velocities and of <a href="#ptyp-20">SN</a> with them.</p>
+        </details>
+        <details class="more" id="ptyp-rule">
+          <summary>How the parametrization is chosen</summary>
+        <p>An orbit is <strong>resolved</strong> when the position of its companion relative to the central body is measured (relative astrometry). It is <strong>determined</strong> when the quick fit weighs its period to better than 3%, from the curvature of the χ² at its best orbit (<a href="preparing.html#weigh">what the data weigh</a>), else it is seen on a <strong>partial arc</strong>, as is any orbit unbound at the start.</p>
+        <p>How much of the period the data span is not enough, since their precision and the part of the orbit they see count as much. An arc around the periastron can fix the orbit from a third of the period, one around the apoastron not before the whole period.</p>
+        <p>An orbit is <strong>seen by radial velocities</strong> with velocities of the central body, or relative velocities of its companion or of an outer one.</p>
+        <p>The name of a parametrization is its angles, then its scale, as in SN-EA. Each comes from its own tree.</p>
+        <div class="ptree">
+          <div>
+            <p class="ptree-title">Angles</p>
+            <ul>
+              <li><span class="q">Is the orbit resolved?</span>
+                <ul>
+                  <li>Yes, determined <span class="leaf"><a href="#ptyp-10">SD</a> without radial velocities, <a href="#ptyp-20">SN</a> with them</span></li>
+                  <li>Yes, on a partial arc
+                    <ul>
+                      <li>the only one <span class="leaf"><a href="#ptyp-50">Cart-g</a></span></li>
+                      <li>with others <span class="leaf"><a href="#ptyp-40">Cart-σ</a> for each, a long run</span></li>
+                    </ul></li>
+                  <li>No, seen by astrometry, Gaia, or its reflex in the positions of an outer companion <span class="leaf"><a href="#ptyp-10">SD</a> or <a href="#ptyp-20">SN</a>, as above</span></li>
+                  <li>No, seen by radial velocities only <span class="leaf"><a href="#ptyp-31">SEP</a></span></li>
+                </ul></li>
+            </ul>
+          </div>
+          <div>
+            <p class="ptree-title">Scale, except Cart</p>
+            <ul>
+              <li><span class="q">Has the orbit data of its own, the positions or relative velocities of its companion?</span>
+                <ul>
+                  <li>Yes <span class="leaf">ln <em>a</em>, no suffix</span>
+                    <ul>
+                      <li>except relative velocities with no astrometry <span class="leaf">ln(<em>a</em> sin <em>i</em>), <a href="#ptyp-32">-ER</a></span></li>
+                    </ul></li>
+                  <li>No, seen through the motion of the central body <span class="leaf">ln(<math><msub><mi>a</mi><mi mathvariant="normal">⋆</mi></msub></math> sin <em>i</em>), <a href="#ptyp-11">-EA</a></span></li>
+                </ul></li>
+            </ul>
+          </div>
+        </div>
+        <ul>
+          <li><strong>A retrograde orbit</strong> (<em>i</em> &gt; 90° at the start) takes the same parametrization on its mirror image, marked by a prime (<a href="#ptyp-110">SD′</a>, <a href="#ptyp-120">SN′</a>, <a href="#ptyp-111">SD′-EA</a>, <a href="#ptyp-121">SN′-EA</a>). Not for the Cartesian ones, which have no angles, nor for SEP, since radial velocities alone do not tell a prograde orbit from a retrograde one.</li>
+          <li><strong>Warnings, not refusals.</strong> The run goes on and <code>log.txt</code> warns for an orbit seen face-on (<em>i</em> &lt; 5° or &gt; 175°) on a partial arc, for an orbit seen by Gaia alone with a flux fraction β close to its mass fraction (a second solution of the same χ²), for several resolved orbits on partial arcs, and for an orbit not resolved and unbound at the start, which keeps the <a href="#ptyp-0">former parametrization</a>.</li>
+          <li><strong>Common to all.</strong> The mass of the central body is one more parameter, ln <em>m</em><sub>0</sub>, with the jitters. The parameters on which the model depends linearly (<em>V</em><sub>0</sub> of the radial velocities, and with Gaia the offsets Δα*, Δδ, the proper motion, and the parallax) are not sampled but integrated exactly at each step, then drawn for each orbit kept.</li>
+        </ul>
+        </details>
+        <details class="more" id="ptyp-list">
+          <summary>The parametrizations one by one</summary>
+        <p>The polar parametrizations are named after their angles, then their scale. Their notations are</p>
+        <div class="eq"><math display="block"><mrow><mi>s</mi><mo>=</mo><mfrac><mi>e</mi><msqrt><mrow><mn>1</mn><mo>−</mo><msup><mi>e</mi><mn>2</mn></msup></mrow></msqrt></mfrac><mo>,</mo><mspace width="1em"/><mi>t</mi><mo>=</mo><mo stretchy="false">(</mo><mn>1</mn><mo>−</mo><msup><mi>e</mi><mn>2</mn></msup><msup><mo stretchy="false">)</mo><mrow><mn>1</mn><mo lspace="0" rspace="0">/</mo><mn>4</mn></mrow></msup><mspace width="0.17em"/><mrow><mi>sin</mi><mspace width="0.17em"/></mrow><mfrac><mi>i</mi><mn>2</mn></mfrac><mo>,</mo><mspace width="1em"/><mi>t</mi><mo>′</mo><mo>=</mo><mo stretchy="false">(</mo><mn>1</mn><mo>−</mo><msup><mi>e</mi><mn>2</mn></msup><msup><mo stretchy="false">)</mo><mrow><mn>1</mn><mo lspace="0" rspace="0">/</mo><mn>4</mn></mrow></msup><mspace width="0.17em"/><mrow><mi>cos</mi><mspace width="0.17em"/></mrow><mfrac><mi>i</mi><mn>2</mn></mfrac><mo>,</mo></mrow></math></div>
+        <div class="eq"><math display="block"><mrow><mi mathvariant="normal">λ</mi><mo>=</mo><mi>M</mi><mo>+</mo><mi mathvariant="normal">ω</mi><mo>+</mo><mi mathvariant="normal">Ω</mi><mo>,</mo><mspace width="1em"/><msub><mi>a</mi><mi mathvariant="normal">⋆</mi></msub><mo>=</mo><mfrac><msub><mi>m</mi><mi>k</mi></msub><mrow><msub><mi>m</mi><mn>0</mn></msub><mo>+</mo><mi mathvariant="normal">…</mi><mo>+</mo><msub><mi>m</mi><mi>k</mi></msub></mrow></mfrac><mspace width="0.17em"/><mi>a</mi><mo>.</mo></mrow></math></div>
+        <p>The first three vanish when <em>e</em> → 0, <em>i</em> → 0, and <em>i</em> → 180°. λ is the mean longitude at the reference epoch <em>T</em><sub>0</sub>, and <math><msub><mi>a</mi><mi mathvariant="normal">⋆</mi></msub></math> the semi-major axis of the reflex motion. A pair <math><mrow><mi>x</mi><mspace width="0.17em"/><mo stretchy="false">(</mo><mrow><mi>cos</mi></mrow><mo>,</mo><mrow><mi>sin</mi></mrow><mo stretchy="false">)</mo><mspace width="0.17em"/><mi mathvariant="normal">θ</mi></mrow></math> stands for <math><mrow><mo stretchy="false">(</mo><mi>x</mi><mrow><mspace width="0.17em"/><mi>cos</mi><mspace width="0.17em"/></mrow><mi mathvariant="normal">θ</mi><mo>,</mo><mi>x</mi><mrow><mspace width="0.17em"/><mi>sin</mi><mspace width="0.17em"/></mrow><mi mathvariant="normal">θ</mi><mo stretchy="false">)</mo></mrow></math>. They hold bound orbits only (<em>e</em> &lt; 1), whereas the Cartesian ones cross <em>e</em> = 1 freely.</p>
+        <div class="ptyp">
+        <h4 id="ptyp-10">SD <span class="muted">type 10</span></h4>
+        <p>Resolved, determined, without radial velocities. The sum and difference of the angles do not change under the flip (ω, Ω) → (ω + 180°, Ω + 180°) that astrometry cannot tell, so both solutions fall on the same point.</p>
+        <table>
+          <tr><th>Parameters</th><th>Quantity</th></tr>
+          <tr><td><math><msub><mi>p</mi><mn>1</mn></msub></math></td><td><math displaystyle="true"><mrow><mrow><mi>ln</mi><mspace width="0.17em"/></mrow><mi>a</mi></mrow></math></td></tr>
+          <tr><td><math><mrow><msub><mi>p</mi><mn>2</mn></msub><mo>,</mo><msub><mi>p</mi><mn>3</mn></msub></mrow></math></td><td><math displaystyle="true"><mrow><mi>s</mi><mspace width="0.17em"/><mo stretchy="false">(</mo><mrow><mi>cos</mi></mrow><mo>,</mo><mrow><mi>sin</mi></mrow><mo stretchy="false">)</mo><mspace width="0.17em"/><mo stretchy="false">(</mo><mi mathvariant="normal">ω</mi><mo>+</mo><mi mathvariant="normal">Ω</mi><mo stretchy="false">)</mo></mrow></math></td></tr>
+          <tr><td><math><mrow><msub><mi>p</mi><mn>4</mn></msub><mo>,</mo><msub><mi>p</mi><mn>5</mn></msub></mrow></math></td><td><math displaystyle="true"><mrow><mi>t</mi><mspace width="0.17em"/><mo stretchy="false">(</mo><mrow><mi>cos</mi></mrow><mo>,</mo><mrow><mi>sin</mi></mrow><mo stretchy="false">)</mo><mspace width="0.17em"/><mo stretchy="false">(</mo><mi mathvariant="normal">ω</mi><mo>−</mo><mi mathvariant="normal">Ω</mi><mo stretchy="false">)</mo></mrow></math></td></tr>
+          <tr><td><math><mrow><msub><mi>p</mi><mn>6</mn></msub><mo>,</mo><msub><mi>p</mi><mn>7</mn></msub></mrow></math></td><td><math displaystyle="true"><mrow><mfrac><mn>1</mn><mi>P</mi></mfrac><mspace width="0.17em"/><mspace width="0.17em"/><mo stretchy="false">(</mo><mrow><mi>cos</mi></mrow><mo>,</mo><mrow><mi>sin</mi></mrow><mo stretchy="false">)</mo><mspace width="0.17em"/><mi mathvariant="normal">λ</mi></mrow></math></td></tr>
+        </table>
+        <h4 id="ptyp-20">SN <span class="muted">type 20</span></h4>
+        <p>Resolved, determined, with radial velocities. The velocities give the sign of <em>z</em> and so tell the two solutions apart, so Ω stands alone.</p>
+        <table>
+          <tr><th>Parameters</th><th>Quantity</th></tr>
+          <tr><td><math><msub><mi>p</mi><mn>1</mn></msub></math></td><td><math displaystyle="true"><mrow><mrow><mi>ln</mi><mspace width="0.17em"/></mrow><mi>a</mi></mrow></math></td></tr>
+          <tr><td><math><mrow><msub><mi>p</mi><mn>2</mn></msub><mo>,</mo><msub><mi>p</mi><mn>3</mn></msub></mrow></math></td><td><math displaystyle="true"><mrow><mi>s</mi><mspace width="0.17em"/><mo stretchy="false">(</mo><mrow><mi>cos</mi></mrow><mo>,</mo><mrow><mi>sin</mi></mrow><mo stretchy="false">)</mo><mspace width="0.17em"/><mo stretchy="false">(</mo><mi mathvariant="normal">ω</mi><mo>+</mo><mi mathvariant="normal">Ω</mi><mo stretchy="false">)</mo></mrow></math></td></tr>
+          <tr><td><math><mrow><msub><mi>p</mi><mn>4</mn></msub><mo>,</mo><msub><mi>p</mi><mn>5</mn></msub></mrow></math></td><td><math displaystyle="true"><mrow><mi>t</mi><mspace width="0.17em"/><mo stretchy="false">(</mo><mrow><mi>cos</mi></mrow><mo>,</mo><mrow><mi>sin</mi></mrow><mo stretchy="false">)</mo><mspace width="0.17em"/><mi mathvariant="normal">Ω</mi></mrow></math></td></tr>
+          <tr><td><math><mrow><msub><mi>p</mi><mn>6</mn></msub><mo>,</mo><msub><mi>p</mi><mn>7</mn></msub></mrow></math></td><td><math displaystyle="true"><mrow><mfrac><mn>1</mn><mi>P</mi></mfrac><mspace width="0.17em"/><mspace width="0.17em"/><mo stretchy="false">(</mo><mrow><mi>cos</mi></mrow><mo>,</mo><mrow><mi>sin</mi></mrow><mo stretchy="false">)</mo><mspace width="0.17em"/><mi mathvariant="normal">λ</mi></mrow></math></td></tr>
+        </table>
+        <h4 id="ptyp-11">SD-EA <span class="muted">type 11</span></h4>
+        <p>Not resolved, seen by Gaia without radial velocities, or only in the astrometry of an outer companion. The data see the reflex motion of the central body, whose size is <math><msub><mi>a</mi><mi mathvariant="normal">⋆</mi></msub></math> sin <em>i</em>, not <em>a</em> nor the masses apart.</p>
+        <table>
+          <tr><th>Parameters</th><th>Quantity</th></tr>
+          <tr><td><math><msub><mi>p</mi><mn>1</mn></msub></math></td><td><math displaystyle="true"><mrow><mrow><mi>ln</mi></mrow><mrow><mo fence="true" stretchy="true">(</mo><msub><mi>a</mi><mi mathvariant="normal">⋆</mi></msub><mrow><mspace width="0.17em"/><mi>sin</mi><mspace width="0.17em"/></mrow><mi>i</mi><mo fence="true" stretchy="true">)</mo></mrow></mrow></math></td></tr>
+          <tr><td><math><mrow><msub><mi>p</mi><mn>2</mn></msub><mo>,</mo><msub><mi>p</mi><mn>3</mn></msub></mrow></math></td><td><math displaystyle="true"><mrow><mi>s</mi><mspace width="0.17em"/><mo stretchy="false">(</mo><mrow><mi>cos</mi></mrow><mo>,</mo><mrow><mi>sin</mi></mrow><mo stretchy="false">)</mo><mspace width="0.17em"/><mo stretchy="false">(</mo><mi mathvariant="normal">ω</mi><mo>+</mo><mi mathvariant="normal">Ω</mi><mo stretchy="false">)</mo></mrow></math></td></tr>
+          <tr><td><math><mrow><msub><mi>p</mi><mn>4</mn></msub><mo>,</mo><msub><mi>p</mi><mn>5</mn></msub></mrow></math></td><td><math displaystyle="true"><mrow><mi>t</mi><mspace width="0.17em"/><mo stretchy="false">(</mo><mrow><mi>cos</mi></mrow><mo>,</mo><mrow><mi>sin</mi></mrow><mo stretchy="false">)</mo><mspace width="0.17em"/><mo stretchy="false">(</mo><mi mathvariant="normal">ω</mi><mo>−</mo><mi mathvariant="normal">Ω</mi><mo stretchy="false">)</mo></mrow></math></td></tr>
+          <tr><td><math><mrow><msub><mi>p</mi><mn>6</mn></msub><mo>,</mo><msub><mi>p</mi><mn>7</mn></msub></mrow></math></td><td><math displaystyle="true"><mrow><mfrac><mn>1</mn><mi>P</mi></mfrac><mspace width="0.17em"/><mspace width="0.17em"/><mo stretchy="false">(</mo><mrow><mi>cos</mi></mrow><mo>,</mo><mrow><mi>sin</mi></mrow><mo stretchy="false">)</mo><mspace width="0.17em"/><mi mathvariant="normal">λ</mi></mrow></math></td></tr>
+        </table>
+        <h4 id="ptyp-21">SN-EA <span class="muted">type 21</span></h4>
+        <p>Not resolved, seen by Gaia and by radial velocities.</p>
+        <table>
+          <tr><th>Parameters</th><th>Quantity</th></tr>
+          <tr><td><math><msub><mi>p</mi><mn>1</mn></msub></math></td><td><math displaystyle="true"><mrow><mrow><mi>ln</mi></mrow><mrow><mo fence="true" stretchy="true">(</mo><msub><mi>a</mi><mi mathvariant="normal">⋆</mi></msub><mrow><mspace width="0.17em"/><mi>sin</mi><mspace width="0.17em"/></mrow><mi>i</mi><mo fence="true" stretchy="true">)</mo></mrow></mrow></math></td></tr>
+          <tr><td><math><mrow><msub><mi>p</mi><mn>2</mn></msub><mo>,</mo><msub><mi>p</mi><mn>3</mn></msub></mrow></math></td><td><math displaystyle="true"><mrow><mi>s</mi><mspace width="0.17em"/><mo stretchy="false">(</mo><mrow><mi>cos</mi></mrow><mo>,</mo><mrow><mi>sin</mi></mrow><mo stretchy="false">)</mo><mspace width="0.17em"/><mo stretchy="false">(</mo><mi mathvariant="normal">ω</mi><mo>+</mo><mi mathvariant="normal">Ω</mi><mo stretchy="false">)</mo></mrow></math></td></tr>
+          <tr><td><math><mrow><msub><mi>p</mi><mn>4</mn></msub><mo>,</mo><msub><mi>p</mi><mn>5</mn></msub></mrow></math></td><td><math displaystyle="true"><mrow><mi>t</mi><mspace width="0.17em"/><mo stretchy="false">(</mo><mrow><mi>cos</mi></mrow><mo>,</mo><mrow><mi>sin</mi></mrow><mo stretchy="false">)</mo><mspace width="0.17em"/><mi mathvariant="normal">Ω</mi></mrow></math></td></tr>
+          <tr><td><math><mrow><msub><mi>p</mi><mn>6</mn></msub><mo>,</mo><msub><mi>p</mi><mn>7</mn></msub></mrow></math></td><td><math displaystyle="true"><mrow><mfrac><mn>1</mn><mi>P</mi></mfrac><mspace width="0.17em"/><mspace width="0.17em"/><mo stretchy="false">(</mo><mrow><mi>cos</mi></mrow><mo>,</mo><mrow><mi>sin</mi></mrow><mo stretchy="false">)</mo><mspace width="0.17em"/><mi mathvariant="normal">λ</mi></mrow></math></td></tr>
+        </table>
+        <h4 id="ptyp-31">SEP-EA <span class="muted">type 31</span></h4>
+        <p>Not resolved, no Gaia, seen by the velocities of the central body. They measure <math><msub><mi>a</mi><mi mathvariant="normal">⋆</mi></msub></math> sin <em>i</em> but neither <em>i</em> nor Ω, so the angles are kept separate and Ω turns freely without moving what is measured.</p>
+        <table>
+          <tr><th>Parameters</th><th>Quantity</th></tr>
+          <tr><td><math><msub><mi>p</mi><mn>1</mn></msub></math></td><td><math displaystyle="true"><mrow><mrow><mi>ln</mi></mrow><mrow><mo fence="true" stretchy="true">(</mo><msub><mi>a</mi><mi mathvariant="normal">⋆</mi></msub><mrow><mspace width="0.17em"/><mi>sin</mi><mspace width="0.17em"/></mrow><mi>i</mi><mo fence="true" stretchy="true">)</mo></mrow></mrow></math></td></tr>
+          <tr><td><math><mrow><msub><mi>p</mi><mn>2</mn></msub><mo>,</mo><msub><mi>p</mi><mn>3</mn></msub></mrow></math></td><td><math displaystyle="true"><mrow><mi>s</mi><mspace width="0.17em"/><mo stretchy="false">(</mo><mrow><mi>cos</mi></mrow><mo>,</mo><mrow><mi>sin</mi></mrow><mo stretchy="false">)</mo><mspace width="0.17em"/><mi mathvariant="normal">ω</mi></mrow></math></td></tr>
+          <tr><td><math><mrow><msub><mi>p</mi><mn>4</mn></msub><mo>,</mo><msub><mi>p</mi><mn>5</mn></msub></mrow></math></td><td><math displaystyle="true"><mrow><mi>t</mi><mspace width="0.17em"/><mo stretchy="false">(</mo><mrow><mi>cos</mi></mrow><mo>,</mo><mrow><mi>sin</mi></mrow><mo stretchy="false">)</mo><mspace width="0.17em"/><mi mathvariant="normal">Ω</mi></mrow></math></td></tr>
+          <tr><td><math><mrow><msub><mi>p</mi><mn>6</mn></msub><mo>,</mo><msub><mi>p</mi><mn>7</mn></msub></mrow></math></td><td><math displaystyle="true"><mrow><mfrac><mn>1</mn><mi>P</mi></mfrac><mspace width="0.17em"/><mspace width="0.17em"/><mo stretchy="false">(</mo><mrow><mi>cos</mi></mrow><mo>,</mo><mrow><mi>sin</mi></mrow><mo stretchy="false">)</mo><mspace width="0.17em"/><mo stretchy="false">(</mo><mi mathvariant="normal">λ</mi><mo>−</mo><mi mathvariant="normal">Ω</mi><mo stretchy="false">)</mo></mrow></math></td></tr>
+        </table>
+        <h4 id="ptyp-32">SEP-ER <span class="muted">type 32</span></h4>
+        <p>Not resolved, no Gaia, seen only by its own relative radial velocities, which measure <em>a</em> sin <em>i</em>.</p>
+        <table>
+          <tr><th>Parameters</th><th>Quantity</th></tr>
+          <tr><td><math><msub><mi>p</mi><mn>1</mn></msub></math></td><td><math displaystyle="true"><mrow><mrow><mi>ln</mi></mrow><mrow><mo fence="true" stretchy="true">(</mo><mi>a</mi><mrow><mspace width="0.17em"/><mi>sin</mi><mspace width="0.17em"/></mrow><mi>i</mi><mo fence="true" stretchy="true">)</mo></mrow></mrow></math></td></tr>
+          <tr><td><math><mrow><msub><mi>p</mi><mn>2</mn></msub><mo>,</mo><msub><mi>p</mi><mn>3</mn></msub></mrow></math></td><td><math displaystyle="true"><mrow><mi>s</mi><mspace width="0.17em"/><mo stretchy="false">(</mo><mrow><mi>cos</mi></mrow><mo>,</mo><mrow><mi>sin</mi></mrow><mo stretchy="false">)</mo><mspace width="0.17em"/><mi mathvariant="normal">ω</mi></mrow></math></td></tr>
+          <tr><td><math><mrow><msub><mi>p</mi><mn>4</mn></msub><mo>,</mo><msub><mi>p</mi><mn>5</mn></msub></mrow></math></td><td><math displaystyle="true"><mrow><mi>t</mi><mspace width="0.17em"/><mo stretchy="false">(</mo><mrow><mi>cos</mi></mrow><mo>,</mo><mrow><mi>sin</mi></mrow><mo stretchy="false">)</mo><mspace width="0.17em"/><mi mathvariant="normal">Ω</mi></mrow></math></td></tr>
+          <tr><td><math><mrow><msub><mi>p</mi><mn>6</mn></msub><mo>,</mo><msub><mi>p</mi><mn>7</mn></msub></mrow></math></td><td><math displaystyle="true"><mrow><mfrac><mn>1</mn><mi>P</mi></mfrac><mspace width="0.17em"/><mspace width="0.17em"/><mo stretchy="false">(</mo><mrow><mi>cos</mi></mrow><mo>,</mo><mrow><mi>sin</mi></mrow><mo stretchy="false">)</mo><mspace width="0.17em"/><mo stretchy="false">(</mo><mi mathvariant="normal">λ</mi><mo>−</mo><mi mathvariant="normal">Ω</mi><mo stretchy="false">)</mo></mrow></math></td></tr>
+        </table>
+        <p id="ptyp-mirror"><strong>The mirror parametrizations</strong> apply the same formulas to the mirror image of the orbit, (<em>i</em>, Ω, ω, λ) → (180° − <em>i</em>, −Ω, ω, λ − 2Ω). For a retrograde orbit seen nearly face-on, the defined combination is ω − Ω, so it moves to <em>p</em><sub>2</sub>, <em>p</em><sub>3</sub>, and the undefined one is carried by <em>t</em>′, which vanishes there. The change has a Jacobian of 1.</p>
+        <h4 id="ptyp-110">SD′ <span class="muted">type 110</span></h4>
+        <p>As <a href="#ptyp-10">SD</a>, for a retrograde orbit.</p>
+        <table>
+          <tr><th>Parameters</th><th>Quantity</th></tr>
+          <tr><td><math><msub><mi>p</mi><mn>1</mn></msub></math></td><td><math displaystyle="true"><mrow><mrow><mi>ln</mi><mspace width="0.17em"/></mrow><mi>a</mi></mrow></math></td></tr>
+          <tr><td><math><mrow><msub><mi>p</mi><mn>2</mn></msub><mo>,</mo><msub><mi>p</mi><mn>3</mn></msub></mrow></math></td><td><math displaystyle="true"><mrow><mi>s</mi><mspace width="0.17em"/><mo stretchy="false">(</mo><mrow><mi>cos</mi></mrow><mo>,</mo><mrow><mi>sin</mi></mrow><mo stretchy="false">)</mo><mspace width="0.17em"/><mo stretchy="false">(</mo><mi mathvariant="normal">ω</mi><mo>−</mo><mi mathvariant="normal">Ω</mi><mo stretchy="false">)</mo></mrow></math></td></tr>
+          <tr><td><math><mrow><msub><mi>p</mi><mn>4</mn></msub><mo>,</mo><msub><mi>p</mi><mn>5</mn></msub></mrow></math></td><td><math displaystyle="true"><mrow><mi>t</mi><mo>′</mo><mspace width="0.17em"/><mo stretchy="false">(</mo><mrow><mi>cos</mi></mrow><mo>,</mo><mrow><mi>sin</mi></mrow><mo stretchy="false">)</mo><mspace width="0.17em"/><mo stretchy="false">(</mo><mi mathvariant="normal">ω</mi><mo>+</mo><mi mathvariant="normal">Ω</mi><mo stretchy="false">)</mo></mrow></math></td></tr>
+          <tr><td><math><mrow><msub><mi>p</mi><mn>6</mn></msub><mo>,</mo><msub><mi>p</mi><mn>7</mn></msub></mrow></math></td><td><math displaystyle="true"><mrow><mfrac><mn>1</mn><mi>P</mi></mfrac><mspace width="0.17em"/><mspace width="0.17em"/><mo stretchy="false">(</mo><mrow><mi>cos</mi></mrow><mo>,</mo><mrow><mi>sin</mi></mrow><mo stretchy="false">)</mo><mspace width="0.17em"/><mo stretchy="false">(</mo><mi mathvariant="normal">λ</mi><mo>−</mo><mn>2</mn><mi mathvariant="normal">Ω</mi><mo stretchy="false">)</mo></mrow></math></td></tr>
+        </table>
+        <h4 id="ptyp-120">SN′ <span class="muted">type 120</span></h4>
+        <p>As <a href="#ptyp-20">SN</a>, for a retrograde orbit.</p>
+        <table>
+          <tr><th>Parameters</th><th>Quantity</th></tr>
+          <tr><td><math><msub><mi>p</mi><mn>1</mn></msub></math></td><td><math displaystyle="true"><mrow><mrow><mi>ln</mi><mspace width="0.17em"/></mrow><mi>a</mi></mrow></math></td></tr>
+          <tr><td><math><mrow><msub><mi>p</mi><mn>2</mn></msub><mo>,</mo><msub><mi>p</mi><mn>3</mn></msub></mrow></math></td><td><math displaystyle="true"><mrow><mi>s</mi><mspace width="0.17em"/><mo stretchy="false">(</mo><mrow><mi>cos</mi></mrow><mo>,</mo><mrow><mi>sin</mi></mrow><mo stretchy="false">)</mo><mspace width="0.17em"/><mo stretchy="false">(</mo><mi mathvariant="normal">ω</mi><mo>−</mo><mi mathvariant="normal">Ω</mi><mo stretchy="false">)</mo></mrow></math></td></tr>
+          <tr><td><math><mrow><msub><mi>p</mi><mn>4</mn></msub><mo>,</mo><msub><mi>p</mi><mn>5</mn></msub></mrow></math></td><td><math displaystyle="true"><mrow><mi>t</mi><mo>′</mo><mspace width="0.17em"/><mo stretchy="false">(</mo><mrow><mi>cos</mi></mrow><mo>,</mo><mrow><mi>sin</mi></mrow><mo stretchy="false">)</mo><mspace width="0.17em"/><mo stretchy="false">(</mo><mo>−</mo><mi mathvariant="normal">Ω</mi><mo stretchy="false">)</mo></mrow></math></td></tr>
+          <tr><td><math><mrow><msub><mi>p</mi><mn>6</mn></msub><mo>,</mo><msub><mi>p</mi><mn>7</mn></msub></mrow></math></td><td><math displaystyle="true"><mrow><mfrac><mn>1</mn><mi>P</mi></mfrac><mspace width="0.17em"/><mspace width="0.17em"/><mo stretchy="false">(</mo><mrow><mi>cos</mi></mrow><mo>,</mo><mrow><mi>sin</mi></mrow><mo stretchy="false">)</mo><mspace width="0.17em"/><mo stretchy="false">(</mo><mi mathvariant="normal">λ</mi><mo>−</mo><mn>2</mn><mi mathvariant="normal">Ω</mi><mo stretchy="false">)</mo></mrow></math></td></tr>
+        </table>
+        <h4 id="ptyp-111">SD′-EA <span class="muted">type 111</span></h4>
+        <p>As <a href="#ptyp-11">SD-EA</a>, for a retrograde orbit.</p>
+        <table>
+          <tr><th>Parameters</th><th>Quantity</th></tr>
+          <tr><td><math><msub><mi>p</mi><mn>1</mn></msub></math></td><td><math displaystyle="true"><mrow><mrow><mi>ln</mi></mrow><mrow><mo fence="true" stretchy="true">(</mo><msub><mi>a</mi><mi mathvariant="normal">⋆</mi></msub><mrow><mspace width="0.17em"/><mi>sin</mi><mspace width="0.17em"/></mrow><mi>i</mi><mo fence="true" stretchy="true">)</mo></mrow></mrow></math></td></tr>
+          <tr><td><math><mrow><msub><mi>p</mi><mn>2</mn></msub><mo>,</mo><msub><mi>p</mi><mn>3</mn></msub></mrow></math></td><td><math displaystyle="true"><mrow><mi>s</mi><mspace width="0.17em"/><mo stretchy="false">(</mo><mrow><mi>cos</mi></mrow><mo>,</mo><mrow><mi>sin</mi></mrow><mo stretchy="false">)</mo><mspace width="0.17em"/><mo stretchy="false">(</mo><mi mathvariant="normal">ω</mi><mo>−</mo><mi mathvariant="normal">Ω</mi><mo stretchy="false">)</mo></mrow></math></td></tr>
+          <tr><td><math><mrow><msub><mi>p</mi><mn>4</mn></msub><mo>,</mo><msub><mi>p</mi><mn>5</mn></msub></mrow></math></td><td><math displaystyle="true"><mrow><mi>t</mi><mo>′</mo><mspace width="0.17em"/><mo stretchy="false">(</mo><mrow><mi>cos</mi></mrow><mo>,</mo><mrow><mi>sin</mi></mrow><mo stretchy="false">)</mo><mspace width="0.17em"/><mo stretchy="false">(</mo><mi mathvariant="normal">ω</mi><mo>+</mo><mi mathvariant="normal">Ω</mi><mo stretchy="false">)</mo></mrow></math></td></tr>
+          <tr><td><math><mrow><msub><mi>p</mi><mn>6</mn></msub><mo>,</mo><msub><mi>p</mi><mn>7</mn></msub></mrow></math></td><td><math displaystyle="true"><mrow><mfrac><mn>1</mn><mi>P</mi></mfrac><mspace width="0.17em"/><mspace width="0.17em"/><mo stretchy="false">(</mo><mrow><mi>cos</mi></mrow><mo>,</mo><mrow><mi>sin</mi></mrow><mo stretchy="false">)</mo><mspace width="0.17em"/><mo stretchy="false">(</mo><mi mathvariant="normal">λ</mi><mo>−</mo><mn>2</mn><mi mathvariant="normal">Ω</mi><mo stretchy="false">)</mo></mrow></math></td></tr>
+        </table>
+        <h4 id="ptyp-121">SN′-EA <span class="muted">type 121</span></h4>
+        <p>As <a href="#ptyp-21">SN-EA</a>, for a retrograde orbit.</p>
+        <table>
+          <tr><th>Parameters</th><th>Quantity</th></tr>
+          <tr><td><math><msub><mi>p</mi><mn>1</mn></msub></math></td><td><math displaystyle="true"><mrow><mrow><mi>ln</mi></mrow><mrow><mo fence="true" stretchy="true">(</mo><msub><mi>a</mi><mi mathvariant="normal">⋆</mi></msub><mrow><mspace width="0.17em"/><mi>sin</mi><mspace width="0.17em"/></mrow><mi>i</mi><mo fence="true" stretchy="true">)</mo></mrow></mrow></math></td></tr>
+          <tr><td><math><mrow><msub><mi>p</mi><mn>2</mn></msub><mo>,</mo><msub><mi>p</mi><mn>3</mn></msub></mrow></math></td><td><math displaystyle="true"><mrow><mi>s</mi><mspace width="0.17em"/><mo stretchy="false">(</mo><mrow><mi>cos</mi></mrow><mo>,</mo><mrow><mi>sin</mi></mrow><mo stretchy="false">)</mo><mspace width="0.17em"/><mo stretchy="false">(</mo><mi mathvariant="normal">ω</mi><mo>−</mo><mi mathvariant="normal">Ω</mi><mo stretchy="false">)</mo></mrow></math></td></tr>
+          <tr><td><math><mrow><msub><mi>p</mi><mn>4</mn></msub><mo>,</mo><msub><mi>p</mi><mn>5</mn></msub></mrow></math></td><td><math displaystyle="true"><mrow><mi>t</mi><mo>′</mo><mspace width="0.17em"/><mo stretchy="false">(</mo><mrow><mi>cos</mi></mrow><mo>,</mo><mrow><mi>sin</mi></mrow><mo stretchy="false">)</mo><mspace width="0.17em"/><mo stretchy="false">(</mo><mo>−</mo><mi mathvariant="normal">Ω</mi><mo stretchy="false">)</mo></mrow></math></td></tr>
+          <tr><td><math><mrow><msub><mi>p</mi><mn>6</mn></msub><mo>,</mo><msub><mi>p</mi><mn>7</mn></msub></mrow></math></td><td><math displaystyle="true"><mrow><mfrac><mn>1</mn><mi>P</mi></mfrac><mspace width="0.17em"/><mspace width="0.17em"/><mo stretchy="false">(</mo><mrow><mi>cos</mi></mrow><mo>,</mo><mrow><mi>sin</mi></mrow><mo stretchy="false">)</mo><mspace width="0.17em"/><mo stretchy="false">(</mo><mi mathvariant="normal">λ</mi><mo>−</mo><mn>2</mn><mi mathvariant="normal">Ω</mi><mo stretchy="false">)</mo></mrow></math></td></tr>
+        </table>
+        <p id="ptyp-cart"><strong>The Cartesian parametrizations</strong> use the position and velocity of the companion relative to the central body at the reference epoch <em>T</em><sub>0</sub>, along the axes of the <a href="#conventions">conventions</a>. A short arc measures them almost directly, whereas the elements are very curved functions of them, and whether the orbit is bound is read on its energy, with nothing singular at <em>e</em> = 1. They differ only by <em>p</em><sub>7</sub>, with σ = G(<em>m</em><sub>0</sub> + … + <em>m</em><sub><em>k</em></sub>) the mass of the orbit and <em>r</em> the distance at <em>T</em><sub>0</sub>.</p>
+        <h4 id="ptyp-40">Cart-σ <span class="muted">type 40</span></h4>
+        <p>Resolved, on a partial arc, with other orbits in the same case. With several such orbits, the masses add up along the hierarchy, and σ keeps each of them away from the poorly measured <em>z</em>.</p>
+        <table>
+          <tr><th>Parameters</th><th>Quantity</th></tr>
+          <tr><td><math><mrow><msub><mi>p</mi><mn>1</mn></msub><mo>,</mo><msub><mi>p</mi><mn>2</mn></msub><mo>,</mo><msub><mi>p</mi><mn>3</mn></msub></mrow></math></td><td><math displaystyle="true"><mrow><mi>x</mi><mo>,</mo><mi>y</mi><mo>,</mo><mi>z</mi><mtext>&nbsp;(au)</mtext></mrow></math></td></tr>
+          <tr><td><math><mrow><msub><mi>p</mi><mn>4</mn></msub><mo>,</mo><msub><mi>p</mi><mn>5</mn></msub><mo>,</mo><msub><mi>p</mi><mn>6</mn></msub></mrow></math></td><td><math displaystyle="true"><mrow><msub><mi>v</mi><mi>x</mi></msub><mo>,</mo><msub><mi>v</mi><mi>y</mi></msub><mo>,</mo><msub><mi>v</mi><mi>z</mi></msub><mtext>&nbsp;(au/day)</mtext></mrow></math></td></tr>
+          <tr><td><math><msub><mi>p</mi><mn>7</mn></msub></math></td><td><math displaystyle="true"><mrow><mrow><mi>ln</mi><mspace width="0.17em"/></mrow><mi mathvariant="normal">σ</mi></mrow></math></td></tr>
+        </table>
+        <h4 id="ptyp-50">Cart-g <span class="muted">type 50</span></h4>
+        <p>Resolved, on a partial arc, the only orbit in this case. The arc measures the acceleration <math><mrow><mi mathvariant="normal">σ</mi><mo lspace="0" rspace="0">/</mo><msup><mi>r</mi><mn>3</mn></msup></mrow></math>. With <math><mrow><mrow><mi>ln</mi><mspace width="0.17em"/></mrow><mi mathvariant="normal">σ</mi></mrow></math>, the data would set <math><mrow><mrow><mi>ln</mi><mspace width="0.17em"/></mrow><mi mathvariant="normal">σ</mi><mo>−</mo><mn>3</mn><mrow><mspace width="0.17em"/><mi>ln</mi><mspace width="0.17em"/></mrow><mi>r</mi></mrow></math>, a curved ridge when <em>z</em> is poorly measured (arcs around the apastron), straight with this parameter.</p>
+        <table>
+          <tr><th>Parameters</th><th>Quantity</th></tr>
+          <tr><td><math><mrow><msub><mi>p</mi><mn>1</mn></msub><mo>,</mo><msub><mi>p</mi><mn>2</mn></msub><mo>,</mo><msub><mi>p</mi><mn>3</mn></msub></mrow></math></td><td><math displaystyle="true"><mrow><mi>x</mi><mo>,</mo><mi>y</mi><mo>,</mo><mi>z</mi><mtext>&nbsp;(au)</mtext></mrow></math></td></tr>
+          <tr><td><math><mrow><msub><mi>p</mi><mn>4</mn></msub><mo>,</mo><msub><mi>p</mi><mn>5</mn></msub><mo>,</mo><msub><mi>p</mi><mn>6</mn></msub></mrow></math></td><td><math displaystyle="true"><mrow><msub><mi>v</mi><mi>x</mi></msub><mo>,</mo><msub><mi>v</mi><mi>y</mi></msub><mo>,</mo><msub><mi>v</mi><mi>z</mi></msub><mtext>&nbsp;(au/day)</mtext></mrow></math></td></tr>
+          <tr><td><math><msub><mi>p</mi><mn>7</mn></msub></math></td><td><math displaystyle="true"><mrow><mrow><mi>ln</mi></mrow><mrow><mo fence="true" stretchy="true">(</mo><mfrac><mi mathvariant="normal">σ</mi><msup><mi>r</mi><mn>3</mn></msup></mfrac><mo fence="true" stretchy="true">)</mo></mrow></mrow></math></td></tr>
+        </table>
+        <h4 id="ptyp-0">Former <span class="muted">type 0</span></h4>
+        <p>The parametrization of <span class="oracle">Oracle</span> before the automatic choice, and that of the runs made before it, Former in Prepare. It is kept for an orbit not resolved and unbound at the start, where no polar parametrization applies. Its angles are those of SN with radial velocities and of SD without, and λ is the true longitude ν + ω + Ω at <em>T</em><sub>0</sub>.</p>
+        <table>
+          <tr><th>Parameters</th><th>Quantity</th></tr>
+          <tr><td><math><msub><mi>p</mi><mn>1</mn></msub></math></td><td><math displaystyle="true"><mrow><mrow><mi>ln</mi><mspace width="0.17em"/></mrow><mi>q</mi></mrow></math></td></tr>
+          <tr><td><math><mrow><msub><mi>p</mi><mn>2</mn></msub><mo>,</mo><msub><mi>p</mi><mn>3</mn></msub></mrow></math></td><td><math displaystyle="true"><mrow><mi>e</mi><mspace width="0.17em"/><mo stretchy="false">(</mo><mrow><mi>cos</mi></mrow><mo>,</mo><mrow><mi>sin</mi></mrow><mo stretchy="false">)</mo><mspace width="0.17em"/><mo stretchy="false">(</mo><mi mathvariant="normal">ω</mi><mo>+</mo><mi mathvariant="normal">Ω</mi><mo stretchy="false">)</mo></mrow></math></td></tr>
+          <tr><td><math><mrow><msub><mi>p</mi><mn>4</mn></msub><mo>,</mo><msub><mi>p</mi><mn>5</mn></msub></mrow></math></td><td><div><math displaystyle="true"><mrow><mrow><mi>sin</mi><mspace width="0.17em"/></mrow><mfrac><mi>i</mi><mn>2</mn></mfrac><mspace width="0.17em"/><mo stretchy="false">(</mo><mrow><mi>cos</mi></mrow><mo>,</mo><mrow><mi>sin</mi></mrow><mo stretchy="false">)</mo><mspace width="0.17em"/><mi mathvariant="normal">Ω</mi></mrow></math> with radial velocities</div><div><math displaystyle="true"><mrow><mrow><mi>sin</mi><mspace width="0.17em"/></mrow><mfrac><mi>i</mi><mn>2</mn></mfrac><mspace width="0.17em"/><mo stretchy="false">(</mo><mrow><mi>cos</mi></mrow><mo>,</mo><mrow><mi>sin</mi></mrow><mo stretchy="false">)</mo><mo stretchy="false">(</mo><mi mathvariant="normal">ω</mi><mo>−</mo><mi mathvariant="normal">Ω</mi><mo stretchy="false">)</mo></mrow></math> without</div></td></tr>
+          <tr><td><math><mrow><msub><mi>p</mi><mn>6</mn></msub><mo>,</mo><msub><mi>p</mi><mn>7</mn></msub></mrow></math></td><td><math displaystyle="true"><mrow><mfrac><mn>1</mn><msub><mi>P</mi><mi>q</mi></msub></mfrac><mspace width="0.17em"/><mo stretchy="false">(</mo><mrow><mi>cos</mi></mrow><mo>,</mo><mrow><mi>sin</mi></mrow><mo stretchy="false">)</mo><mspace width="0.17em"/><mi mathvariant="normal">λ</mi><mo>,</mo><mspace width="1em"/><mtext>with</mtext><mspace width="1em"/><msub><mi>P</mi><mi>q</mi></msub><mo>=</mo><mn>2</mn><mi mathvariant="normal">π</mi><msqrt><mfrac><msup><mi>q</mi><mn>3</mn></msup><mi mathvariant="normal">σ</mi></mfrac></msqrt></mrow></math></td></tr>
+        </table>
+        </div>
+        </details>
+
+      </section>
+      <div class="doc-pager"><a class="prev" href="preparing.html"><span>Previous</span>Prepare a fit</a><a class="next" href="results.html"><span>Next</span>Results</a></div>
+    </article>
+  </div>
+</main>
+<script src="../assets/js/layout.js"></script>
+<script src="../assets/js/mjd.js"></script>
+<script src="../assets/js/docs.js"></script>
+</body>
+</html>

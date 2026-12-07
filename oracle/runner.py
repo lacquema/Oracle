@@ -3,7 +3,7 @@
     <system>/
         data/              the data files of the system, whole (Prepare puts them there)
         <name>/            the run: what Prepare writes, then what the run writes
-            <name>.toml    the parameter file
+            parameters.toml  the parameter file (<name>.toml in the runs made before 2026-12-07, still read)
             *.csv          the measurements it uses (a copy, with a first line saying where it comes from)
             log.txt        everything the Fortran wrote, and what oracle run says when it has no terminal
             note.txt       the note of the parameter file, to be changed at any time (by hand, or on the Follow page)
@@ -13,9 +13,10 @@
                            given to it), dump.dat (state of the chains, to continue an interrupted run). The runs made
                            before work/ have these three files in the folder of the run: still read there.
 
-A parameter file in a folder of its own name that holds no run yet is run there. Otherwise (a parameter file next to
-its data files, as before, or a run done already) a new folder <name>/ (<name>_2/, <name>_3/...) is made next to it,
-with a copy of the parameter file and of its data files: no run is ever overwritten, and every run folder holds all
+The name of a run is that of its parameter file, X.toml -> X, or of its folder for a parameters.toml. A parameter file
+in the folder of its run that holds no run yet is run there. Otherwise (a parameter file next to its data files, or a
+run done already) a new folder <name>/ (<name>_2/, <name>_3/...) is made next to it, with a copy of the parameter
+file, parameters.toml, and of its data files: no run is ever overwritten, and every run folder holds all
 it needs, to be copied as it is to a server.
 
 From a terminal, oracle run and oracle continue go to the background as soon as the folder of the run is known: the
@@ -218,7 +219,7 @@ def run_folder(r):
         return r.folder
     base = os.path.dirname(r.folder) if os.path.basename(r.folder) == r.name else r.folder
     folder = new_folder(base, r.name)
-    shutil.copy2(r.path, folder)
+    shutil.copy2(r.path, os.path.join(folder, translate.PARAMS))
     for name in r.data_files():
         if os.path.isabs(name):
             continue                                                # an absolute path is read where it is
@@ -485,6 +486,8 @@ def run(toml_path, verbose=False, dry_run=False):
             print(f"  - {p}")
         return 2
     folder = run_folder(r)
+    if os.path.isfile(os.path.join(folder, translate.PARAMS)):
+        r.path = os.path.join(folder, translate.PARAMS)                 # the copy of the run: setup.file of status.json
     os.makedirs(os.path.join(folder, WORK), exist_ok=True)
     with open(os.path.join(folder, WORK, "data.dat"), "w") as f:
         f.write(r.data_file())
@@ -556,11 +559,11 @@ def resume(target, verbose=False, threads=None):
         print(f"oracle: no {WORK}/dump.dat in {folder}, nothing to continue.")
         return 2
     fit = {}
-    for f in sorted(os.listdir(folder)):            # the copy of the parameter file: only [fit] is needed here
-        if f.endswith(".toml"):
-            with open(os.path.join(folder, f), "rb") as fh:
-                fit = translate.tomllib.load(fh).get("fit", {})
-            break
+    tomls = sorted(f for f in os.listdir(folder) if f.endswith(".toml"))
+    tomls.sort(key=lambda f: f != translate.PARAMS)  # parameters.toml first, else <run>.toml of an older run
+    if tomls:                                        # the copy of the parameter file: only [fit] is needed here
+        with open(os.path.join(folder, tomls[0]), "rb") as fh:
+            fit = translate.tomllib.load(fh).get("fit", {})
     universal = fit.get("variables") == "universal"
     n = threads or fit.get("threads", 8)
     every = fit.get("dump_every", 10_000_000)

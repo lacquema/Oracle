@@ -1,0 +1,176 @@
+<!doctype html>
+<html lang="en" data-root="../">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' blob: data:; worker-src 'self'; object-src 'none'; base-uri 'none'">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Documentation of Oracle: installation, data files, model, priors, and results.">
+  <title>Examples · Oracle Documentation</title>
+  <link rel="icon" href="../assets/img/icon.svg" type="image/svg+xml">
+  <link rel="icon" href="../assets/img/favicon-32.png" sizes="32x32" type="image/png">
+  <link rel="apple-touch-icon" href="../assets/img/apple-touch-icon.png">
+  <link rel="manifest" href="../manifest.webmanifest">
+  <script src="../assets/js/boot.js"></script>
+  <link rel="preload" href="../assets/fonts/Cinzel.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="../assets/css/style.css">
+</head>
+<body data-page="docs">
+<header class="site-header">
+  <div class="bar">
+    <a class="brand" href="../index.html" aria-label="Oracle home">
+      <img class="logo-light" src="../assets/img/logo-light.svg" alt="Oracle" width="132" height="28">
+      <img class="logo-dark" src="../assets/img/logo-dark.svg" alt="Oracle" width="132" height="28">
+    </a>
+    <button class="menu-toggle" aria-expanded="false" aria-controls="site-nav">Menu</button>
+    <nav class="nav" id="site-nav"><a href="../docs/index.html" aria-current="page">Documentation</a><a href="../prepare.html">Prepare</a><a href="../follow.html">Follow</a><a href="../analyse.html">Analyze</a></nav>
+    <button class="theme-toggle" title="Switch light / dark theme" aria-label="Switch theme"></button>
+  </div>
+</header>
+<main>
+  <div class="docs">
+    <nav aria-label="Contents">
+      <a class="toc-group" href="index.html">Get started</a>
+      <span class="toc-group toc-here">Examples</span>
+      <a class="toc-sec" href="#example">Eight systems</a>
+      <a class="toc-sec" href="#first-fit">A first fit</a>
+      <a class="toc-sec" href="#every-type">Every type of data</a>
+      <a class="toc-sec" href="#passing-star">A passing star</a>
+      <a class="toc-sec" href="#binary-star">A tight binary seen by Gaia</a>
+      <a class="toc-sec" href="#pz-tel">PZ Tel B, a published case</a>
+      <a class="toc-sec" href="#gg-tau">GG Tau A, a hierarchical triple</a>
+      <a class="toc-group" href="preparing.html">Prepare a fit</a>
+      <a class="toc-group" href="method.html">Method</a>
+      <a class="toc-group" href="results.html">Results</a>
+      <a class="toc-group" href="about.html">About</a>
+    </nav>
+
+    <article>
+      <section id="example">
+        <h2>Eight systems</h2>
+        <p>Eight systems come with the code, each with its data and a finished run, in the folder <a href="https://github.com/lacquema/Oracle/tree/main/examples"><code>examples</code></a>. Four are simulated and two are published cases, all described below. Two are real stars of the pre-release of Gaia DR4 (ESA/Gaia/DPAC), fitted with Gaia alone and a prior on the mass of the star.</p>
+        <table>
+          <tr><th>Example</th><th>Content</th><th>Open in</th></tr>
+          <tr><td><code>one-companion</code></td><td>Simulated, imaging only, a planet of 10&nbsp;M<sub>jup</sub></td><td><a href="../prepare.html?example=one-companion">Prepare</a>, <a href="../analyse.html?example=one-companion">Analyze</a></td></tr>
+          <tr><td><code>two-companions</code></td><td>Simulated, imaging, radial velocities, and Gaia, a brown dwarf and a planet</td><td><a href="../prepare.html?example=two-companions">Prepare</a>, <a href="../analyse.html?example=two-companions">Analyze</a></td></tr>
+          <tr><td><code>flyby</code></td><td>Simulated, imaging and relative radial velocities, a red dwarf passing by on an unbound orbit</td><td><a href="../prepare.html?example=flyby">Prepare</a>, <a href="../analyse.html?example=flyby">Analyze</a></td></tr>
+          <tr><td><code>binary-star</code></td><td>Simulated, imaging and Gaia, a tight binary of two M dwarfs seen almost face-on</td><td><a href="../prepare.html?example=binary-star">Prepare</a>, <a href="../analyse.html?example=binary-star">Analyze</a></td></tr>
+          <tr><td><code>pz-tel</code></td><td>Published, imaging only, PZ Tel B, a brown dwarf on a nearly radial path, bound or not</td><td><a href="../prepare.html?example=pz-tel">Prepare</a>, <a href="../analyse.html?example=pz-tel">Analyze</a></td></tr>
+          <tr><td><code>gg-tau</code></td><td>Published, imaging and interferometry, GG Tau A, a hierarchical triple of young stars</td><td><a href="../prepare.html?example=gg-tau">Prepare</a>, <a href="../analyse.html?example=gg-tau">Analyze</a></td></tr>
+          <tr><td><code>gaia-4</code></td><td>Gaia-4, a giant planet around a low-mass star</td><td><a href="../prepare.html?example=gaia-4">Prepare</a>, <a href="../analyse.html?example=gaia-4">Analyze</a></td></tr>
+          <tr><td><code>gaia-bh3</code></td><td>Gaia BH3, a black hole of about 33&nbsp;M<sub>sun</sub></td><td><a href="../prepare.html?example=gaia-bh3">Prepare</a>, <a href="../analyse.html?example=gaia-bh3">Analyze</a></td></tr>
+        </table>
+        <p>Prepare opens an example filled as for its run, with its data, and Analyze its results. With <code>oracle serve</code>, the folder <code>examples</code> added on <a href="../follow.html">Follow</a> shows the runs themselves.</p>
+        <p>The data of the simulated systems were computed from the true orbits given here, with error bars like those of published measurements (each measurement its own, dates grouped in observing seasons) and noise drawn from them, so a fit should find these values again within its uncertainties.</p>
+
+      </section>
+
+      <section id="first-fit">
+        <h2>A first fit</h2>
+        <p>A planet of 10&nbsp;M<sub>jup</sub> around a star of 1.2&nbsp;M<sub>sun</sub> at 30&nbsp;pc, seen by imaging at 20 dates over 20&nbsp;years, about two thirds of its orbit. One file, <a href="../examples/one-companion/astrometry_rel.csv" download><code>astrometry_rel.csv</code></a>, in (Sep, PA), at 4 to 8&nbsp;mas and 0.2 to 0.5° with NACO until 2014, then 1.5 to 3&nbsp;mas and 0.08 to 0.2° with SPHERE.</p>
+        <table>
+          <tr><th>Index</th><th><em>m</em> (M<sub>jup</sub>)</th><th><em>a</em> (au)</th><th><em>e</em></th><th><em>i</em></th><th>Ω</th><th>ω</th><th><em>t</em><sub>p</sub> (MJD)</th><th><em>P</em></th></tr>
+          <tr><td>1</td><td>10</td><td>10</td><td>0.40</td><td>50°</td><td>140°</td><td>70°</td><td>58500</td><td>29&nbsp;years</td></tr>
+        </table>
+        <p>In <a href="../prepare.html">Prepare</a>, drop the file and give a distance of 30&nbsp;pc in Priors. The quick fit gives a central mass near 1.2&nbsp;M<sub>sun</sub>. Relative astrometry alone shows two limits of this kind of data. It weighs only the total mass of the star and the planet, not each one, and it does not tell which way the planet moves along the line of sight, so Ω and ω come out twice, 180° apart.</p>
+        <p>The parameter file of this example, <a href="../examples/one-companion/parameters.toml" download><code>parameters.toml</code></a>, opens in Prepare with <span class="ui ui-ic" role="img" title="Open a parameter file" aria-label="Open a parameter file"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4M7 9l5-5 5 5M5 19.5h14"/></svg></span> and the data file, or runs as it is with <code>oracle run parameters.toml</code> next to the data file.</p>
+
+      </section>
+
+      <section id="every-type">
+        <h2>Every type of data</h2>
+        <p>A star of 1&nbsp;M<sub>sun</sub> at 50&nbsp;pc with two companions, a brown dwarf close in and a giant planet farther out. Each file lifts a limit of the others.</p>
+        <table>
+          <tr><th>File</th><th>What it holds</th><th>What it brings</th></tr>
+          <tr><td><a href="../examples/two-companions/astrometry_rel.csv" download><code>astrometry_rel.csv</code></a></td><td>Relative astrometry, 7 dates at 30 to 80&nbsp;μas for companion 1 (interferometry, GRAVITY), 10 dates at 2 to 5&nbsp;mas for companion 2 (imaging, SPHERE)</td><td>The shape and orientation of both orbits, and the masses inside them</td></tr>
+          <tr><td><a href="../examples/two-companions/rv.csv" download><code>rv.csv</code></a></td><td>40 absolute radial velocities of the star (HARPS), at 1 to 3&nbsp;m/s, with a jitter of 4&nbsp;m/s that the error bars leave out and the fit finds</td><td>The reflex motion of the star along the line of sight, hence the mass of companion 1</td></tr>
+          <tr><td><a href="../examples/two-companions/rv_rel.csv" download><code>rv_rel.csv</code></a></td><td>3 relative radial velocities of companion 2 (CRIRES+), at 0.5 to 1.5&nbsp;km/s</td><td>Which way companion 2 moves along the line of sight, which lifts the ambiguity on Ω and ω</td></tr>
+          <tr><td><a href="../examples/two-companions/astrometry_gaia.csv" download><code>astrometry_gaia.csv</code></a></td><td>63 Gaia transits at 0.03 to 0.05&nbsp;mas, with the real scanning law of Gaia DR4 for this place on the sky</td><td>The reflex motion of the star on the sky, its parallax and proper motion</td></tr>
+          <tr><td><a href="../examples/two-companions/parameters.toml" download><code>parameters.toml</code></a></td><td>The parameter file, written by Prepare with the first guess of its quick fit</td><td>Opens in Prepare with the four data files, or runs as it is with <code>oracle run parameters.toml</code></td></tr>
+        </table>
+        <p>The true orbits, in Jacobi coordinates (companion 2 orbits the center of mass of the star and companion 1).</p>
+        <table>
+          <tr><th>Index</th><th><em>m</em> (M<sub>jup</sub>)</th><th><em>a</em> (au)</th><th><em>e</em></th><th><em>i</em></th><th>Ω</th><th>ω</th><th><em>t</em><sub>p</sub> (MJD)</th><th><em>P</em></th></tr>
+          <tr><td>1</td><td>40</td><td>3</td><td>0.30</td><td>60°</td><td>110°</td><td>40°</td><td>57200</td><td>5.1&nbsp;years</td></tr>
+          <tr><td>2</td><td>8</td><td>20</td><td>0.10</td><td>75°</td><td>30°</td><td>250°</td><td>52000</td><td>87&nbsp;years</td></tr>
+        </table>
+        <p>The systemic velocity is −12.3&nbsp;km/s. For Gaia, the parallax is 20&nbsp;mas, the proper motion (45, −60)&nbsp;mas/yr and the offsets (0.3, −0.2)&nbsp;mas, at MJD&nbsp;57936.375 (J2017.5). Give this reference epoch to find them as they are. In Prepare, give β<sub>1</sub> = 0, as the companions give no light. The star is placed where HD&nbsp;114762 is, and its Gaia transits are those of HD&nbsp;114762 in Gaia DR4, with their dates, scan angles, parallax factors, and uncertainties.</p>
+
+      </section>
+
+      <section id="passing-star">
+        <h2>A passing star</h2>
+        <p>A red dwarf of the field, of 0.3&nbsp;M<sub>sun</sub>, passes by a star of 1&nbsp;M<sub>sun</sub> at 50&nbsp;pc on an unbound orbit, with its periastron at 30&nbsp;au in 2019. Its velocity there, 14.5&nbsp;km/s, is well above the escape velocity, 8.8&nbsp;km/s, and it leaves at 11.6&nbsp;km/s.</p>
+        <table>
+          <tr><th>File</th><th>What it holds</th><th>What it brings</th></tr>
+          <tr><td><a href="../examples/flyby/astrometry_rel.csv" download><code>astrometry_rel.csv</code></a></td><td>Relative astrometry in (Sep, PA), 16 dates from 2008 to 2025 around the periastron, with NACO until 2014, then SPHERE, at the precision of the first example</td><td>The bend of the path on the sky</td></tr>
+          <tr><td><a href="../examples/flyby/rv_rel.csv" download><code>rv_rel.csv</code></a></td><td>3 relative radial velocities of the red dwarf (CRIRES+), at 0.2 to 0.4&nbsp;km/s</td><td>Its motion along the line of sight, hence its full velocity</td></tr>
+          <tr><td><a href="../examples/flyby/parameters.toml" download><code>parameters.toml</code></a></td><td>The parameter file, with priors of 1.3 ± 0.1&nbsp;M<sub>sun</sub> on the total mass and 20 ± 0.05&nbsp;mas on the parallax, and a velocity dispersion of 20&nbsp;km/s, that of the field</td><td>Opens in Prepare with the two data files, or runs as it is with <code>oracle run parameters.toml</code></td></tr>
+        </table>
+        <p>The true orbit, unbound, given by its periastron distance <em>q</em>.</p>
+        <table>
+          <tr><th>Index</th><th><em>m</em> (M<sub>sun</sub>)</th><th><em>q</em> (au)</th><th><em>e</em></th><th><em>i</em></th><th>Ω</th><th>ω</th><th><em>t</em><sub>p</sub> (MJD)</th></tr>
+          <tr><td>1</td><td>0.3</td><td>30</td><td>4.5</td><td>55°</td><td>60°</td><td>120°</td><td>58800</td></tr>
+        </table>
+        <details class="more">
+          <summary>What the fit finds, and why</summary>
+        <p>The motion on the sky alone exceeds the escape velocity at the projected separation, so no bound orbit goes through the positions at this mass and distance, and every orbit of the run is unbound, with <em>e</em> of 4.41, between 4.10 and 4.77, and <em>q</em> = 28.8 ± 1.1&nbsp;au. The result holds for a total mass known to 0.3&nbsp;M<sub>sun</sub> only, or without the radial velocities.</p>
+        <p>Relative data weigh only the total mass, and the arc alone fixes neither it nor the distance well. Without the prior on the mass, a bound orbit around a system of about 9&nbsp;M<sub>sun</sub> fits the same data, and without the parallax, a bound orbit at about 50&nbsp;mas, the star being then closer and the velocity smaller. Both come from elsewhere for a real star, the total mass from the spectral types and the parallax from Gaia. The <a href="method.html#bound">prior of the unbound orbits</a> takes the dispersion of the field, 20&nbsp;km/s. With the 2&nbsp;km/s of a young association, it holds this fast passage back, and <em>e</em> comes out at 4.2.</p>
+        </details>
+      </section>
+
+      <section id="binary-star">
+        <h2>A tight binary seen by Gaia</h2>
+        <p>Two M dwarfs of 0.5 and 0.3&nbsp;M<sub>sun</sub>, 3.5&nbsp;au apart, at 60&nbsp;pc. Seen almost face-on, their orbit of 7 years draws an open ellipse of 58&nbsp;mas on the sky, resolved by aperture masking and interferometry. Gaia sees one point of light, the photocenter, and the companion, 1.9 magnitudes fainter in G, gives 15% of that light, so β<sub>1</sub> is 0.15.</p>
+        <table>
+          <tr><th>File</th><th>What it holds</th><th>What it brings</th></tr>
+          <tr><td><a href="../examples/binary-star/astrometry_rel.csv" download><code>astrometry_rel.csv</code></a></td><td>Relative astrometry in (Dec, RA), 6 dates from 2010 to 2016 with NIRC2 at 1 to 2&nbsp;mas, then 6 from 2019 to 2025 with GRAVITY at 50 to 100&nbsp;μas</td><td>The relative orbit, and with the parallax the total mass</td></tr>
+          <tr><td><a href="../examples/binary-star/astrometry_gaia.csv" download><code>astrometry_gaia.csv</code></a></td><td>93 Gaia transits at 0.02 to 0.04&nbsp;mas, with the real scanning law of Gaia DR4 for this place on the sky</td><td>The parallax, the proper motion, and the motion of the photocenter, hence how the mass splits</td></tr>
+          <tr><td><a href="../examples/binary-star/parameters.toml" download><code>parameters.toml</code></a></td><td>The parameter file, with β<sub>1</sub> of 0.15 and no prior on the masses</td><td>Opens in Prepare with the two data files, or runs as it is with <code>oracle run parameters.toml</code></td></tr>
+        </table>
+        <p>The true orbit.</p>
+        <table>
+          <tr><th>Index</th><th><em>m</em> (M<sub>sun</sub>)</th><th><em>a</em> (au)</th><th><em>e</em></th><th><em>i</em></th><th>Ω</th><th>ω</th><th><em>t</em><sub>p</sub> (MJD)</th><th><em>P</em></th></tr>
+          <tr><td>1</td><td>0.3</td><td>3.5</td><td>0.45</td><td>150°</td><td>125°</td><td>80°</td><td>58400</td><td>7.3 years</td></tr>
+        </table>
+        <p>The central mass is 0.5&nbsp;M<sub>sun</sub>. For Gaia, the parallax is 16.67&nbsp;mas, the proper motion (−112, 38)&nbsp;mas/yr and the offsets (−0.15, 0.4)&nbsp;mas, at MJD&nbsp;57936.375 (J2017.5). The star is placed where Gaia-4 is, and its Gaia transits are those of Gaia-4 in Gaia DR4, with their dates, scan angles, parallax factors, and uncertainties.</p>
+        <details class="more">
+          <summary>What the fit finds, and why</summary>
+        <p>The masses come out at 0.500 and 0.300&nbsp;M<sub>sun</sub>, to 0.3%. The relative orbit and the parallax give the total mass. The photocenter moves by about <em>m</em>/(<em>m</em><sub>0</sub> + <em>m</em>) − β times the relative orbit, 0.375 − 0.15 here (<a href="method.html#flux-priors">flux fractions</a>), and this splits the total. The data measure only that difference, never β itself. Given as 0 by mistake, β leaves the fit as good, with the same χ², but the companion comes out at 0.180&nbsp;M<sub>sun</sub> and the primary at 0.620. So β must come from the brightness of the two stars.</p>
+        </details>
+      </section>
+
+      <section id="pz-tel">
+        <h2>PZ Tel B, a published case</h2>
+        <p>PZ Tel B is a young brown dwarf of a few tens of M<sub>jup</sub> around a star of about 1.1&nbsp;M<sub>sun</sub> at 47&nbsp;pc, in the β&nbsp;Pictoris moving group. Since 2007 it has moved away from its star along a nearly straight line, its separation growing from 0.26 to 0.64&nbsp;arcsec. Such a path fits a bound orbit seen edge-on as well as a body passing by, and <a href="https://doi.org/10.1051/0004-6361/201527388">Beust et al. 2016</a> fitted it with <span class="oracle">Oracle</span> on both sides of <em>e</em> = 1.</p>
+        <table>
+          <tr><th>File</th><th>What it holds</th><th>What it brings</th></tr>
+          <tr><td><a href="../examples/pz-tel/astrometry_rel.csv" download><code>astrometry_rel.csv</code></a></td><td>Relative astrometry in (Sep, PA), 13 dates from 2007 to 2012 gathered in table 2 of Beust et al. 2016, and one in 2022 from <a href="https://doi.org/10.3847/1538-3881/acca18">Franson and Bowler 2023</a>, at 0.1 to 10&nbsp;mas and 0.1 to 1°, the <code>instrument</code> column naming the paper of each</td><td>The path on the sky, almost radial, and over 15 years a slight bend</td></tr>
+          <tr><td><a href="../examples/pz-tel/parameters.toml" download><code>parameters.toml</code></a></td><td>The parameter file, with priors of 1.13 ± 0.2&nbsp;M<sub>sun</sub> on the total mass and 21.162 ± 0.022&nbsp;mas on the parallax, from Gaia DR3</td><td>Opens in Prepare with the data file, or runs as it is with <code>oracle run parameters.toml</code></td></tr>
+        </table>
+        <details class="more">
+          <summary>What the fit finds</summary>
+        <p>Bound and unbound orbits fit the data equally well, so the <a href="method.html#bound">prior of the unbound orbits</a> decides. With the rate <em>ε</em> of 1 of the parameter file, 98% of the orbits are bound, with <em>e</em> of 0.55, between 0.43 and 0.69, and <em>a</em> of 31&nbsp;au, between 23 and 46, as Franson and Bowler found with the acceleration of the star between Hipparcos and Gaia. The other 2% pass by with <em>e</em> of 1.3. With <em>ε</em> of 10<sup>−4</sup>, every orbit is bound. With <em>σ</em> = 0, the unbound orbits are 78%. Without the point of 2022, the data alone pile up at <em>e</em> = 1, as Beust et al. found, and the prior then cuts them at 1. The positions do not all agree within their errors, with a χ² near 62 for 28 measurements, so the intervals are somewhat too narrow.</p>
+        </details>
+      </section>
+      <section id="gg-tau">
+        <h2>GG Tau A, a hierarchical triple</h2>
+        <p>GG Tau A is a young triple star of Taurus at 145&nbsp;pc, inside a massive ring of dust and gas. The tight pair Ab1–Ab2 turns in 8&nbsp;years, and Aa circles it in about 240&nbsp;years. <a href="https://doi.org/10.1051/0004-6361/202662146">Lacquement et al. 2026</a> fitted both orbits at once with <span class="oracle">Oracle</span>, and this example is their fit, Case A of the paper, run again with the present code.</p>
+        <table>
+          <tr><th>File</th><th>What it holds</th><th>What it brings</th></tr>
+          <tr><td><a href="../examples/gg-tau/astrometry_rel.csv" download><code>astrometry_rel.csv</code></a></td><td>Relative astrometry in (Dec, RA). Ab2 seen from Ab1 at 7 dates from 2011 to 2019, with NIRC2 and PIONIER (Duchêne et al. 2024). Aa seen from Ab1 at 26 dates from 1990 to 2024, from Toci et al. 2024 brought to Ab1 in the paper, with one new SPHERE epoch</td><td>The two orbits, and with the distance the masses inside them</td></tr>
+          <tr><td><a href="../examples/gg-tau/parameters.toml" download><code>parameters.toml</code></a></td><td>The parameter file, with a distance of 145&nbsp;pc and a prior of 1.41 ± 0.08&nbsp;M<sub>sun</sub> on the total mass, from the rotation of the disk</td><td>Opens in Prepare with the data file, or runs as it is with <code>oracle run parameters.toml</code></td></tr>
+        </table>
+        <details class="more">
+          <summary>What the fit finds</summary>
+        <p>The orbits are those of the paper, within a fraction of their uncertainties. The inner pair turns in 8.06 ± 0.09&nbsp;years with <em>e</em> of 0.45, and Aa in 245&nbsp;years, between 185 and 424, with <em>e</em> of 0.24 and <em>i</em> of 138°. The masses come out at 0.51&nbsp;M<sub>sun</sub> for Ab1, 0.104 for Ab2, and 0.78 for Aa, where the paper gives 0.56, 0.115, and 0.73, within its uncertainties. The prior on the masses was corrected after the paper, and these values are close to its Case B, which adds the center of the ring.</p>
+        </details>
+      </section>
+      <div class="doc-pager"><a class="prev" href="index.html"><span>Previous</span>Get started</a><a class="next" href="preparing.html"><span>Next</span>Prepare a fit</a></div>
+    </article>
+  </div>
+</main>
+<script src="../assets/js/layout.js"></script>
+<script src="../assets/js/mjd.js"></script>
+<script src="../assets/js/docs.js"></script>
+</body>
+</html>

@@ -152,6 +152,10 @@ C
         USE DATA
 
         IMPLICIT NONE
+c>>> [MOD G024] Loi a priori des fractions du flux libres (beta du point)
+        REAL*8 ::       GAIA_BCHI2      ! -2 ln(prior) of the fractions
+        REAL*8, DIMENSION(NPLA) :: BP   ! Fractions of the point
+c<<< [MOD G024]
 
         REAL*8, DIMENSION(NPLA) :: MTOT         ! Dynamical masses 
         REAL*8, DIMENSION(NPAR) :: P            ! Parameters
@@ -225,6 +229,12 @@ c<<< [MOD G005]
 c>>> [MOD G018] Parallaxe libre : loi a priori gaussienne
         FMAP = FMAP-0.5d0*PLX_CHI2(NPAR,P)
 c<<< [MOD G018]
+c>>> [MOD G024] Loi a priori des fractions du flux libres
+        IF (ISDATA(4).AND.(NBFREE.GT.0)) THEN
+           CALL GAIA_BETAP(P,BP)
+           FMAP = FMAP-0.5d0*GAIA_BCHI2(BP)
+        END IF
+c<<< [MOD G024]
         COMPUTE_MAP = FMAP
 
         END
@@ -276,6 +286,10 @@ c<<< [MOD G008]
 c>>> [MOD G018] Parallaxe libre : indice (fonction)
         INTEGER*4 ::    IPLX
 c<<< [MOD G018]
+c>>> [MOD G024] Fractions du flux de ce point (locales : les chaines
+c    tournent en parallele, GBETA est commun aux threads)
+        REAL*8 ::       BL(NPLA)        ! Flux fractions of this point
+c<<< [MOD G024]
         
         CHI2 = 0.d0
         SIGJV = 0.d0
@@ -360,12 +374,22 @@ c...        Note use of jitter (=0 if no jitter)
         END IF
 c>>> [MOD G002] Contribution of Gaia along-scan data (type 4) to Chi2
         IF (ISDATA(4)) THEN
+c<<< [MOD G002]
+c>>> [MOD G024] Fractions du flux libres : MFRAC-DELTA (P du MCMC)
+           CALL GAIA_BETAMC(P(NPAR-NGAIA:NPAR-1),MFRAC,BL)
+c<<< [MOD G024]
+c>>> [MOD G002] (suite)
            SJW2 = 0.d0
            IF (JITWNUM.EQ.1) SJW2 = EXP(2.d0*P(NPAR-1))
            DO K = 1,STAR%NDATAS
               CALL POSFITS(STAR%TAS(K),
      &                 NN,A,EXC,EXQ,E1,E2,TP,MFRAC,POSX,POSY)
-              CALL GAIA_STAR(POSX,POSY,MFRAC,SX,SY)
+c<<< [MOD G002]
+c>>> [MOD G024] fractions locales
+c    AVANT : CALL GAIA_STAR(POSX,POSY,MFRAC,SX,SY)
+              CALL GAIA_STARB(POSX,POSY,MFRAC,BL,SX,SY)
+c<<< [MOD G024]
+c>>> [MOD G002] (suite)
               DW = STAR%W(K)-GAIA_WMOD(K,P(NPAR-NGAIA:NPAR-1),SX,SY)
               CHI2 = CHI2+DW*DW/(STAR%SIGW(K)**2+SJW2)
            END DO
@@ -517,6 +541,12 @@ C
         USE DATA
 
         IMPLICIT NONE
+c>>> [MOD G024] Fractions du flux libres : bornes et loi a priori, sur
+c    les beta des deux points (les chaines portent MFRAC-beta)
+        LOGICAL ::      GAIA_BBAD       ! Free flux fractions out
+        REAL*8 ::       GAIA_BCHI2      ! -2 ln(prior) of the fractions
+        REAL*8, DIMENSION(NPLA) :: BP,BT ! Fractions at P and PTRY
+c<<< [MOD G024]
      
         LOGICAL ::      BAD           ! True if unreal solution
 c>>> [MOD G005] Gaia : fonction du jitter Gaia
@@ -575,6 +605,13 @@ c
 c>>> [MOD G002] Gaia : parallaxe strictement positive (d = 1/plx)
         IF (ISDATA(4)) BAD = (PTRY(NPAR-NGAIA+4).LE.0.d0)
 c<<< [MOD G002]
+c>>> [MOD G024] Fractions du flux libres : >= 0, somme < 1
+        IF (ISDATA(4).AND.(NBFREE.GT.0)) THEN
+           CALL GAIA_BETAP(P,BP)
+           CALL GAIA_BETAP(PTRY,BT)
+           BAD = BAD.OR.GAIA_BBAD(BT)
+        END IF
+c<<< [MOD G024]
 c>>> [MOD G018] Parallaxe libre strictement positive
         IF (PLXLIB) BAD = BAD.OR.(PTRY(IPLX(NPAR)).LE.0.d0)
 c<<< [MOD G018]
@@ -713,6 +750,10 @@ c>>> [MOD G018] Parallaxe libre : loi a priori gaussienne (sauf si
 c    elle est integree, CHI2MARG)
         RAPQ = RAPQ*PLX_RAPQ(P,PTRY)
 c<<< [MOD G018]
+c>>> [MOD G024] Loi a priori des fractions du flux libres
+        IF (ISDATA(4).AND.(NBFREE.GT.0)) RAPQ = RAPQ
+     &       *EXP(-0.5d0*(GAIA_BCHI2(BT)-GAIA_BCHI2(BP)))
+c<<< [MOD G024]
         END      
 
 
@@ -948,6 +989,11 @@ c    AVANT :           END IF
            IF (ISDATA(4)) THEN
               IF (JITWNUM.EQ.1) P(NPAR-1) = LOG(SIGJW)
               CALL GAIA_SINGLE(P(NPAR-NGAIA:NPAR-1))
+c<<< [MOD G002]
+c>>> [MOD G024] Fractions du flux libres : depart a leurs moyennes
+              CALL GAIA_INITBETA(P(NPAR-NGAIA:NPAR-1))
+c<<< [MOD G024]
+c>>> [MOD G002] (suite)
            END IF
            IF (ISDATA(2)) P(NEL*NPLA+1) = STAR%V0
            IF (ISDATA(2).AND.(JITNUM.EQ.1)) THEN
@@ -1909,6 +1955,9 @@ C
         USE DATA
 
         IMPLICIT NONE
+c>>> [MOD G024] Bornes des fractions du flux libres (fonction)
+        LOGICAL ::      GAIA_BADBETA    ! Free flux fractions out
+c<<< [MOD G024]
 
         INTEGER*4       N               ! Dimension of parameter space
 
@@ -1997,6 +2046,9 @@ c>>> [MOD G013] Gaia : parallaxe strictement positive, comme dans
 c    RATIO_PRIORS (indice suivant N : juste aux deux passages du L-M)
         IF (ISDATA(4)) TEST = TEST.OR.(P(N-NGAIA+4).LE.0.d0)
 c<<< [MOD G013]
+c>>> [MOD G024] Fractions du flux libres : >= 0, somme < 1
+        IF (ISDATA(4)) TEST = TEST.OR.GAIA_BADBETA(P(N-NGAIA:N-1))
+c<<< [MOD G024]
 c>>> [MOD G018] Parallaxe libre strictement positive
         IF (PLXLIB) TEST = TEST.OR.(P(IPLX(N)).LE.0.d0)
 c<<< [MOD G018]
@@ -2309,6 +2361,13 @@ C
            E2(1,:) = -CI2*SW-SI2*SP
            E2(2,:) = CI2*CW-SI2*CP
         END IF
+c<<< [MOD G002]
+c>>> [MOD G024] Fractions du flux libres : P arrive avec les beta du
+c    L-M, passes en DELTA = MFRAC-beta pour le MCMC
+        CALL GAIA_FLIPBETA(P(NPAR-NGAIA:NPAR-1),MFRAC)
+        CALL GAIA_SETBETAMC(P(NPAR-NGAIA:NPAR-1),MFRAC)
+c<<< [MOD G024]
+c>>> [MOD G002] (suite)
         DO K = 1,STAR%NDATAS
            CALL POSFITS(STAR%TAS(K),
      &                 NN,A,EXC,EXQ,E1,E2,TP,MFRAC,POSX,POSY)
@@ -2318,3 +2377,45 @@ C
 
         END
 c<<< [MOD G002]
+c>>> [MOD G024] nouvelle routine (GAIA_BETAP)
+C
+C -----------------------------------------------------------------------------
+C       Flux fractions of a point P of the MCMC : B = GBETA0, and for a free
+C       one MFRAC(I)-DELTA (gaia.f, GAIA_FLIPBETA), MFRAC as in CHI2SEUL
+C -----------------------------------------------------------------------------
+C
+        SUBROUTINE GAIA_BETAP(P,B)
+
+        USE DATA
+
+        IMPLICIT NONE
+
+        REAL*8, DIMENSION(NPLA) ::
+     &                  A,TP,NN,EXC,EXQ,CW,SW,CP,SP, ! Elements, as in
+     &                  CI2,SI2,COM,SOM,CO,SO,CI,SI, ! CHI2SEUL
+     &                  MUF,            ! Planet masses
+     &                  MFRAC,          ! Fractional masses
+     &                  B               ! Flux fractions (output)
+        REAL*8 ::       P(NPAR),        ! Parameters (MCMC)
+     &                  SIGMA           ! Cumulative mass
+        INTEGER*4 ::    I,K
+
+        B = GBETA0
+        IF (NBFREE.EQ.0) RETURN
+        CALL ELEMENTS(P(1:NPAR),NN,A,EXC,EXQ,CW,SW,CI2,SI2,CP,SP,
+     &                                  CI,SI,COM,SOM,CO,SO,TP,MUF)
+        MFRAC = 0.d0
+        IF (MULTIPLA) THEN
+           SIGMA = EXP(P(NPAR))
+           DO I = 1,NPLA
+              SIGMA = SIGMA+MUF(I)
+              MFRAC(I) = MUF(I)/SIGMA
+           END DO
+        END IF
+        DO K = 1,NBFREE
+           I = IBFREE(K)
+           B(I) = MFRAC(I)-P(NPAR-NGAIA+4+COLNUM+K)
+        END DO
+
+        END
+c<<< [MOD G024]

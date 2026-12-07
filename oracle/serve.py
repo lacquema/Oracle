@@ -36,6 +36,7 @@ API (JSON):
     POST /api/open           {folder, run}  show the folder of a run in the file manager of this computer
     POST /api/trash          {folder, run}  move the folder of a run to the Trash of this computer (stopped first if under way)
     POST /api/note     {folder, run, note}  change the note of a run, in its note.txt
+                       {path, note}         the same for the run folder at path (Analyze), under the home
     POST /api/run   {folder, run, toml, data, files}  the Run of Prepare: the data files, whole, in data/ of the folder
                                           of the system (never over a different file), the folder of the run made there
                                           with its parameter file and the measurements it uses, then oracle run
@@ -296,6 +297,7 @@ def chosen(path):
 
 
 SAFE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9 ._+()-]*$")
+PARAMS = "parameters.toml"                                            # the parameter file of a run (translate.PARAMS)
 RUN = re.compile(r"^(?!\.+$)[A-Za-z0-9._-]+$")                       # a run name, as Prepare takes it (prepare.js, nameProblem)
 
 
@@ -323,7 +325,7 @@ def start_run(folder, run, toml, data, files):
     if not RUN.match(run or ""):
         raise ValueError(f"{run!r} cannot be the name of a run. It takes letters, digits, dots, dashes and underscores only.")
     todo = [(str(f.get("name", "")), f.get("text", "")) for f in list(data) + list(files)]
-    for name, text in todo + [(run + ".toml", toml)]:
+    for name, text in todo + [(PARAMS, toml)]:
         if not SAFE.match(name) or not isinstance(text, str):
             raise ValueError(f"{name!r} cannot be a file name here.")
     here = os.path.join(folder, run)
@@ -335,7 +337,7 @@ def start_run(folder, run, toml, data, files):
             write_new(os.path.join(folder, "data", str(f["name"])), f["text"])
     os.makedirs(here)
     try:
-        write_new(os.path.join(here, run + ".toml"), toml)
+        write_new(os.path.join(here, PARAMS), toml)
         for f in files:
             write_new(os.path.join(here, str(f["name"])), f["text"])
     except (OSError, ValueError):                                     # a disk full: no run half written is left
@@ -347,7 +349,7 @@ def start_run(folder, run, toml, data, files):
     log = open(os.path.join(here, "log.txt"), "a")                    # what oracle run itself says: in the log of the run
     pkg = os.path.dirname(HERE)
     env = dict(os.environ, PYTHONPATH=os.pathsep.join(filter(None, [pkg, os.environ.get("PYTHONPATH")])))
-    background([sys.executable, "-m", "oracle", "run", os.path.join(here, run + ".toml"), "--foreground"], cwd=here, env=env, log=log)
+    background([sys.executable, "-m", "oracle", "run", os.path.join(here, PARAMS), "--foreground"], cwd=here, env=env, log=log)
     return dict(started=True, folder=folder, run=here)
 
 
@@ -626,10 +628,12 @@ class Handler(BaseHTTPRequestHandler):
         return False
 
     def same_origin(self):
+        """A change comes from the pages of Oracle: X-Oracle, which a page of another site cannot send without asking
+        first (and this server never says yes), and an Origin on this computer. Any port: through an SSH tunnel the
+        browser sees the port of the laptop, not this one (oracle open <server>)."""
         origin = self.headers.get("Origin")
-        port = self.server.server_address[1]
-        ok = {f"http://localhost:{port}", f"http://127.0.0.1:{port}", f"http://[::1]:{port}"}
-        if self.headers.get("X-Oracle") != "1" or (origin and origin not in ok):
+        local = re.fullmatch(r"http://(localhost|127\.0\.0\.1|\[::1\])(:\d+)?", origin or "")
+        if self.headers.get("X-Oracle") != "1" or (origin and not local):
             self.send_error(403, "Changes come from the Oracle pages only")
             return False
         return True
@@ -757,6 +761,9 @@ class Handler(BaseHTTPRequestHandler):
                 if not x:
                     raise ValueError("This folder is no longer kept.")
                 return self.reply(trash_run(os.path.realpath(x["path"]), str(data.get("run", ""))))
+            if u.path == "/api/note" and data.get("path"):                # the run whose results Analyze shows
+                run = os.path.dirname(chosen(os.path.join(str(data["path"]), "status.json")))
+                return self.reply(note_run(os.path.dirname(run), os.path.basename(run), data.get("note", "")))
             if u.path == "/api/note":
                 x = find(str(data.get("folder", "")))
                 if not x:
@@ -1159,6 +1166,25 @@ def running_port():
         pass
     port = chosen_port()
     return port if answers(port) else None
+
+
+def port_here():
+    """oracle serve port: the port of the oracle serve of this user, started in the background if none runs; printed
+    for oracle open <server>, which asks it through ssh (no terminal there, so not detach())."""
+    port = running_port()
+    if port is None:
+        subprocess.Popen([sys.executable, "-m", "oracle", "serve", "start", "--foreground"],
+                         env=dict(os.environ, **{DETACHED: "1"}), stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                         stderr=subprocess.DEVNULL, start_new_session=True)
+        t = time.time()
+        while port is None and time.time() - t < 15:
+            time.sleep(0.3)
+            port = running_port()
+    if port is None:
+        print(f"ORACLE-FAILED oracle serve did not start, see {LOG}")
+        return 1
+    print(f"ORACLE-PORT {port}")
+    return 0
 
 
 def open_app():

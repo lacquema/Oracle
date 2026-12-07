@@ -179,9 +179,19 @@ C
      &                  FS,             ! jitter/(sigma^2+jitter^2)
      &                  GAIA_WMOD       ! Gaia model (function)
         INTEGER*4 ::    J,K,IG,SG
+c<<< [MOD G003]
+c>>> [MOD G024] Fraction du flux libre : indice, et GBETA pris dans P
+        INTEGER*4 ::    KB              ! Index of a free flux fraction
+c<<< [MOD G024]
+c>>> [MOD G003] (suite)
 
         IG = N-NGAIA
         SG = N-1                        ! Index of ln(jitter)
+c<<< [MOD G003]
+c>>> [MOD G024] (suite)
+        CALL GAIA_SETBETA(P(IG:N-1))
+c<<< [MOD G024]
+c>>> [MOD G003] (suite)
         SIGJ = 0.d0
         IF (JITWNUM.EQ.1) SIGJ = EXP(P(SG))
         DO K = 1,STAR%NDATAS
@@ -196,6 +206,15 @@ C
            D(IG+3) = T*STAR%CPSI(K)
            D(IG+4) = STAR%FPLX(K)+SY*STAR%SPSI(K)+SX*STAR%CPSI(K)
            IF (COLNUM.EQ.1) D(IG+5) = -STAR%COLW(K)
+c<<< [MOD G003]
+c>>> [MOD G024] Derivee exacte par la fraction du flux libre : la
+c    position relative du compagnon (XF, YF) fois la parallaxe
+           DO KB = 1,NBFREE
+              D(IG+4+COLNUM+KB) = P(IG+4)*(YF(IBFREE(KB))*STAR%SPSI(K)
+     &                                   +XF(IBFREE(KB))*STAR%CPSI(K))
+           END DO
+c<<< [MOD G024]
+c>>> [MOD G003] (suite)
            DO J = 1,N
               IF ((J.LE.NEL*NPLA).OR.(J.EQ.N)) THEN
 c...  Step 1d-7 (G010) : near e = 1, truncation error of 1d-6 ~ 3d-4
@@ -306,6 +325,11 @@ C
      &                  SIGJ,SIGJ2,     ! Gaia jitter, jitter^2
      &                  S2P             ! sigma^2 + jitter^2
         INTEGER*4 ::    K,SG
+c<<< [MOD G005]
+c>>> [MOD G024] Fraction du flux libre : indice dans P, compagnon
+        INTEGER*4 ::    IB,I
+c<<< [MOD G024]
+c>>> [MOD G005] (suite)
 
         IF (JITWNUM.EQ.1) THEN
            SG = N-1
@@ -327,6 +351,17 @@ C
               END DO
            END IF
         END IF
+c<<< [MOD G005]
+c>>> [MOD G024] Loi a priori gaussienne des fractions du flux libres
+        DO K = 1,NBFREE
+           IB = N-NGAIA+4+COLNUM+K
+           I = IBFREE(K)
+           FMAP = FMAP+((P(IB)-GBETA0(I))/GBSIG(I))**2
+           DFMAP(IB) = DFMAP(IB)+2.d0*(P(IB)-GBETA0(I))/GBSIG(I)**2
+           D2FMAP(IB,IB) = D2FMAP(IB,IB)+2.d0/GBSIG(I)**2
+        END DO
+c<<< [MOD G024]
+c>>> [MOD G005] (suite)
 
         END
 c<<< [MOD G005]
@@ -346,6 +381,11 @@ C
      &                  COV(NPAR,NPAR), ! Covariance matrix
      &                  SIGJ            ! Gaia jitter (mas)
         INTEGER*4 ::    IG              ! Index before the Gaia parameters
+c<<< [MOD G013]
+c>>> [MOD G024] Fractions du flux libres : compteur, indice
+        INTEGER*4 ::    K,J
+c<<< [MOD G024]
+c>>> [MOD G013] (suite)
 
  1      FORMAT(a25,' = ',f15.6,'   +/- ',f12.6,(a))
 
@@ -362,6 +402,17 @@ C
      &       SQRT(ABS(COV(IG+5,IG+5))),' mas'
         IF (COLNUM.EQ.1) WRITE(SD,1)'Colour term (Delta nu) ',
      &       P(IG+6),SQRT(ABS(COV(IG+6,IG+6))),' 1/micron'
+c<<< [MOD G013]
+c>>> [MOD G024] Fractions du flux libres, et leur loi a priori
+        DO K = 1,NBFREE
+           J = IG+5+COLNUM+K
+           WRITE(SD,'(a,i2,a,f15.6,a,f12.6)')' Flux fraction beta',
+     &          IBFREE(K),' = ',P(J),'   +/- ',SQRT(ABS(COV(J,J)))
+           WRITE(SD,'(a,f10.6,a,f10.6)')'   prior : mean ',
+     &          GBETA0(IBFREE(K)),', sigma ',GBSIG(IBFREE(K))
+        END DO
+c<<< [MOD G024]
+c>>> [MOD G013] (suite)
         IF (JITWNUM.EQ.1) THEN
            SIGJ = EXP(P(NPAR-1))
            WRITE(SD,1)'Gaia jitter ',SIGJ,
@@ -370,3 +421,240 @@ C
 
         END
 c<<< [MOD G013]
+c>>> [MOD G024] Gaia : fraction du flux libre, loi a priori gaussienne
+C
+C -----------------------------------------------------------------------------
+C       Free flux fractions. Companion I has a free beta when GBSIG(I) > 0,
+C       with a gaussian prior of mean GBETA0(I) and standard deviation
+C       GBSIG(I), restricted to beta >= 0 and a sum of the fractions < 1
+C       (some light left to the central body). The K-th free one,
+C       companion IBFREE(K), is PG(5+COLNUM+K) : in the Gaia block, after
+C       the colour term and before the jitter. GBETA, used by GAIA_STAR,
+C       is set from PG by GAIA_SETBETA before each model.
+C -----------------------------------------------------------------------------
+C
+        SUBROUTINE GAIA_FREEBETA
+
+        USE DATA
+
+        IMPLICIT NONE
+
+        INTEGER*4 ::    I
+
+        IF (.NOT.ALLOCATED(IBFREE)) ALLOCATE(IBFREE(NPLA))
+        NBFREE = 0
+        DO I = 1,NPLA
+           IF (GBSIG(I).GT.0.d0) THEN
+              NBFREE = NBFREE+1
+              IBFREE(NBFREE) = I
+           END IF
+        END DO
+        NGAIA = 5+COLNUM+NBFREE+JITWNUM
+
+        END
+C
+C -----------------------------------------------------------------------------
+C       GBETA from the Gaia parameters PG (fixed fractions : GBETA0)
+C -----------------------------------------------------------------------------
+C
+        SUBROUTINE GAIA_SETBETA(PG)
+
+        USE DATA
+
+        IMPLICIT NONE
+
+        REAL*8 ::       PG(NGAIA)       ! Gaia parameters
+        INTEGER*4 ::    K
+
+        DO K = 1,NBFREE
+           GBETA(IBFREE(K)) = PG(5+COLNUM+K)
+        END DO
+
+        END
+C
+C -----------------------------------------------------------------------------
+C       Starting values of the free fractions in PG : the prior means
+C -----------------------------------------------------------------------------
+C
+        SUBROUTINE GAIA_INITBETA(PG)
+
+        USE DATA
+
+        IMPLICIT NONE
+
+        REAL*8 ::       PG(NGAIA)       ! Gaia parameters
+        INTEGER*4 ::    K
+
+        DO K = 1,NBFREE
+           PG(5+COLNUM+K) = GBETA0(IBFREE(K))
+        END DO
+
+        END
+C
+C -----------------------------------------------------------------------------
+C       In the MCMC the chains carry DELTA = MFRAC(I)-beta in place of beta :
+C       what Gaia measures, the mass fraction less beta, nearly fixed by the
+C       data, while beta and the masses move together along it (a narrow
+C       ridge, slow to mix in beta). beta = MFRAC(I)-DELTA, MFRAC of the
+C       point (as in CHI2SEUL). At fixed masses beta -> DELTA is a shift :
+C       Jacobian 1, the prior of beta is evaluated at the beta of the
+C       point (GAIA_BETAP, in kepellip.f and kepu.f). The L-M keeps beta.
+C       GAIA_FLIPBETA : beta <-> DELTA in PG (the same map both ways)
+C -----------------------------------------------------------------------------
+C
+        SUBROUTINE GAIA_FLIPBETA(PG,MFRAC)
+
+        USE DATA
+
+        IMPLICIT NONE
+
+        REAL*8 ::       PG(NGAIA),      ! Gaia parameters
+     &                  MFRAC(NPLA)     ! Fractional masses
+        INTEGER*4 ::    K
+
+        DO K = 1,NBFREE
+           PG(5+COLNUM+K) = MFRAC(IBFREE(K))-PG(5+COLNUM+K)
+        END DO
+
+        END
+C
+C -----------------------------------------------------------------------------
+C       GBETA from a point of the MCMC (DELTA in PG)
+C -----------------------------------------------------------------------------
+C
+        SUBROUTINE GAIA_SETBETAMC(PG,MFRAC)
+
+        USE DATA
+
+        IMPLICIT NONE
+
+        REAL*8 ::       PG(NGAIA),      ! Gaia parameters
+     &                  MFRAC(NPLA)     ! Fractional masses
+        INTEGER*4 ::    K
+
+        DO K = 1,NBFREE
+           GBETA(IBFREE(K)) = MFRAC(IBFREE(K))-PG(5+COLNUM+K)
+        END DO
+
+        END
+C
+C -----------------------------------------------------------------------------
+C       The fractions B of a point of the MCMC (DELTA in PG), in a local
+C       array : the chains run in parallel (OpenMP) and GBETA is shared by
+C       the threads, so the chi2 of the MCMC never goes through GBETA
+C -----------------------------------------------------------------------------
+C
+        SUBROUTINE GAIA_BETAMC(PG,MFRAC,B)
+
+        USE DATA
+
+        IMPLICIT NONE
+
+        REAL*8 ::       PG(NGAIA),      ! Gaia parameters
+     &                  MFRAC(NPLA),    ! Fractional masses
+     &                  B(NPLA)         ! Flux fractions (output)
+        INTEGER*4 ::    K
+
+        B = GBETA0
+        DO K = 1,NBFREE
+           B(IBFREE(K)) = MFRAC(IBFREE(K))-PG(5+COLNUM+K)
+        END DO
+
+        END
+C
+C -----------------------------------------------------------------------------
+C       Star / barycentre as GAIA_STAR, the fractions B given
+C -----------------------------------------------------------------------------
+C
+        SUBROUTINE GAIA_STARB(POSX,POSY,MFRAC,B,SX,SY)
+
+        USE DATA
+
+        IMPLICIT NONE
+
+        REAL*8, DIMENSION(NPLA) ::
+     &                  POSX,POSY,      ! Heliocentric positions (POSFITS)
+     &                  MFRAC,          ! Fractional masses
+     &                  B               ! Flux fractions
+        REAL*8 ::       SX,SY,          ! Star / barycentre (output)
+     &                  GX,GY           ! Partial centre of mass
+        INTEGER*4 ::    I
+
+        GX = 0.d0
+        GY = 0.d0
+        DO I = 1,NPLA
+           GX = GX+MFRAC(I)*(POSX(I)-GX)
+           GY = GY+MFRAC(I)*(POSY(I)-GY)
+        END DO
+        SX = -GX+SUM(B(1:NPLA)*POSX(1:NPLA))
+        SY = -GY+SUM(B(1:NPLA)*POSY(1:NPLA))
+
+        END
+C
+C -----------------------------------------------------------------------------
+C       True if the fractions B (all of them) are out of their bounds :
+C       a free one < 0, or a sum >= 1
+C -----------------------------------------------------------------------------
+C
+        LOGICAL FUNCTION GAIA_BBAD(B)
+
+        USE DATA
+
+        IMPLICIT NONE
+
+        REAL*8 ::       B(NPLA)         ! All the fractions
+        INTEGER*4 ::    K
+
+        GAIA_BBAD = .NOT.(SUM(B).LT.1.d0)
+        DO K = 1,NBFREE
+           IF (.NOT.(B(IBFREE(K)).GE.0.d0)) GAIA_BBAD = .TRUE.
+        END DO
+
+        END
+C
+C -----------------------------------------------------------------------------
+C       Same bounds for the L-M, where PG holds beta
+C -----------------------------------------------------------------------------
+C
+        LOGICAL FUNCTION GAIA_BADBETA(PG)
+
+        USE DATA
+
+        IMPLICIT NONE
+
+        REAL*8 ::       PG(NGAIA),      ! Gaia parameters
+     &                  B(NPLA)         ! All the fractions
+        LOGICAL ::      GAIA_BBAD       ! Function
+        INTEGER*4 ::    K
+
+        GAIA_BADBETA = .FALSE.
+        IF (NBFREE.EQ.0) RETURN
+        B = GBETA0
+        DO K = 1,NBFREE
+           B(IBFREE(K)) = PG(5+COLNUM+K)
+        END DO
+        GAIA_BADBETA = GAIA_BBAD(B)
+
+        END
+C
+C -----------------------------------------------------------------------------
+C       -2 ln(prior) of the free fractions B (all of them), up to a constant
+C -----------------------------------------------------------------------------
+C
+        REAL*8 FUNCTION GAIA_BCHI2(B)
+
+        USE DATA
+
+        IMPLICIT NONE
+
+        REAL*8 ::       B(NPLA)         ! All the fractions
+        INTEGER*4 ::    K,I
+
+        GAIA_BCHI2 = 0.d0
+        DO K = 1,NBFREE
+           I = IBFREE(K)
+           GAIA_BCHI2 = GAIA_BCHI2+((B(I)-GBETA0(I))/GBSIG(I))**2
+        END DO
+
+        END
+c<<< [MOD G024]

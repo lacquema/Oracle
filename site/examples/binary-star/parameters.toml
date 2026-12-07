@@ -1,0 +1,43 @@
+[fit]
+method = "lm+mcmc"
+variables = "universal"
+parametrisation = "automatic"
+reference_epoch = 57936.375  # MJD
+precision = 7
+threads = 4
+models = 5000
+dump_every = 10000000  # iterations
+seed = 20261207
+note = "Example of a tight binary of two M dwarfs, resolved by imaging and interferometry and seen by Gaia, with the share of the companion in the light of Gaia."
+
+[data.relative_astrometry]
+file = "astrometry_rel.csv"
+format = "radec"
+
+[data.gaia]
+file = "astrometry_gaia.csv"
+jitter = true
+jitter_guess = 0.0028  # mas
+
+[system]
+parallax = 16.666398  # mas, first guess
+central_mass = { value = 0.50039342, unit = "Msun" }
+
+[ranges]
+q = [0.01, 10000]  # au
+e = [0, 0.99]
+
+[orbits.1]
+mass = { value = 0.3000745, unit = "Msun" }
+q = 1.9263182  # au
+e = 0.4497839
+i = 149.9848  # deg
+Omega = 304.96578  # deg
+omega = 259.93765  # deg
+tp = 58399.8714  # MJD
+
+[[priors.flux]]
+source = 0
+body = 1
+law = "fixed"
+value = 0.15

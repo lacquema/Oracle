@@ -1,0 +1,45 @@
+[fit]
+method = "lm+mcmc"
+variables = "universal"
+parametrisation = "automatic"
+reference_epoch = 57888.1  # MJD
+precision = 7
+threads = 4
+dump_every = 10000000  # iterations
+seed = 1768577476
+note = "Gaia BH3 from the DR4 pre-release, Gaia alone: 63 transits (CCDs kept by Gaia's solution, averaged per transit), star mass held at 0.76 Msun as in the ESA paper."
+
+[data.gaia]
+file = "astrometry_gaia.csv"
+jitter = true
+jitter_guess = 0.032  # mas
+
+[system]
+parallax = 1.6621336  # mas, first guess
+central_mass = { value = 0.76, unit = "Msun" }
+
+[ranges]
+q = [0.01, 10000]  # au
+e = [0, 0.99]
+
+[orbits.1]
+mass = { value = 34.60555, unit = "Msun" }
+q = 4.533672  # au
+e = 0.7288413
+i = 110.53149  # deg
+Omega = 136.34834  # deg
+omega = 258.20379  # deg
+tp = 58178.2209  # MJD
+
+[[priors.mass]]
+coefficients = [1, 0]
+law = "normal"
+mean = 0.76
+sigma = 0.001
+unit = "Msun"
+
+[[priors.flux]]
+source = 0
+body = 1
+law = "fixed"
+value = 0

@@ -1,7 +1,7 @@
 {
  "name": "fit",
  "setup": {
-  "file": "fit.toml",
+  "file": "parameters.toml",
   "method": "lm+mcmc",
   "variables": "universal",
   "orbits": 1,
@@ -53,9 +53,9 @@
   }
  },
  "phase": "done",
- "started": "2026-12-05T11:09:27+01:00",
- "updated": "2026-12-05T11:09:42+01:00",
- "elapsed_s": 15,
+ "started": "2026-12-07T13:38:37+01:00",
+ "updated": "2026-12-07T13:38:49+01:00",
+ "elapsed_s": 12,
  "seed": 12345,
  "lm_chi2": 61.9728928,
  "iterations": null,
@@ -65,21 +65,21 @@
  "countok": 625,
  "message": null,
  "steps": {
-  "starting": "2026-12-05T11:09:27+01:00",
-  "levenberg-marquardt": "2026-12-05T11:09:27+01:00",
-  "burn-in": "2026-12-05T11:09:27+01:00",
-  "convergence": "2026-12-05T11:09:28+01:00",
-  "collection": "2026-12-05T11:09:28+01:00",
-  "writing results": "2026-12-05T11:09:42+01:00",
-  "done": "2026-12-05T11:09:42+01:00"
+  "starting": "2026-12-07T13:38:37+01:00",
+  "levenberg-marquardt": "2026-12-07T13:38:37+01:00",
+  "burn-in": "2026-12-07T13:38:37+01:00",
+  "convergence": "2026-12-07T13:38:37+01:00",
+  "collection": "2026-12-07T13:38:37+01:00",
+  "writing results": "2026-12-07T13:38:49+01:00",
+  "done": "2026-12-07T13:38:49+01:00"
  },
  "host": "ipag-8122",
- "pid": 37390,
- "oracle_pid": 37385,
+ "pid": 21696,
+ "oracle_pid": 21691,
  "version": {
-  "oracle": "0.1.0b3",
-  "python": "172770b-modified",
-  "fortran": "172770b-modified",
+  "oracle": "0.1.0b4",
+  "python": "6ff695f",
+  "fortran": "6ff695f",
   "program": "aa9b907f0604",
   "stale": false
  },

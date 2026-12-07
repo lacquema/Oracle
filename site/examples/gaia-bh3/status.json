@@ -1,0 +1,90 @@
+{
+ "name": "fit",
+ "setup": {
+  "file": "parameters.toml",
+  "method": "lm+mcmc",
+  "variables": "universal",
+  "orbits": 1,
+  "parametrisation": "automatic",
+  "data": {
+   "gaia": {
+    "file": "astrometry_gaia.csv",
+    "n": 63
+   }
+  },
+  "flux": [
+   0
+  ],
+  "flux_sigma": null,
+  "priors": [
+   {
+    "coefficients": [
+     1,
+     0
+    ],
+    "law": "normal",
+    "mean": 0.76,
+    "sigma": 0.001,
+    "unit": "Msun"
+   }
+  ],
+  "reference_epoch": 57888.1,
+  "seed": 1768577476,
+  "threads": 4,
+  "models": 50000,
+  "unbound": {
+   "rate": 1.0,
+   "dispersion": 2.0
+  },
+  "distance": {
+   "value": 1.6621336,
+   "unit": "mas",
+   "law": "free",
+   "uncertainty": null
+  },
+  "ranges": {
+   "q": [
+    0.01,
+    10000
+   ],
+   "e": [
+    0,
+    0.99
+   ]
+  }
+ },
+ "phase": "done",
+ "started": "2026-12-07T16:42:08+01:00",
+ "updated": "2026-12-07T16:47:17+01:00",
+ "elapsed_s": 310,
+ "seed": 1768577476,
+ "lm_chi2": 62.7012062,
+ "iterations": 600001,
+ "chi2_chains": [
+  100.843254,
+  144.622437
+ ],
+ "models": 50000,
+ "models_max": 50000,
+ "countok": 6250,
+ "message": null,
+ "steps": {
+  "starting": "2026-12-07T16:42:08+01:00",
+  "levenberg-marquardt": "2026-12-07T16:42:08+01:00",
+  "burn-in": "2026-12-07T16:42:08+01:00",
+  "convergence": "2026-12-07T16:42:10+01:00",
+  "collection": "2026-12-07T16:42:16+01:00",
+  "writing results": "2026-12-07T16:47:17+01:00",
+  "done": "2026-12-07T16:47:17+01:00"
+ },
+ "version": {
+  "oracle": "0.1.0b4",
+  "python": "92004f8-modified",
+  "fortran": "92004f8-modified",
+  "program": "5fffac882b48",
+  "stale": false
+ },
+ "ptyp": [
+  111
+ ]
+}

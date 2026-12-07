@@ -234,19 +234,60 @@ a.card:hover { transform: translateY(-2px); border-color: var(--accent); }
 .docs nav a { display: block; color: var(--ink-soft); text-decoration: none; padding: 5px 0 5px 14px; margin-left: -1px; border-left: 2px solid transparent; transition: color .15s; }   /* the gold mark moves at once: faded, it would ride with the entries that the subsections push */
 .docs nav a:hover { color: var(--accent); }
 .docs nav a[aria-current] { color: var(--ink); border-left-color: var(--accent); }
+/* the pages of the documentation, all at the first level in the order of reading, each page of detail after its own;
+   the one open in bold, with its sections under it, indented */
+.docs nav .toc-group, .docs nav .toc-group:first-child { padding: 4px 0 4px 14px; font-size: .93rem; color: var(--ink-soft); }
+.docs nav a.toc-group:hover { color: var(--accent); }
+.docs nav .toc-here { color: var(--ink); font-weight: 600; }
+.docs nav .toc-sec { padding: 3px 0 3px 28px; font-size: .86rem; }
+/* the section on screen, and its subsection, stand out: gold mark, ink, a light gold ground */
+.docs nav .toc-sec[aria-current] { color: var(--ink); background: color-mix(in srgb, var(--accent) 13%, transparent); border-radius: 0 6px 6px 0; }
+.docs nav .toc-sub a.here { background: color-mix(in srgb, var(--accent) 8%, transparent); border-radius: 0 6px 6px 0; }
+/* what goes further, folded until asked for: a thin frame across the column, its title small and gray, no ground,
+   so that the page reads without it; open, a line under the title, and the text inside a little smaller than the page,
+   with its own titles smaller than those of the page */
+.docs details.more { margin: .3em 0 1.2em; border: 1px solid var(--border); border-radius: var(--radius); scroll-margin-top: 80px; }
+.docs details.more:not([open]) + details.more { margin-top: -.7em; }   /* several in a row read as a list */
+.docs li > details.more { margin: .3em 0 .8em; }
+.docs details.more > summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: 12px; padding: 5px 10px 5px 14px; color: var(--muted); font-size: .9rem; transition: color .15s; }
+.docs details.more > summary::-webkit-details-marker { display: none; }
+.docs details.more > summary::after { content: ""; margin-left: auto; flex: none; width: 14px; height: 14px; background: currentColor; -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M6 3.5 L10.5 8 L6 12.5' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / contain no-repeat; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M6 3.5 L10.5 8 L6 12.5' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / contain no-repeat; transition: transform .15s; }   /* the chevron of the interface, on the right */
+.docs details.more > summary:hover { color: var(--accent); }
+.docs details.more[open] > summary { color: var(--ink-soft); border-bottom: 1px solid var(--border); }
+.docs details.more[open] > summary::after { transform: rotate(90deg); }
+.docs details.more > :not(summary) { margin-left: 20px; margin-right: 20px; }
+.docs details.more > table { width: calc(100% - 40px); }
+.docs details.more > summary + * { margin-top: 14px; }
+.docs details.more > :last-child { margin-bottom: 14px; }
+.docs article details.more > :not(summary), .docs article details.more li { font-size: .92rem; }
+.docs article details.more table { font-size: .88rem; }
+.docs article details.more pre { font-size: .82rem; }
+/* the name of a button, box, menu, tab or step of the pages, in a small label like those of the interface */
+.docs .ui { display: inline-block; padding: 0 .45em; border: 1px solid var(--border); border-radius: 5px; background: color-mix(in srgb, var(--surface) 60%, transparent); font-size: .88em; line-height: 1.45; white-space: nowrap; color: var(--ink); }
+.docs .ui-ic { padding: 0 .3em; vertical-align: -.2em; }
+.docs .ui-ic svg { width: 1.1em; height: 1.1em; display: block; margin: .12em 0; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.doc-pager { display: flex; justify-content: space-between; gap: 16px; margin-top: 3.2rem; padding-top: 1.2rem; border-top: 1px solid var(--border); }
+.doc-pager a { display: flex; flex-direction: column; text-decoration: none; color: var(--ink); }
+.doc-pager a span { font-size: .78rem; color: var(--muted); }
+.doc-pager a:hover { color: var(--accent); }
+.doc-pager .next { margin-left: auto; text-align: right; }
 .docs article h2:first-child { margin-top: 0; }
 .docs article section { scroll-margin-top: 72px; }
 .docs article section + section { margin-top: 3.2rem; }   /* air between the sections */
 .docs article { max-width: 46em; min-width: 0; }   /* lines of 80 to 100 characters, easier to read */
 .docs article p, .docs article li { line-height: 1.62; }
+.docs article p, .docs article li { text-align: justify; hyphens: auto; -webkit-hyphens: auto; }   /* justified, cut by syllable (lang en) so that the spaces stay even */
+.docs article code { hyphens: manual; -webkit-hyphens: manual; }   /* a command or a name is never cut by syllable */
+.docs article code .nw { white-space: nowrap; }
+.docs article td p, .docs article .doc-pager, .docs article figcaption { text-align: left; }
 .docs article p { margin: 0 0 .9em; }
 .docs article h3 { font-size: 1.28rem; margin: 2.2em 0 .55em; scroll-margin-top: 80px; }
 .docs article h4 { font-size: 1.05rem; margin: 1.8em 0 .4em; scroll-margin-top: 80px; }
 .docs article h2 + h3 { margin-top: 1em; }
 /* contents: the subsections of the section on screen, under its entry */
-.docs nav .toc-sub { display: none; margin: 0 0 6px; }
+.docs nav .toc-sub { display: none; margin: 0 0 3px; }
 .docs nav .toc-sub.open { display: block; }
-.docs nav .toc-sub a { font-size: .85rem; padding: 3px 0 3px 26px; border-left-color: transparent; }
+.docs nav .toc-sub a { font-size: .8rem; padding: 2px 0 2px 40px; border-left-color: transparent; }
 .docs nav .toc-sub a.here { color: var(--ink); }
 table { border-collapse: collapse; width: 100%; font-size: .93rem; margin: .8em 0; display: block; overflow-x: auto; }
 th, td { border-bottom: 1px solid var(--border); padding: 6px 10px; text-align: left; vertical-align: top; }
@@ -594,10 +635,11 @@ main:has(.scene-hero) { padding-top: 0; }
 .dtype-head { display: flex; align-items: center; gap: 7px; font-family: var(--serif); font-weight: 600; font-size: .98rem; color: var(--ink); }
 .dtype-head .ic { --s: 18px; flex: none; color: var(--ok); }   /* read and checked: a small green check before the type */
 .dtype.bad .dtype-head .ic { color: var(--err); }
-.dtype-head .sub { font-family: var(--sans); font-weight: 400; font-size: .85rem; color: var(--muted); }
+.dtype-head .sub { margin-left: 8px; font-family: var(--sans); font-weight: 400; font-size: .85rem; color: var(--muted); }
 .dtype .file { margin: 0; background: var(--bg); }
 .dtype .file-name { justify-content: space-between; padding: 4px 10px; }
 .dtype .file-name .nm { display: flex; align-items: center; gap: 7px; min-width: 0; overflow-wrap: anywhere; }
+.dtype .file-name .fmt { font-family: var(--sans); font-size: .8rem; color: var(--muted); margin-left: 3px; white-space: nowrap; }   /* (Sep, PA) or (Dec, RA), on the line of its file */
 .dtype .file-name button { border: 0; background: none; color: var(--ink-soft); cursor: pointer; font: inherit; padding: 0 2px; }
 .dtype .file-name button:hover { color: var(--accent); }
 .dtype .file-body { padding: 6px 10px 8px; font-size: .88rem; color: var(--ink-soft); display: grid; gap: 2px; }
@@ -629,13 +671,14 @@ main:has(.scene-hero) { padding-top: 0; }
 .panels { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; }   /* a single companion keeps the size of a panel */
 .panel-title { display: flex; align-items: center; gap: 6px; font-size: .88rem; color: var(--ink-soft); margin: 0 0 2px; }
 /* Prepare: the title, and on its right the button to start again from a parameter file */
-.page-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.page-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin: 6px 0 14px; }   /* the open button alone: the menu names the page */
 .page-head h1 { margin-bottom: .2em; }
 .open-btn { display: inline-flex; align-items: center; gap: 8px; font: inherit; font-size: .88rem; color: var(--ink-soft); background: var(--surface);
   border: 1px solid var(--border); border-radius: 999px; padding: 6px 14px 6px 11px; cursor: pointer; transition: color .15s, border-color .15s, box-shadow .15s; }
 .open-btn svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.2; stroke-linejoin: round; stroke-linecap: round; }
 .open-btn:hover, .open-btn:focus-visible { color: var(--accent); border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 15%, transparent); outline: 0; }
 #open-note .msg { margin: 4px 0 0; }
+.page-head .tabs { margin: 0; }   /* Fit and Simulate where the other pages have their open button */
 #reseed { height: 31px; padding: 0 10px; font-size: .85rem; white-space: nowrap; }   /* the height of the fields */
 .plot-new { margin: 0 0 10px; } .plot-new .linkish { font-size: inherit; }
 .plot-wrap { position: relative; }
@@ -657,10 +700,16 @@ main:has(.scene-hero) { padding-top: 0; }
 .tip .muted { color: var(--muted); }
 .tip .act { color: var(--accent); margin-top: 2px; }   /* what a click on the measurement does */
 /* The quick fit of the data (quickfit.js): its progress in the Data box, its notes in the First guess box */
-.qf-state { margin-top: 12px; }
+/* the quick fit, in a box of its own between Data and Priors, shown once there are data to fit */
+.qf-box:not(:has(> .qf-state:not([hidden]), > #qf-done:not(:empty))) { display: none; }
+.qf-state { margin-top: 0; }
 .qf-line { display: flex; justify-content: space-between; font-size: .85rem; color: var(--ink-soft); margin-bottom: 4px; }
 .qf-state .progress-bar { margin: 0; }
+.qf-right { display: inline-flex; align-items: center; gap: 10px; }
+.qf-stop { display: inline-flex; padding: 0; border: none; background: none; color: var(--err); cursor: pointer; --s: 20px; }
+.qf-stop:hover .ring { fill: color-mix(in srgb, var(--err) 12%, transparent); }
 #qf-done .msg { font-size: .88rem; margin: 8px 0 0; }
+#qf-done > .msg:first-child, #qf-done > details:first-child > .msg { margin-top: 0; }   /* right under the line */
 /* a chart and its residual strips, in a box titled with whose measurements they are */
 .plot-box { border: 1px solid var(--border); border-radius: 8px; padding: 6px 12px 8px; background: var(--bg); min-width: 0; }
 .plot-box + .plot-box { margin-top: 12px; }
@@ -869,13 +918,27 @@ details.sys[open] > summary.system .chev { transform: rotate(90deg); }
 .keep[open] > summary .chev { transform: rotate(90deg); }
 .keep > summary b { font-weight: 600; color: var(--ink); }
 .keep-body { padding: 4px 10px 10px; display: grid; gap: 8px; }
+/* the parameters of the run, from its status.json, as in Follow */
+.run-facts .keep-body { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 0 28px; align-items: start; }   /* two columns, as in Follow: the model, then the fit and the run */
+.run-facts .keep-body > div { min-width: 0; }
+.run-facts .note-row { grid-column: 1 / -1; }
+.run-facts .note-row textarea { width: 100%; font-size: .88rem; }
+.run-facts h4 { margin: 10px 0 6px; font-family: var(--serif); font-weight: 600; font-size: .92rem; color: var(--ink); }
+.run-facts .kv { font-size: .84rem; grid-template-columns: 8.2em minmax(0, 1fr); }
+.run-facts .kv dd { font-size: .82rem; overflow-wrap: anywhere; }
+.run-facts .kv dd.prose { font-family: var(--sans); font-size: .86rem; }
+.run-note-ro { margin: 0; font-size: .88rem; color: var(--ink-soft); white-space: pre-line; }
 .keep-row { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 8px; align-items: center; font-size: .86rem; }
 .keep-row > span { color: var(--ink-soft); font-size: .9rem; }   /* as the names of the fields of the form */
 .keep-row > span .unit { display: block; color: var(--muted); font-size: .78rem; font-style: italic; }   /* the unit below, as in the form */
 .pills { display: flex; flex-wrap: wrap; gap: 6px; }
-.pill { font: inherit; font-size: .82rem; padding: 2px 10px; border-radius: 999px; border: 1px solid var(--border); background: var(--surface); color: var(--muted); cursor: pointer; }
-.pill.on { border-color: var(--accent); color: var(--ink); }
-.pill:disabled { opacity: .35; border-style: dashed; background: none; filter: grayscale(1); cursor: not-allowed; }   /* a choice the fit says nothing about */
+/* the same marks as the tabs: a recessed choice, the chosen one raised with its gold underline */
+.pill { font: inherit; font-size: .82rem; padding: 3px 11px; border-radius: 999px; border: 0; background: var(--surface-2); box-shadow: inset 0 1px 2px #0000001a; color: var(--ink-soft); cursor: pointer; }
+.pill:hover { color: var(--accent); }
+.pill.on { background: var(--bubble); color: var(--ink); box-shadow: 0 1px 3px #3b24102a, inset 0 -1px 0 color-mix(in srgb, var(--accent) 70%, transparent); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .pill.on { color: var(--accent); box-shadow: 0 1px 3px #000a, inset 0 -1px 0 color-mix(in srgb, var(--accent) 70%, transparent); } }
+:root[data-theme="dark"] .pill.on { color: var(--accent); box-shadow: 0 1px 3px #000a, inset 0 -1px 0 color-mix(in srgb, var(--accent) 70%, transparent); }
+.pill:disabled { opacity: .35; outline: 1px dashed var(--border); outline-offset: -1px; background: none; box-shadow: none; filter: grayscale(1); cursor: not-allowed; }   /* a choice the fit says nothing about */
 .pill .n { color: var(--muted); margin-left: 9px; }
 .keep .outlist { font-size: .82rem; color: var(--ink-soft); }
 .keep-foot { font-size: .8rem; color: var(--muted); }
@@ -895,12 +958,7 @@ details.sys[open] > summary.system .chev { transform: rotate(90deg); }
 .an-file .types .ic { --s: 24px; color: var(--ink-soft); }
 .an-file .file-name .types svg { width: 24px; height: 24px; }   /* the kinds of data of the run, larger than the file icon */
 .an-file .file-body { padding: 10px 14px 12px; }
-.an-file .file-body .msg { margin: 10px 0 0; }
-/* what the file holds: in columns as the details of the quick fit, three per row, the values to the right */
-.an-stats { display: grid; grid-template-columns: repeat(3, max-content max-content minmax(0, max-content)); gap: 5px 10px; align-items: baseline; font-size: .88rem; }
-.an-stats .sk { font-family: var(--serif); color: var(--ink-soft); }
-.an-stats .sv { font-family: var(--mono); font-size: .84rem; color: var(--ink); text-align: right; }
-.an-stats .su { color: var(--muted); font-size: .82rem; padding-right: 30px; }
+.an-file .file-body .msg { margin: 0; }
 .an-file .keep > summary { padding: 6px 14px; }
 .an-file .keep-body { padding: 4px 14px 12px; }
 /* the selection: always in view under the header, it says which orbits every plot uses */
@@ -1087,7 +1145,13 @@ details.weigh > summary { list-style: none; cursor: pointer; }
 details.weigh > summary::-webkit-details-marker { display: none; }
 details.weigh > summary .chev { width: 14px; height: 14px; margin-top: calc((1lh - 14px) / 2); fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; transition: transform .15s; flex: none; }
 details.weigh[open] > summary .chev { transform: rotate(90deg); }
-.weigh-body { margin: 6px 0 0 27px; font-size: .86rem; }   /* under the text of the message, past its icon */
+/* under the state of the quick fit, what the data and the priors weigh, in a box that opens, its chevron on the right */
+#qf-done details.weigh { margin: 10px 0 0; border: 1px solid var(--border); border-radius: var(--radius); }
+#qf-done details.weigh > summary { display: flex; align-items: center; gap: 12px; padding: 7px 12px; font-size: .86rem; color: var(--ink-soft); }
+#qf-done details.weigh > summary:hover { color: var(--ink); background: color-mix(in srgb, var(--surface) 80%, var(--border)); }
+#qf-done details.weigh[open] > summary { border-bottom: 1px solid var(--border); }
+#qf-done details.weigh > summary .chev { margin: 0 0 0 auto; }
+.weigh-body { padding: 10px 12px 12px; font-size: .86rem; }
 .weigh-desc { margin: 0 0 10px; color: var(--ink-soft); }
 .weigh-grid { display: grid; grid-template-columns: repeat(5, max-content); gap: 5px 16px; align-items: baseline; }
 .weigh-grid .wh { grid-column: 1 / -1; color: var(--ink-soft); font-size: .82rem; margin-top: 10px; }   /* Fit, Orbit 1, System */

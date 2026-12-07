@@ -1,1 +1,1 @@
-Example of a flyby: a red dwarf passing by a solar-type star on an unbound orbit, seen around its periastron by imaging, with relative radial velocities, a prior on the total mass and the parallax of the star.
+Example of a flyby: a red dwarf of the field passing by a solar-type star on an unbound orbit, seen around its periastron by imaging, with relative radial velocities, a prior on the total mass and the parallax of the star.

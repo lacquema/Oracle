@@ -334,8 +334,10 @@
   const norm360 = (x) => ((x % 360) + 360) % 360;
 
   // ---------- Step 3: Levenberg-Marquardt on everything ----------
-  function lm(f, p0, iters) {
-    let p = p0.slice(), r = f(p), c = r.reduce((s, v) => s + v * v, 0), lam = 1e-3;
+  // ok(p): a step that leaves the plausible values (see sane in quickFit) is refused like a step that does not lower the
+  // chi2, unless the start itself is outside them
+  function lm(f, p0, iters, ok) {
+    let p = p0.slice(), r = f(p), c = r.reduce((s, v) => s + v * v, 0), lam = 1e-3, inside = !ok || ok(p);
     const n = p.length;
     for (let it = 0; it < iters; it++) {
       const J = [];
@@ -350,8 +352,8 @@
         const M = A.map((row, i) => row.map((v, j) => v + (i === j ? lam * (A[i][i] || 1) : 0)));
         const dp = solve(M, g.map((v) => -v));
         if (dp && dp.every(Number.isFinite)) {
-          const q = p.map((v, j) => v + dp[j]), rq = f(q), cq = rq.reduce((s, v) => s + v * v, 0);
-          if (cq < c) { const gain = c - cq; p = q; r = rq; c = cq; lam = Math.max(lam / 3, 1e-9); improved = true; if (gain < 1e-7 * c) it = iters; break; }
+          const q = p.map((v, j) => v + dp[j]), qin = !ok || ok(q), rq = f(q), cq = rq.reduce((s, v) => s + v * v, 0);
+          if (cq < c && (qin || !inside)) { inside = qin; const gain = c - cq; p = q; r = rq; c = cq; lam = Math.max(lam / 3, 1e-9); improved = true; if (gain < 1e-7 * c) it = iters; break; }
         }
         lam *= 4;
       }
@@ -635,14 +637,26 @@
       return r.map((v) => (Number.isFinite(v) ? v : 1e6));
     };
     const resid = residWith(true);
+    // the plausible values: every mass between 1e-7 Msun (a few hundredths of the Earth) and 1000 Msun, no orbit faster
+    // than about a tenth of a day (tau of 0.01 day) nor a bound one slower than 1e9 days (some 3 million years), a
+    // parallax positive and finite. Beyond them the L-M does not go
+    // (with fewer measurements than parameters, it would follow any direction that fits them, up to 1e11 Msun), and a
+    // solution outside them is not offered
+    // (x > 1, for the solutions offered: one held at a limit, twice closer to it, is not a minimum)
+    const sane = (u, x = 1) => { const ms = [u.m0].concat(u.orbits.map((o) => o.m));
+      if (!ms.every((m) => m >= 1e-7 * x && m <= 1e3 / x) || !(u.plx > 0 && u.plx < 1e4)) return false;
+      const sys = system(u.m0, u.orbits);
+      return u.orbits.every((o, k) => { const tau = tauOf(o.q, sys[k].sigma);
+        return o.q > 0 && o.q < 1e7 / x && tau >= 0.01 * x && !(periodOf(tau, o.e) > 1e9 / x); }); };
+    const okP = (p) => sane(unpack(p));
     const lmReport = phase(nc, 'Fitting all the data together');
-    const sols = starts.map((s, j) => { lmReport(j / starts.length); const f = lm(resid, pack(s), 200); return Object.assign(unpack(f.p), { chi2: f.chi2 }); })
+    const sols = starts.map((s, j) => { lmReport(j / starts.length); const f = lm(resid, pack(s), 200, okP); return Object.assign(unpack(f.p), { chi2: f.chi2 }); })
       .filter((s) => Number.isFinite(s.chi2)).sort((a, b) => a.chi2 - b.chi2);
     // the jitter of each type, from the residuals of the best orbit (the first guess of the run), and that orbit again,
     // until both agree; then every solution with it
     const jkeys = ['rvStar', 'gaia'].filter((k) => opt.jitter && opt.jitter[k] && raw[k].length);
     if (jkeys.length && sols.length) {
-      const again = (s) => { const f = lm(resid, pack({ orb: s.orbits, m0: s.m0, V0: s.V0, plx: s.plx, g: s.g ? [s.g.dra, s.g.ddec, s.g.mura, s.g.mudec] : null }), 200);
+      const again = (s) => { const f = lm(resid, pack({ orb: s.orbits, m0: s.m0, V0: s.V0, plx: s.plx, g: s.g ? [s.g.dra, s.g.ddec, s.g.mura, s.g.mudec] : null }), 200, okP);
         return Number.isFinite(f.chi2) ? Object.assign(s, unpack(f.p), { chi2: f.chi2 }) : s; };
       const b = Object.assign({}, sols[0]);
       let moved = jkeys.some((k) => jitter[k] > 0);
@@ -671,7 +685,7 @@
       let m0 = st.m0;
       if (fixM1) m0 = Math.max(0.01, Mtot - orb[0].m);
       else { const inside = st.m0 + orb.slice(0, k).reduce((a, b) => a + b.m, 0); orb[k].m = Math.max(1e-5, Mtot - inside); }
-      const f = lm(residWith(false), pack(Object.assign({}, st, { m0, orb })), 200);
+      const f = lm(residWith(false), pack(Object.assign({}, st, { m0, orb })), 200, okP);
       const u = Object.assign(unpack(f.p), { chi2: f.chi2, alias: k + 1 });
       if (Number.isFinite(u.chi2)) sols.push(u);
     }));
@@ -703,8 +717,13 @@
       s.bright = system(s.m0, s.orbits).filter((x, k) => beta[k] > 0 && x.frac < beta[k]).length;
     });
     // a solution whose model cannot be computed at some date (a χ² not finite) is left out: one NaN would empty the list
-    const good = sols.filter((s) => Number.isFinite(s.chi2data));
-    if (!good.length) throw new Error('no orbit of the quick fit could be computed at every date of the data');
+    const finite = sols.filter((s) => Number.isFinite(s.chi2data));
+    if (!finite.length) throw new Error('no orbit of the quick fit could be computed at every date of the data');
+    const good = finite.filter((s) => sane(s, 2));
+    if (!good.length) {
+      const npar = pack(starts[0]).length;
+      throw new Error(nobs < npar ? `only ${nobs} measurement${nobs > 1 ? 's' : ''} for ${npar} parameters` : 'no orbit of the quick fit has plausible masses and periods');
+    }
     const groups = [];
     good.sort((a, b) => a.chi2data - b.chi2data).forEach((s) => {
       // without radial velocities each orbit has its mirror on its own (z and vz of one orbit change sign, nothing that

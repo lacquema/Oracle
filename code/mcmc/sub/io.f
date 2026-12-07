@@ -341,7 +341,29 @@ c>>> [MOD G012] Gaia : fraction du flux de chaque compagnon (photocentre)
               ALLOCATE(GBETA(NPLA))
               WRITE(SD,*)'Gaia data : flux fraction F/F_total (G band)'
               WRITE(SD,*)'of each companion (0 = dark companion) ?'
-              READ(5,*)GBETA(1:NPLA)
+c<<< [MOD G012]
+c>>> [MOD G024] Fraction du flux libre : sur la meme ligne, apres les
+c    NPLA fractions, NPLA ecarts-types d'une loi a priori gaussienne
+c    (0 = fixee) ; la ligne sans eux se lit comme avant (toutes fixees)
+c    AVANT :               READ(5,*)GBETA(1:NPLA)
+              ALLOCATE(GBETA0(NPLA),GBSIG(NPLA))
+              WRITE(SD,*)'then, if free, the sigma of a gaussian prior'
+              WRITE(SD,*)'on each (0 = fixed) ?'
+              READ(5,'(a)')LINE
+              READ(LINE,*,IOSTAT=IOS)GBETA(1:NPLA),GBSIG(1:NPLA)
+              IF (IOS.NE.0) THEN
+                 READ(LINE,*)GBETA(1:NPLA)
+                 GBSIG = 0.d0
+              END IF
+              IF (MINVAL(GBSIG).LT.0.d0) THEN
+                 WRITE(SD,*)'Error : the sigma of a flux fraction is',
+     &                      ' 0 (fixed) or more'
+                 STOP 1
+              END IF
+              GBETA0 = GBETA
+              CALL GAIA_FREEBETA
+c<<< [MOD G024]
+c>>> [MOD G012] (suite)
            END IF
 c<<< [MOD G012]
 c>>> [MOD G016] C13 : reponses Gaia 0 ou 1 seulement (comme M044 pour
@@ -927,14 +949,20 @@ c>>> [MOD G005] Gaia : options du modele Gaia
         WRITE(18,*,IOSTAT=ERROR)JITWNUM,COLNUM,SIGJW
 c<<< [MOD G005]
 c>>> [MOD G012] Gaia : fractions du flux des compagnons
-        IF (ISDATA(4)) WRITE(18,*,IOSTAT=ERROR)GBETA(1:NPLA)
 c<<< [MOD G012]
+c>>> [MOD G024] Valeurs fixees ou moyennes (GBETA change avec le MCMC)
+c    AVANT :         IF (ISDATA(4)) WRITE(18,*,IOSTAT=ERROR)GBETA(1:NPLA)
+        IF (ISDATA(4)) WRITE(18,*,IOSTAT=ERROR)GBETA0(1:NPLA)
+c<<< [MOD G024]
 c>>> [MOD P001] Type de parametrisation de chaque orbite
         WRITE(18,*,IOSTAT=ERROR)PTYP(1:NPLA)
 c<<< [MOD P001]
 c>>> [MOD G018] Parallaxe libre : ecart-type de sa loi a priori
         WRITE(18,*,IOSTAT=ERROR)SIGPLX
 c<<< [MOD G018]
+c>>> [MOD G024] Ecarts-types des lois a priori des fractions du flux
+        IF (ISDATA(4)) WRITE(18,*,IOSTAT=ERROR)GBSIG(1:NPLA)
+c<<< [MOD G024]
 c>>> [MOD M041] A8 : un dump incomplet (disque plein, quota) ne
 c    remplace plus le dump precedent. gfortran ne signale pas le disque
 c    plein (IOSTAT reste 0, ecritures perdues) : une ligne temoin est
@@ -1136,6 +1164,17 @@ c    a priori sur la parallaxe de Gaia (pas un parametre de plus)
 c    AVANT :         PLXLIB = (SIGPLX.GT.0.d0)
         PLXLIB = (SIGPLX.NE.0.d0).AND.(.NOT.ISDATA(4))
 c<<< [MOD G020]
+c>>> [MOD G024] Ecarts-types des fractions du flux : absents d'un dump
+c    d'avant G024 => fixees ; les libres ajoutees au bloc Gaia
+        IF (ISDATA(4)) THEN
+           IF (.NOT.ALLOCATED(GBETA0)) ALLOCATE(GBETA0(NPLA))
+           IF (.NOT.ALLOCATED(GBSIG)) ALLOCATE(GBSIG(NPLA))
+           GBETA0 = GBETA
+           READ(18,*,IOSTAT=ERROR)GBSIG(1:NPLA)
+           IF (ERROR.NE.0) GBSIG = 0.d0
+           CALL GAIA_FREEBETA
+        END IF
+c<<< [MOD G024]
         CLOSE(18)        
 
         END
@@ -1761,10 +1800,24 @@ c>>> [MOD G007] Gaia : options jitter et couleur dans l'en-tete
 c    AVANT :         WRITE(18,*)LOG_TO_INT(ISDATA(1)),LOG_TO_INT(ISDATA(2)),
 c    AVANT :      &             LOG_TO_INT(ISDATA(3)),LOG_TO_INT(ISDATA(4))   
 c...  With Gaia data, flux fractions of the companions at the end (G014)
-        IF (ISDATA(4)) THEN
+c<<< [MOD G007]
+c>>> [MOD G024] Fractions du flux libres : moyennes de leurs lois a
+c    priori, puis leurs ecarts-types (0 = fixee) ; sans fraction libre,
+c    la ligne d'avant
+c    AVANT :         IF (ISDATA(4)) THEN
+c    AVANT :           WRITE(18,*)LOG_TO_INT(ISDATA(1)),LOG_TO_INT(ISDATA(2)),
+c    AVANT :      &             LOG_TO_INT(ISDATA(3)),LOG_TO_INT(ISDATA(4)),
+c    AVANT :      &             JITWNUM,COLNUM,GBETA(1:NPLA)
+        IF (ISDATA(4).AND.(NBFREE.GT.0)) THEN
           WRITE(18,*)LOG_TO_INT(ISDATA(1)),LOG_TO_INT(ISDATA(2)),
      &             LOG_TO_INT(ISDATA(3)),LOG_TO_INT(ISDATA(4)),
-     &             JITWNUM,COLNUM,GBETA(1:NPLA)
+     &             JITWNUM,COLNUM,GBETA0(1:NPLA),GBSIG(1:NPLA)
+        ELSE IF (ISDATA(4)) THEN
+          WRITE(18,*)LOG_TO_INT(ISDATA(1)),LOG_TO_INT(ISDATA(2)),
+     &             LOG_TO_INT(ISDATA(3)),LOG_TO_INT(ISDATA(4)),
+     &             JITWNUM,COLNUM,GBETA0(1:NPLA)
+c<<< [MOD G024]
+c>>> [MOD G007] (suite)
         ELSE
           WRITE(18,*)LOG_TO_INT(ISDATA(1)),LOG_TO_INT(ISDATA(2)),
      &             LOG_TO_INT(ISDATA(3)),LOG_TO_INT(ISDATA(4)),
@@ -1862,6 +1915,10 @@ c<<< [MOD M033]
 c>>> [MOD G018] Parallaxe libre : indice (fonction)
           INTEGER*4 :: IPLX
 c<<< [MOD G018]
+c>>> [MOD G024] Fractions du flux libres de la solution (beta, pas
+c    DELTA = MFRAC-beta que portent les chaines)
+          REAL*8 ::    BF(NPLA)   ! Flux fractions
+c<<< [MOD G024]
           
           CALL ELEMENTS(P,NN,PLA%A,PLA%EXC,PLA%EXQ,
      &         PLA%CW,PLA%SW,CI2,SI2,PLA%CP,PLA%SP,CI,SI,
@@ -1900,6 +1957,13 @@ c    AVANT :                 DATA4(DK+IC,1:NSAV,K) = (/ SNGL(PLA(K)%A),
                 IF (ISDATA(4).AND.(JITWNUM.EQ.1))
      &               DATA4(DK+IC,NSAV,K) = SNGL(EXP(P(NPAR-1))) ! G005
 c<<< [MOD G004]
+c>>> [MOD G024] (suite) Colonnes des fractions libres : beta
+                IF (ISDATA(4).AND.(NBFREE.GT.0)) THEN
+                   CALL GAIA_BETAP(P(1:NPAR),BF)
+                   DATA4(DK+IC,NEL+9+COLNUM+1:NEL+9+COLNUM+NBFREE,K) =
+     &                  SNGL(BF(IBFREE(1:NBFREE)))
+                END IF
+c<<< [MOD G024]
 c>>> [MOD G018] Parallaxe libre : derniere colonne
                 IF (PLXLIB) DATA4(DK+IC,NSAV,K) =
      &               SNGL(P(IPLX(NPAR)))
@@ -1980,10 +2044,24 @@ c>>> [MOD G007] Gaia : options jitter et couleur dans l'en-tete
 c    AVANT :         WRITE(18,*)LOG_TO_INT(ISDATA(1)),LOG_TO_INT(ISDATA(2)),
 c    AVANT :      &             LOG_TO_INT(ISDATA(3)),LOG_TO_INT(ISDATA(4))   
 c...  With Gaia data, flux fractions of the companions at the end (G014)
-        IF (ISDATA(4)) THEN
+c<<< [MOD G007]
+c>>> [MOD G024] Fractions du flux libres : moyennes de leurs lois a
+c    priori, puis leurs ecarts-types (0 = fixee) ; sans fraction libre,
+c    la ligne d'avant
+c    AVANT :         IF (ISDATA(4)) THEN
+c    AVANT :           WRITE(18,*)LOG_TO_INT(ISDATA(1)),LOG_TO_INT(ISDATA(2)),
+c    AVANT :      &             LOG_TO_INT(ISDATA(3)),LOG_TO_INT(ISDATA(4)),
+c    AVANT :      &             JITWNUM,COLNUM,GBETA(1:NPLA)
+        IF (ISDATA(4).AND.(NBFREE.GT.0)) THEN
           WRITE(18,*)LOG_TO_INT(ISDATA(1)),LOG_TO_INT(ISDATA(2)),
      &             LOG_TO_INT(ISDATA(3)),LOG_TO_INT(ISDATA(4)),
-     &             JITWNUM,COLNUM,GBETA(1:NPLA)
+     &             JITWNUM,COLNUM,GBETA0(1:NPLA),GBSIG(1:NPLA)
+        ELSE IF (ISDATA(4)) THEN
+          WRITE(18,*)LOG_TO_INT(ISDATA(1)),LOG_TO_INT(ISDATA(2)),
+     &             LOG_TO_INT(ISDATA(3)),LOG_TO_INT(ISDATA(4)),
+     &             JITWNUM,COLNUM,GBETA0(1:NPLA)
+c<<< [MOD G024]
+c>>> [MOD G007] (suite)
         ELSE
           WRITE(18,*)LOG_TO_INT(ISDATA(1)),LOG_TO_INT(ISDATA(2)),
      &             LOG_TO_INT(ISDATA(3)),LOG_TO_INT(ISDATA(4)),
@@ -2078,6 +2156,10 @@ c<<< [MOD M033]
 c>>> [MOD G018] Parallaxe libre : indice (fonction)
           INTEGER*4 :: IPLX
 c<<< [MOD G018]
+c>>> [MOD G024] Fractions du flux libres de la solution (beta, pas
+c    DELTA = MFRAC-beta que portent les chaines)
+          REAL*8 ::    BF(NPLA)   ! Flux fractions
+c<<< [MOD G024]
           
           CALL ELEMENTS(P,NN,PLA%A,PLA%EXC,PLA%EXQ,
      &         PLA%CW,PLA%SW,CI2,SI2,PLA%CP,PLA%SP,CI,SI,
@@ -2130,6 +2212,13 @@ c    AVANT :              DATA4(DK+1,1:NSAV,K) = (/ SNGL(PLA(K)%A),SNGL(PLA(K)%P
              IF (ISDATA(4).AND.(JITWNUM.EQ.1))
      &            DATA4(DK+1,NSAV,K) = SNGL(EXP(P(NPAR-1))) ! G005
 c<<< [MOD G004]
+c>>> [MOD G024] (suite) Colonnes des fractions libres : beta
+             IF (ISDATA(4).AND.(NBFREE.GT.0)) THEN
+                CALL GAIA_BETAP(P(1:NPAR),BF)
+                DATA4(DK+1,NEL+11+COLNUM+1:NEL+11+COLNUM+NBFREE,K) =
+     &               SNGL(BF(IBFREE(1:NBFREE)))
+             END IF
+c<<< [MOD G024]
 c>>> [MOD G018] Parallaxe libre : derniere colonne
              IF (PLXLIB) DATA4(DK+1,NSAV,K) =
      &            SNGL(P(IPLX(NPAR)))

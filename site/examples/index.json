@@ -1,0 +1,103 @@
+{
+ "binary-star": {
+  "prepare": [
+   "parameters.toml",
+   "astrometry_rel.csv",
+   "astrometry_gaia.csv"
+  ],
+  "analyze": [
+   "results.dat.gz",
+   "traces.dat.gz",
+   "status.json",
+   "note.txt"
+  ]
+ },
+ "flyby": {
+  "prepare": [
+   "parameters.toml",
+   "astrometry_rel.csv",
+   "rv_rel.csv"
+  ],
+  "analyze": [
+   "results.dat.gz",
+   "traces.dat.gz",
+   "status.json",
+   "note.txt"
+  ]
+ },
+ "gaia-4": {
+  "prepare": [
+   "parameters.toml",
+   "astrometry_gaia.csv"
+  ],
+  "analyze": [
+   "results.dat.gz",
+   "traces.dat.gz",
+   "status.json",
+   "note.txt"
+  ]
+ },
+ "gaia-bh3": {
+  "prepare": [
+   "parameters.toml",
+   "astrometry_gaia.csv"
+  ],
+  "analyze": [
+   "results.dat.gz",
+   "traces.dat.gz",
+   "status.json",
+   "note.txt"
+  ]
+ },
+ "gg-tau": {
+  "prepare": [
+   "parameters.toml",
+   "astrometry_rel.csv"
+  ],
+  "analyze": [
+   "results.dat.gz",
+   "traces.dat.gz",
+   "status.json",
+   "note.txt"
+  ]
+ },
+ "one-companion": {
+  "prepare": [
+   "parameters.toml",
+   "astrometry_rel.csv"
+  ],
+  "analyze": [
+   "results.dat.gz",
+   "traces.dat.gz",
+   "status.json",
+   "note.txt"
+  ]
+ },
+ "pz-tel": {
+  "prepare": [
+   "parameters.toml",
+   "astrometry_rel.csv"
+  ],
+  "analyze": [
+   "results.dat.gz",
+   "traces.dat.gz",
+   "status.json",
+   "note.txt"
+  ]
+ },
+ "two-companions": {
+  "prepare": [
+   "parameters.toml",
+   "astrometry_rel.csv",
+   "rv.csv",
+   "rv_rel.csv",
+   "astrometry_gaia.csv"
+  ],
+  "analyze": [
+   "results.dat.gz",
+   "traces.dat.gz",
+   "status.json",
+   "note.txt"
+  ]
+ }
+}

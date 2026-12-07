@@ -1,0 +1,141 @@
+ Choice :
+   1 = Continuation of an interruped computation
+   2 = New MCMC with starting least squares
+   3 = New MCMC without starting least squares
+   4 = Least square only with no MCMC
+   5 = Generate simulated data
+ Give types of data present (1=present, 0=absent, ex: 1 1 0 0):
+   Number #1 => relative astrometric data
+   Number #2 => stellar radial velocity data
+   Number #3 => relative radial velocity data
+   Number #4 => absolute stellar astrometric data
+ Number of planets :
+ Name of data file ?
+ Precision ?
+ Choose data format options :
+ DDMMYR/JD (1/2), (DEC,RA)/(SEP,PA) (1/2), corr. coefs (1/0)
+ Gaia data : fit a jitter (1=yes, 0=no) ?
+ Gaia data : fit the colour term (1/0) ?
+ Gaia data : flux fraction F/F_total (G band)
+ of each companion (0 = dark companion) ?
+ Chosen HCI data (type 1 data) line format :
+ #Planet JD(-offset) Dec(mas) RA(mas) dDec(mas) dRA(mas)
+ Chosen absolute astrometry data (type 4 data) line format :
+ JD(-offset) w(mas) dw(mas) psi(deg) fplx colour
+ Distance of system (pc) or parallax (mas) (specify unit) ?
+ Preceded by its type on its own line :
+    0 = Free, no prior : value + unit
+    1 = Gaussian prior : mean, std + unit
+    2 = Fixed : value + unit
+ (without type : fixed, fitted with Gaia)
+ Mass of central body (Msun) (Initial guess) ?
+ Name of output file ?
+ Name of dump file ?
+ Dump frequency ?
+ Models kept (ORACLE_NMODELS) =         5000
+ Number of mass priors
+ Random seed (ORACLE_SEED) =     20261207
+ Unbound orbits (ORACLE_FLYBY) : eps =    1.0000000000000000      , sigma (km/s) =    2.0000000000000000     
+ Give reference time for data (JD) : 
+ Give initial Gaia jitter in mas
+Enter initial orbital guess for each planet under the form
+ mass unit: ms ou mj (solar or jupiter mass)
+ m unit a/q e i Omega omega tp, where
+   m = Mass
+   unit = ms ou mj (Solar or Jupiter mass)
+   a/q = Semi major axis / Periastron (au)
+   e = Eccentricity
+   i = Inclination (deg)
+   Omega = Long. of periastron (deg, relative to North)
+   omega = Argument of periastron (deg)
+   tp = Time for periastron (JD-offset)
+ Give input for planet #           1
+ Range of periastra : (au)
+ Range of eccentricities : 
+ Initial chi2 =    5837035.0757789109     
+         ---->    130.684341      <----   9.99999975E-05
+         ---->    111.349121      <----   9.99999975E-06
+         ---->    111.296440      <----   9.99999997E-07
+         ---->    111.296432      <----   1.00000001E-07
+         ---->    111.296432      <----   9.99999994E-09
+ End of Levenberg-Marquardt
+ Initial chi2 =    111.29642940460266     
+         ---->    108.210220      <----   9.99999975E-05
+         ---->    107.443893      <----   9.99999975E-06
+         ---->    107.386337      <----   9.99999997E-07
+         ---->    107.369209      <----   1.00000001E-07
+         ---->    107.363297      <----   9.99999994E-09
+         ---->    107.361168      <----   9.99999972E-10
+         ---->    107.360390      <----   1.00000001E-10
+         ---->    107.360107      <----   9.99999996E-12
+         ---->    107.360001      <----   9.99999996E-13
+         ---->    107.359962      <----   9.99999982E-14
+         ---->    107.359947      <----   9.99999982E-15
+         ---->    107.359940      <----   1.00000000E-15
+         ---->    107.359940      <----   1.00000002E-16
+         ---->    107.359940      <----   9.99999984E-18
+         ---->    107.359940      <----   1.00000005E-18
+         ---->    107.359940      <----   9.99999968E-20
+ End of Levenberg-Marquardt
+ Chi2+Fmap =   107.359940     Chi2 =   114.777946     Fmap =  -7.41800785    
+ Orbit           1  : parametrisation SD' (type         110 )
+ chi2init =    114.77794796710926      map =   -60.201052573448393     
+ q   1.92631841    
+ exc  0.449783891    
+ i   149.984802    
+ tp   58399.8711    
+ M*  0.500393569    
+ init_mcmc
+ Linear parameters integrated :           5
+ beta initiation successful ! 
+ beta values =    1.55470203E-04   8.86417460E-04   8.54018377E-04   1.14130427E-03   1.94397836E-03   2.63045706E-07   6.98855871E-08  0.500000000      0.500000000      0.500000000      0.500000000      0.500000000       2.05757856       4.72655200E-04
+ Starting MCMC...
+   171.284805       515.247314       274.806763       718.873779       279.218292       398.479553       316.676605       886.501831    
+ ******************************************
+ Changing directions :
+beta ok..  1  2  3  4  5  6  7  8  
+ ******************************************
+ Burn-in over after                  1001  sweeps
+ ******************************************
+ Changing directions :
+beta ok..  1  2  3  4  5  6  7  8  
+ ******************************************
+Dump file created... ok
+ Inference now, sampling probability =    8.6757357023875628     
+ Convergence reached, models refilled, sampling probability =    12.497500499900021     
+ countok =            7
+ countok =           15
+ countok =           24
+ ******************************************
+ Changing directions :
+beta ok..  1  2  3  4  5  6  7  8  
+ ******************************************
+ countok =           97
+ modele         1000
+ countok =          222
+ modele         2000
+ countok =          347
+ modele         3000
+ countok =          472
+ modele         4000
+ countok =          597
+ modele         5000
+           1 ess   4943.35791    
+           2 ess   4480.60010    
+           3 ess   4348.12402    
+           4 ess   4252.31055    
+           5 ess   4325.85986    
+           6 ess   4202.88184    
+           7 ess   4390.14648    
+           8 ess   4448.16455    
+           9 ess   4550.70996    
+          10 ess   4873.01855    
+          11 ess   4185.63184    
+          12 ess   4660.92334    
+          13 ess   4300.82324    
+          14 ess   4932.50049    
+ Effective sample size ok :    4185.63184    
+ countok =          598
+ --------------------
+ Computation finished
+ --------------------

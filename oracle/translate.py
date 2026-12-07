@@ -68,6 +68,9 @@ def ptyp_name(code):
     return str(code)
 
 
+PARAMS = "parameters.toml"   # the parameter file in the folder of a run (before 2026-12-07: <run>/<run>.toml, still read)
+
+
 class Run:
     """A checked parameter file, with its data read."""
 
@@ -113,7 +116,10 @@ class Run:
         self.seed = fit.get("seed")
         if self.seed is not None and not (isinstance(self.seed, int) and 1 <= self.seed <= 2_000_000_000):
             problems.append("seed is a whole number from 1 to 2000000000.")
-        name = fit.get("output", os.path.splitext(os.path.basename(self.path))[0])
+        # the name of the run: output, else that of the parameter file, X.toml -> X; the copy kept in the folder of a run
+        # is parameters.toml (PARAMS), named after its folder
+        stem = os.path.splitext(os.path.basename(self.path))[0]
+        name = fit.get("output", os.path.basename(self.folder) if os.path.basename(self.path) == PARAMS else stem)
         if not (isinstance(name, str) and csvdata.safe_name(name)):
             problems.append("output takes letters, digits, dots, dashes and underscores only.")
         self.name = name
@@ -179,14 +185,17 @@ class Run:
                 if fmt not in ("radec", "seppa"):
                     self.problems.append("[data.relative_astrometry] format is \"radec\" or \"seppa\".")
                     continue
-                kind = f"{key}/{fmt}"
             rows, columns, ok = [], set(), True                        # the files of one type end to end, in their order
+            fmts = []                                                  # relative astrometry: the format of each file
             for name in names:
                 path = name if os.path.isabs(name) else os.path.join(self.folder, name)
                 if not os.path.isfile(path):
                     self.problems.append(f"Data file not found: {name} (looked in {os.path.dirname(path)}).")
                     ok = False
                     continue
+                if key == "relative_astrometry":                       # each file in its own format, read from its columns
+                    kind = f"{key}/{csvdata.astrometry_format(path) or fmt}"
+                    fmts.append(kind.split("/")[1])
                 try:
                     r, c = csvdata.read(path, kind, name)
                 except csvdata.DataError as e:
@@ -197,6 +206,13 @@ class Run:
                 columns |= c
             if not ok:
                 continue
+            table = dict(table)
+            if fmts and len(set(fmts)) > 1:                            # (Sep, PA) and (Dec, RA) together: all in (Dec, RA)
+                rows = [csvdata.seppa_to_radec(x) if "sep_mas" in x else x for x in rows]
+                columns = (columns - {"sep_mas", "pa_deg", "dsep_mas", "dpa_deg"}) | {"dec_mas", "ra_mas", "ddec_mas", "dra_mas", "corr"}
+                table["format"] = "radec"
+            elif fmts:
+                table["format"] = fmts[0]
             self.rows[key], self.columns[key] = rows, columns
             self.data[key] = dict(table, files=names)
         # the first guesses of the offset and of the jitters: given, as in Prepare (no default value to forget)
@@ -345,7 +361,7 @@ class Run:
                 return default
             return v
         # defaults as in Prepare (and the documentation): wide enough never to cut
-        self.range_e = pair("e", [0.0, 0.9] if self.universal else [0.0, 0.99])
+        self.range_e = pair("e", [0.0, 0.99])
         if not self.universal and self.range_e[1] >= 1:              # as in Prepare: bound orbits only with elliptic elements
             self.problems.append("[ranges] e must stay below 1 with elliptic elements (variables = \"universal\" for e ≥ 1).")
         if self.universal:
@@ -360,11 +376,12 @@ class Run:
 
     def _read_flux(self, flux):
         """The flux fractions beta of the companions in the light that Gaia sees, the photocenter (G012): [[priors.flux]],
-        source (the index of the Gaia measurements, 0), body (the companion), law = "fixed" and value; that of companion 1
-        is needed with Gaia data, the others are 0 when not given. The former form, beta in each orbit, is still read."""
+        source (the index of the Gaia measurements, 0), body (the companion), law = "fixed" and value, or law = "normal"
+        with mean and sigma (G024: fitted, with a gaussian prior, on beta >= 0 and a sum below 1); that of companion 1 is
+        needed with Gaia data, the others are 0 when not given. The former form, beta in each orbit, is still read."""
         n, gaia = len(self.orbits), "gaia" in self.rows
         old = {j: o["beta"] for j, o in enumerate(self.orbits, start=1) if o["beta"] is not None}
-        given = {}
+        given, sigma = {}, {}
         if not isinstance(flux, list) or not all(isinstance(p, dict) for p in flux):
             self.problems.append("The priors on the fluxes are tables [[priors.flux]].")
             flux = []
@@ -378,8 +395,13 @@ class Run:
                 self.problems.append(f"[[priors.flux]] body is the number of a companion, from 1 to {max(n, 1)}.")
             elif body in given:
                 self.problems.append(f"Two priors [[priors.flux]] bear on companion {body}.")
+            elif p.get("law") == "normal":
+                mean, sig = p.get("mean"), p.get("sigma")
+                if not (_num(sig) and sig > 0):
+                    self.problems.append(f"[[priors.flux]] law = \"normal\" takes mean and sigma, above 0 (companion {body}).")
+                given[body], sigma[body] = mean, sig
             elif p.get("law") != "fixed":
-                self.problems.append("[[priors.flux]] law is \"fixed\", with value.")
+                self.problems.append("[[priors.flux]] law is \"fixed\" with value, or \"normal\" with mean and sigma.")
             else:
                 given[body] = value
         bad = set()
@@ -389,6 +411,7 @@ class Run:
                 self.problems.append(f"The flux fraction of companion {j} is between 0 and 1.")
         for j, o in enumerate(self.orbits, start=1):
             o["beta"] = {**old, **given}.get(j, 0.0)
+            o["beta_sigma"] = sigma.get(j, 0.0) if _num(sigma.get(j)) else 0.0
         if not bad and sum(o["beta"] for o in self.orbits) >= 1:
             self.problems.append("The flux fractions add up to 1 or more, which leaves no light to the central body.")
         if gaia and n and not flux and 1 not in old or gaia and n and flux and 1 not in given:
@@ -453,6 +476,7 @@ class Run:
                     parametrisation=self.parametrisation if self.universal else None,
                     data={k: dict(file=", ".join(self.data[k]["files"]), n=len(v)) for k, v in self.rows.items()},
                     flux=[o["beta"] for o in self.orbits] if "gaia" in self.rows else None,
+                    flux_sigma=[o["beta_sigma"] for o in self.orbits] if "gaia" in self.rows and any(o["beta_sigma"] > 0 for o in self.orbits) else None,
                     priors=self.prior_info, reference_epoch=self.epoch, seed=self.seed, threads=self.threads,
                     models=self.models, unbound=self.unbound if self.universal else None,
                     distance=dict(value=self.distance[0], unit=self.distance[1], law=self.distance_law,
@@ -510,7 +534,9 @@ class Run:
         if has["gaia"]:
             a.append(str(int(bool(gaia.get("jitter", True)))))
             a.append(str(int("color" in self.columns["gaia"])))
-            a.append(" ".join(_g(o["beta"]) for o in self.orbits))
+            # the flux fractions, then the sigmas of their gaussian priors when one is fitted (G024)
+            free = any(o["beta_sigma"] > 0 for o in self.orbits)
+            a.append(" ".join([_g(o["beta"]) for o in self.orbits] + ([_g(o["beta_sigma"]) for o in self.orbits] if free else [])))
         v, unit = _g(self.distance[0]), self.distance[1]                       # its type, then its values (G020)
         if self.distance_law == "free":
             distance = ["0", f"{v} {unit}"]                                     # free, without prior

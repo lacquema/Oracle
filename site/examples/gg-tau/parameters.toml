@@ -1,0 +1,57 @@
+[fit]
+method = "lm+mcmc"
+variables = "universal"
+parametrisation = "automatic"
+reference_epoch = 54417.5  # MJD
+precision = 7
+threads = 4
+models = 5000
+dump_every = 10000000  # iterations
+seed = 399728438
+note = "GG Tau A, the hierarchical triple of Lacquement et al. 2026: the inner pair Ab1-Ab2 and Aa around it, relative astrometry only, a prior on the total mass from the rotation of the disk."
+
+[data.relative_astrometry]
+file = "astrometry_rel.csv"
+format = "radec"
+
+[system]
+parallax = 6.8965517  # mas, first guess
+central_mass = { value = 0.5282692, unit = "Msun" }
+
+[ranges]
+q = [0.01, 10000]  # au
+e = [0, 1.5]
+
+[orbits.1]
+mass = { value = 0.1097445, unit = "Msun" }
+q = 1.9445301  # au
+e = 0.4382864
+i = 150.44009  # deg
+Omega = 80.67425  # deg
+omega = 49.39322  # deg
+tp = 55074.417  # MJD
+
+[orbits.2]
+mass = { value = 0.7860955, unit = "Msun" }
+q = 36.411661  # au
+e = 0.4099049
+i = 131.80879  # deg
+Omega = 125.11036  # deg
+omega = 16.53069  # deg
+tp = 65002.2402  # MJD
+
+[priors.distance]
+law = "fixed"
+value = 145
+unit = "pc"
+
+[priors.unbound]
+rate = 0.0001
+dispersion = 2  # km/s
+
+[[priors.mass]]
+coefficients = [1, 1, 1]
+law = "normal"
+mean = 1.41
+sigma = 0.08
+unit = "Msun"

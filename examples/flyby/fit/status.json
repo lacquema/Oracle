@@ -1,7 +1,7 @@
 {
  "name": "fit",
  "setup": {
-  "file": "fit.toml",
+  "file": "parameters.toml",
   "method": "lm+mcmc",
   "variables": "universal",
   "orbits": 1,
@@ -35,7 +35,7 @@
   "models": 5000,
   "unbound": {
    "rate": 1.0,
-   "dispersion": 2.0
+   "dispersion": 20.0
   },
   "distance": {
    "value": 20,
@@ -50,38 +50,38 @@
    ],
    "e": [
     0,
-    5
+    10
    ]
   }
  },
  "phase": "done",
- "started": "2026-12-05T11:09:42+01:00",
- "updated": "2026-12-05T11:09:56+01:00",
- "elapsed_s": 14,
+ "started": "2026-12-07T13:38:24+01:00",
+ "updated": "2026-12-07T13:38:37+01:00",
+ "elapsed_s": 13,
  "seed": 12345,
- "lm_chi2": 20.9747581,
+ "lm_chi2": 20.8435822,
  "iterations": null,
  "chi2_chains": null,
  "models": 5000,
  "models_max": 5000,
- "countok": 625,
+ "countok": 604,
  "message": null,
  "steps": {
-  "starting": "2026-12-05T11:09:42+01:00",
-  "levenberg-marquardt": "2026-12-05T11:09:42+01:00",
-  "burn-in": "2026-12-05T11:09:42+01:00",
-  "convergence": "2026-12-05T11:09:43+01:00",
-  "collection": "2026-12-05T11:09:43+01:00",
-  "writing results": "2026-12-05T11:09:56+01:00",
-  "done": "2026-12-05T11:09:56+01:00"
+  "starting": "2026-12-07T13:38:24+01:00",
+  "levenberg-marquardt": "2026-12-07T13:38:24+01:00",
+  "burn-in": "2026-12-07T13:38:24+01:00",
+  "convergence": "2026-12-07T13:38:24+01:00",
+  "collection": "2026-12-07T13:38:25+01:00",
+  "writing results": "2026-12-07T13:38:37+01:00",
+  "done": "2026-12-07T13:38:37+01:00"
  },
  "host": "ipag-8122",
- "pid": 37426,
- "oracle_pid": 37421,
+ "pid": 21654,
+ "oracle_pid": 21648,
  "version": {
-  "oracle": "0.1.0b3",
-  "python": "172770b-modified",
-  "fortran": "172770b-modified",
+  "oracle": "0.1.0b4",
+  "python": "6ff695f",
+  "fortran": "6ff695f",
   "program": "aa9b907f0604",
   "stale": false
  },

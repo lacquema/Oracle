@@ -3,16 +3,31 @@ message: "If you use Oracle, please cite the article below."
 title: "Oracle"
 type: software
 authors:
-  - {family-names: Beust, given-names: Hervé}
-  - {family-names: Lacquement, given-names: Antoine}
+  - {family-names: Beust, given-names: Hervé, orcid: "https://orcid.org/0000-0002-8910-2163"}
+  - {family-names: Lacquement, given-names: Antoine, orcid: "https://orcid.org/0009-0003-9153-4824"}
+version: 0.1.0b5
+date-released: 2026-12-07
+abstract: >-
+  Oracle fits the orbits of binary stars, planets and hierarchical systems with a
+  Markov chain Monte Carlo sampler, combining relative astrometry, radial velocities
+  and Gaia DR4 epoch astrometry, for bound or unbound orbits.
+  It runs from the command line and comes with a browser interface to prepare fits,
+  follow them and analyze the results.
+keywords:
+  - orbit fitting
+  - MCMC
+  - Gaia DR4
+  - astrometry
+  - radial velocity
 license: BSD-3-Clause
 repository-code: "https://github.com/lacquema/Oracle"
+url: "https://lacquema.github.io/Oracle/"
 preferred-citation:
   type: article
   title: "A self-consistent orbital architecture for GG Tau A. I. Simultaneous orbital fitting of the hierarchical triple"
   authors:
-    - {family-names: Lacquement, given-names: A.}
-    - {family-names: Beust, given-names: H.}
+    - {family-names: Lacquement, given-names: A., orcid: "https://orcid.org/0009-0003-9153-4824"}
+    - {family-names: Beust, given-names: H., orcid: "https://orcid.org/0000-0002-8910-2163"}
     - {family-names: Duchêne, given-names: G.}
     - {family-names: Lawlor, given-names: C.}
     - {family-names: Ginski, given-names: C.}

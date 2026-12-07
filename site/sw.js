@@ -1,10 +1,10 @@
 // Oracle site: offline support. Network first (always the latest version when online),
 // cached copy when offline. Bump VERSION to drop old caches.
-const VERSION = 'oracle-v829';
+const VERSION = 'oracle-v909';
 const BASE = new URL('./', self.location).pathname;       // the cache holds this site only: the origin may hold others
 const SHELL = [
-  './', './index.html', './prepare.html', './follow.html', './analyse.html', './docs/index.html',
-  './assets/css/style.css', './assets/js/boot.js', './assets/js/boot-form.js', './assets/js/layout.js', './assets/js/scenes.js', './assets/js/prepare.js', './assets/js/quickfit.js', './assets/js/parametrisation.js', './assets/js/quickfit-worker.js', './assets/js/dataplot.js', './assets/js/toml.js', './assets/js/gaia-dr4.js', './assets/js/follow.js', './assets/js/mjd.js', './assets/js/docs.js', './assets/js/analyse.js', './assets/js/analyse-worker.js',
+  './', './index.html', './prepare.html', './follow.html', './analyse.html', './docs/index.html', './docs/examples.html', './docs/preparing.html', './docs/method.html', './docs/results.html', './docs/about.html', 
+  './assets/css/style.css', './assets/js/boot.js', './assets/js/boot-form.js', './assets/js/layout.js', './assets/js/scenes.js', './assets/js/prepare.js', './assets/js/quickfit.js', './assets/js/parametrisation.js', './assets/js/quickfit-worker.js', './assets/js/dataplot.js', './assets/js/toml.js', './assets/js/gaia-dr4.js', './assets/js/runfacts.js', './assets/js/follow.js', './assets/js/mjd.js', './assets/js/docs.js', './assets/js/analyse.js', './assets/js/analyse-worker.js',
   './assets/img/logo-light.svg', './assets/img/logo-dark.svg', './assets/img/icon.svg',
   './assets/img/icon-192.png', './assets/fonts/Cinzel.woff2', './assets/fonts/Caveat.woff2', './manifest.webmanifest',
 ];

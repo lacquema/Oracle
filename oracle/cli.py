@@ -1,4 +1,5 @@
-"""Command line: oracle run, stop, continue (a run), oracle open (the pages), oracle serve start|stop|status
+"""Command line: oracle run, stop, continue (a run), oracle open (the pages; open <server> and close <server>, those of a
+server), oracle serve start|stop|status
 (the server of the pages). The list of all of them is in the documentation of the site (Commands)."""
 import argparse
 import os
@@ -10,7 +11,7 @@ from . import __version__, runner
 def main(argv=None):
     ap = argparse.ArgumentParser(prog="oracle", description="Orbital fits with Oracle.")
     ap.add_argument("--version", action="version", version=f"oracle {__version__}")
-    sub = ap.add_subparsers(dest="command", required=True)
+    sub = ap.add_subparsers(dest="command", required=True, metavar="{run,continue,stop,open,update,serve}")
     r = sub.add_parser("run", help="run a parameter file written by the Prepare page")
     r.add_argument("target", metavar="<file.toml>", help="the parameter file")
     r.add_argument("--verbose", action="store_true", help="show everything the Fortran writes")
@@ -25,7 +26,11 @@ def main(argv=None):
                    "always)")
     t = sub.add_parser("stop", help="save the state of a run under way and stop it; continue later with oracle continue")
     t.add_argument("target", metavar="<run>", help="the run folder (or its parameter file)")
-    sub.add_parser("open", help="open Oracle in the default browser (starts oracle serve if needed)")
+    # oracle open <server> and oracle close <server>: not tried on a real server yet, kept out of the help and the
+    # documentation until then (recherche/notes/site_a_faire.md, Pages of a server)
+    o = sub.add_parser("open", help="open Oracle in the default browser (starts oracle serve if needed)")
+    o.add_argument("server", nargs="?", help=argparse.SUPPRESS)
+    sub.add_parser("close").add_argument("server", metavar="<server>")
     sub.add_parser("update", help="install the last version of Oracle (refused while a run goes on)")
     v = sub.add_parser("serve", help="the server of the pages on this computer")
     vs = v.add_subparsers(dest="action", required=True)
@@ -36,12 +41,15 @@ def main(argv=None):
     vs.add_parser("stop", help="stop it now (the runs under way go on)").add_argument(
         "--login", action="store_true", help="and no longer at login")
     vs.add_parser("status", help="yours (running or not, at login or not, its port), and those of other users")
+    vs.add_parser("port", help=argparse.SUPPRESS)                   # for oracle open <server>, through ssh
     argv = sys.argv[1:] if argv is None else argv
     a = ap.parse_args(argv)
     if a.command == "serve":
         from . import serve
         if a.action == "status":
             return serve.listing_servers()
+        if a.action == "port":
+            return serve.port_here()
         if a.action == "stop":
             return serve.uninstall() if a.login else serve.stop()
         if a.login:
@@ -54,6 +62,12 @@ def main(argv=None):
     if a.command == "update":
         from . import update
         return update.update()
+    if a.command == "open" and a.server:
+        from . import remote
+        return remote.open_remote(a.server)
+    if a.command == "close":
+        from . import remote
+        return remote.close_remote(a.server)
     if a.command == "open":
         from . import serve
         return serve.open_app()

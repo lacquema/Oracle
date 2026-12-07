@@ -2,4 +2,4 @@
 
 The computation is the Fortran of code/mcmc. This package prepares and follows it: `oracle run name.toml`.
 """
-__version__ = "0.1.0b4"
+__version__ = "0.1.0b5"

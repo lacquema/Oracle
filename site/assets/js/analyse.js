@@ -87,7 +87,8 @@
   // what Gaia sees, as gaia.f (GAIA_STAR): the central body plus the photocentre shift of companions with flux
   function star(k, t) {
     const r = starBody(k, t), beta = (S.info.gaiaBeta || []);
-    beta.forEach((b, q) => { if (b) { const p = rel(k, q + 1, t); for (let c = 0; c < 4; c++) r[c] += b * p[c]; } });   // the depth too, for the side and 3D views
+    // a fitted flux fraction (G024) is a column, its own for each orbit
+    beta.forEach((b0, q) => { const b = has('beta' + (q + 1)) ? val(k, 'beta' + (q + 1)) : b0; if (b) { const p = rel(k, q + 1, t); for (let c = 0; c < 4; c++) r[c] += b * p[c]; } });   // the depth too, for the side and 3D views
     return r;
   }
   // an unbound orbit is drawn out to the farthest of 6 q and 2.5 times the farthest measurement of its companion, far
@@ -167,7 +168,7 @@
     const s = starBody(k, t); if (j === 0) return s;
     const r = rel(k, j, t); return [s[0] + r[0], s[1] + r[1], s[2] + r[2]];
   }
-  const hasBeta = () => (S.info.gaiaBeta || []).some((b) => b);
+  const hasBeta = () => (S.info.gaiaBeta || []).some((b, q) => b || has('beta' + (q + 1)));
   // mas per au: the fitted parallax with Gaia, the distance of the header otherwise
   const plx = (k) => (has('plx') ? val(k, 'plx') : (S.info.plxMas || 1));
   // along the scan (gaia.f): the five astrometric parameters, the orbit, the colour term
@@ -340,6 +341,7 @@
       ['pmRA', [['μ', 'i'], ['α*', 's']], 'Proper motion in RA*', 'mas/yr'], ['pmDec', [['μ', 'i'], ['δ', 's']], 'Proper motion in Dec', 'mas/yr'],
       ['dRA', [['Δα*', 'i']], 'Offset in RA*', 'mas'], ['dDec', [['Δδ', 'i']], 'Offset in Dec', 'mas'], ['dnu', [['Δν', 'i'], ['eff', 's']], 'Color term', 'μm⁻¹'],
       ['V0', [['V', 'i'], ['0', 's']], 'Systemic velocity', 'km/s'], ['Jitter', [['σ', 'i'], ['RV', 's']], 'Radial velocity jitter', 'km/s'],
+      ...[1, 2, 3, 4, 5].map((j) => ['beta' + j, [['β', 'i'], [String(j), 's']], `Flux fraction of companion ${j}`, '']),
       ['JitGaia', [['σ', 'i'], ['w', 's']], 'Gaia jitter', 'mas'], ['chi2', [['χ²', 'i']], 'Chi square', '']].filter(([k]) => has(k) && !(TOTAL_ONLY && k === 'm0'));
     SYSVARS = SYS.map((s) => s[0]);
     for (const [k, parts, name, unit] of SYS) addBase(k, parts, name, unit, 'System', 0);
@@ -1196,7 +1198,7 @@
         <td class="e">${fams.map(errCell).join('')}</td>${st.summary.best ? `<td class="c">${fx(q.at('best'), d)}</td>` : ''}${st.summary.lm ? `<td class="c">${fx(q.at('lm'), d)}</td>` : ''}<td class="c">${spark(k, P)}</td><td class="eye-c"><button type="button" class="eye" data-eye="${k}" title="${off ? 'Show this line, and put it back in the CSV and the LaTeX' : 'Hide this line from the CSV and the LaTeX'}" aria-label="${off ? 'Show' : 'Hide'} this line" aria-pressed="${off}">${off ? EYE_OFF : EYE}</button></td></tr>`;
     }).join('');
     $('plots').innerHTML = `<div class="plot-box"><div class="sum-wrap"><table class="sumtab">${head}${rows}</table></div>
-      <p class="plot-note">Values rounded to two digits of their error${anySelection() ? ', weighted when a condition weighs the orbits' : ''}.${e1Split() ? ' The share of the unbound orbits is raised by the encounter rate of the run, far above the real one (<a href="docs/index.html#bound">bound or unbound</a>).' : ''}${S.info.foldAngles ? ' Without radial velocities, the orbit with 180° added to Ω and to ω fits equally well.' : ''} Ω in <span class="oracle">Oracle</span> is that of most catalogs plus 180° (<a href="docs/index.html#conventions">conventions</a>).</p></div>`;
+      <p class="plot-note">Values rounded to two digits of their error${anySelection() ? ', weighted when a condition weighs the orbits' : ''}.${e1Split() ? ' The share of the unbound orbits is raised by the encounter rate of the run, far above the real one (<a href="docs/method.html#bound">bound or unbound</a>).' : ''}${S.info.foldAngles ? ' Without radial velocities, the orbit with 180° added to Ω and to ω fits equally well.' : ''} Ω in <span class="oracle">Oracle</span> is that of most catalogs plus 180° (<a href="docs/method.html#conventions">conventions</a>).</p></div>`;
     $('plots').querySelectorAll('[data-eye]').forEach((b) => b.addEventListener('click', (e) => { e.stopPropagation(); const k = b.dataset.eye, h = st.summary.hidden || [];
       st.summary.hidden = h.includes(k) ? h.filter((x) => x !== k) : h.concat(k); save(); drawSummary(); }));
     $('plots').querySelectorAll('tr.row').forEach((tr) => tr.addEventListener('click', (e) => { st.hist.q = tr.dataset.q; st.hist.x0 = st.hist.x1 = st.hist.bins = null; go('hist'); }));
@@ -1699,6 +1701,8 @@
     if (['V0', 'dRA', 'dDec', 'pmRA', 'pmDec', 'dnu'].includes(key)) return { cdf: unIn(-1e12, 1e12), text: 'uniform' };
     if (key === 'Jitter') return { cdf: (x) => Math.log(Math.max(x, 0) + .1), text: '1/(σ + 0.1 km/s)' };
     if (key === 'JitGaia') return { cdf: (x) => Math.log(Math.max(x, 0) + .01), text: '1/(σ + 0.01 mas)' };
+    const bj = /^beta(\d)$/.exec(key);
+    if (bj) { const m = (I.gaiaBeta || [])[bj[1] - 1], sg = (I.gaiaBetaSig || [])[bj[1] - 1]; if (sg > 0) return { cdf: (x) => Phi((clip(x, 0, 1) - m) / sg), text: `normal, ${fmtG(m)} ± ${fmtG(sg)}, given` }; }
     return null;
   }
   function histPanel(o) {
@@ -2164,33 +2168,71 @@
   const ended = () => runStatus && ['stopped', 'failed'].includes(runStatus.phase);
   const STEP = { 'burn-in': 'during the burn-in', convergence: 'while they converge', collection: 'during the collection', 'writing results': 'while the results are written' };
   const stepOf = () => (runStatus && STEP[runStatus.phase] ? `, ${STEP[runStatus.phase]}` : ended() ? ` of a ${runStatus.phase} run` : '');
+  // the run the results come from, its status.json: beside them (oracle serve), handed with them (Follow, the links of
+  // the documentation) or dropped with them; without it, the fold holds only what the results say. Kept for the session with a copy of the file.
+  // Its note is in note.txt beside it (in status.json for the runs made before), changed here as in Follow when the
+  // field is left, with oracle serve (oracle/serve.py, note_run).
+  let runInfo = null, statusText = '', runOpen = false, noteText = null, notePending = false;
+  const RUN_KEY = 'oracle-analyse-status', NOTE_KEY = 'oracle-analyse-note';
+  // not while the note is being written: once it is left
+  const rerender = () => { if (!S) return; if (document.activeElement && document.activeElement.id === 'run-note') notePending = true; else renderFile(); };
+  const keepText = (key, t) => { try { if (t != null) sessionStorage.setItem(key, t); else sessionStorage.removeItem(key); } catch (e) { /* private mode */ } };
+  function setRun(t, keep) {
+    statusText = t || '';
+    try { runInfo = t ? OracleRun.cleanStatus(JSON.parse(t)) : null; } catch (e) { runInfo = null; }
+    if (keep) keepText(RUN_KEY, runInfo ? t : null);
+    rerender();
+  }
+  function setNote(t, keep) { noteText = t; if (keep) keepText(NOTE_KEY, t); rerender(); }
+  const runNote = () => (noteText != null ? noteText.trim() : runInfo && runInfo.note ? runInfo.note : '');
+  const noteEditable = () => !!(Oracle.served && S && S.filePath && runInfo);
+  function noteField() {
+    const n = runNote();
+    if (noteEditable()) return `<div class="note-row"><h4>Note</h4><textarea id="run-note" rows="2" aria-label="Note">${esc(n)}</textarea></div>`;
+    return n ? `<div class="note-row"><h4>Note</h4><p class="run-note-ro">${esc(n)}</p></div>` : '';
+  }
+  const runFold = (fit) => `<details class="keep run-facts" id="run-facts"${runOpen ? ' open' : ''}><summary><span>${runInfo ? 'The parameters of the run' : 'The fit'}</span>${CHEV}</summary>
+        <div class="keep-body">${runInfo ? noteField() : ''}
+          <div>${runInfo && runInfo.setup.method ? `<h4>The model</h4>${OracleRun.modelKv(runInfo, runInfo.ptyp)}` : `<dl class="kv">${fit}</dl>`}</div>
+          ${runInfo ? `<div><h4>The fit</h4><dl class="kv">${fit}</dl><h4>The run</h4>${OracleRun.runKv(runInfo)}</div>` : ''}</div></details>`;
   function renderFile() {
     const I = S.info, types = [['astrometrie', 'Relative astrometry', DATA.rel.length], ['vitesses', 'Radial velocities', DATA.rv.length + DATA.rvp.length], ['gaia', 'Gaia', DATA.gaia.length]].filter((t) => t[2]);
     const c = S.cols.chi2; let mn = Infinity; for (const v of c) if (v < mn) mn = v;
     const opts = SIZES.filter((x) => x < I.NbOrbits).concat([I.NbOrbits]);
-    const row = (k, v, u) => `<span class="sk">${k}</span><span class="sv">${v}</span><span class="su">${u || ''}</span>`;
-    const rows = [row(NB > 1 ? 'Companions' : 'Companion', NB),
-      HAS_HEAD ? row('Measurements', NDATA) : row('Measurements', '–', 'no header, lengths in au'),
-      HAS_DIST ? row('Distance', fx(has('plx') ? 1000 / stats(S.cols.plx, null).med : I.distPc, 2), 'pc') : '',
+    // what the results say; the companions, the measurements and the variables are in the model when the run is there
+    const row = (k, v, u) => `<dt>${k}</dt><dd>${v}${u ? ` <span class="muted">${u}</span>` : ''}</dd>`;
+    const rows = [runInfo ? '' : row(NB > 1 ? 'Companions' : 'Companion', NB),
+      runInfo ? '' : HAS_HEAD ? row('Measurements', NDATA) : row('Measurements', '–', 'no header, lengths in au'),
       row('χ² best', fx(Math.min(mn, val('best', 'chi2')), 1)), row('χ² median', fx(stats(c, null).med, 1)),
-      row('Variables', I.universal ? 'universal' : 'classical')];
+      HAS_DIST ? row('Distance', fx(has('plx') ? 1000 / stats(S.cols.plx, null).med : I.distPc, 2), 'pc') : '',
+      runInfo ? '' : row('Variables', I.universal ? 'universal' : 'classical')];
     const pill = (on, attr, label) => `<button type="button" class="pill${on ? ' on' : ''}" ${attr}>${label}</button>`;
     const n0 = S.n0, both = I.foldAngles && st.branch === 'both';
     const sum = (n0 >= I.NbOrbits ? `Uses all <b>${thousands(I.NbOrbits)}</b> orbits` : `Uses <b>${thousands(n0)}</b> of ${thousands(I.NbOrbits)} orbits, drawn at random`)
       + (I.foldAngles ? `, ${both ? 'each on both branches of (Ω, ω)' : st.branch === 'other' ? 'with (Ω + 180°, ω + 180°)' : 'with (Ω, ω)'}` : '');
     $('file').innerHTML = `<div class="file-name"><span class="nm">${DOC}<span${S.filePath ? ` title="${esc(S.filePath)}"` : ''}>${esc(S.dir ? `${S.dir}/${S.fileName}` : S.fileName)}</span></span>
         <span class="types" title="${types.map((t) => `${t[1]}: ${t[2]}`).join(', ')}">${types.map((t) => ICON(t[0])).join('')}</span></div>
-      <div class="file-body"><div class="an-stats">${rows.join('')}</div>${
-        // the provisional results of a run under way (results_partial.dat.gz, M017), opened from Follow with Analyze so far
+      ${(() => { const msg = // the provisional results of a run under way (results_partial.dat.gz, M017), opened from Follow with Analyze so far
         // and the traces opened themselves, with the step of the run (status.json, with oracle serve), else what the file says
         /_partial\.dat(\.gz)?$/.test(S.fileName) ? `<p class="msg warn">${ICON('attention')}<span>Provisional results${ended() ? stepOf() : ''}, ${collecting() ? 'the orbits kept so far' : 'the last positions of the chains'}${ended() ? '' : stepOf()}.${Oracle.served && !ended() ? ' Read again as the run goes on.' : ''}</span></p>`
-        : I.trace ? `<p class="msg warn">${ICON('attention')}<span>Traces of the ${I.trace.nch} chains${stepOf()}. Their positions, not a sample of the posterior.</span></p>` : ''}</div>
+        : I.trace ? `<p class="msg warn">${ICON('attention')}<span>Traces of the ${I.trace.nch} chains${stepOf()}. Their positions, not a sample of the posterior.</span></p>` : ''; return msg ? `<div class="file-body">${msg}</div>` : ''; })()}
+      ${runFold(rows.join(''))}
       <details class="keep" id="keep"${keepOpen ? ' open' : ''}><summary><span>${sum}</span>${CHEV}</summary>
         <div class="keep-body">
           <div class="keep-row"><span>Orbits</span><div class="pills">${opts.map((x) => pill(x === n0, `data-n="${x}"`, x === I.NbOrbits ? `all ${thousands(x)}` : thousands(x))).join('')}</div></div>
           ${I.foldAngles ? `<div class="keep-row"><span>Branch</span><div class="pills">${[['one', '(Ω, ω)'], ['other', '(Ω + 180°, ω + 180°)'], ['both', 'Both']].map(([v, t]) => pill(st.branch === v, `data-branch="${v}"`, t)).join('')}</div></div>` : ''}
         </div></details>`;
     $('keep').addEventListener('toggle', () => { keepOpen = $('keep').open; });
+    $('run-facts').addEventListener('toggle', () => { runOpen = $('run-facts').open; });
+    const nf = $('run-note');
+    if (nf) {
+      nf.addEventListener('change', async () => {
+        const v = nf.value.trim(), path = S.filePath.replace(/\/[^/]*$/, '');
+        try { await Oracle.api('api/note', { method: 'POST', body: JSON.stringify({ path, note: v }) }); noteText = v ? `${v}\n` : ''; }
+        catch (e) { showError(e.message); }
+      });
+      nf.addEventListener('blur', () => { if (notePending) { notePending = false; setTimeout(renderFile); } });
+    }
     $('file').querySelectorAll('[data-n]').forEach((b) => b.addEventListener('click', () => { if (+b.dataset.n === S.n0) return; st.n = +b.dataset.n; save(); requestSample(st.n); }));
     $('file').querySelectorAll('[data-branch]').forEach((b) => b.addEventListener('click', () => { if (st.branch === b.dataset.branch) return; st.branch = b.dataset.branch; save(); build(S.info, S.flat, S.n0); }));
   }
@@ -2566,7 +2608,8 @@
       const kept = await idb('readonly', (os) => os.get('last'));
       if (!kept || kept.id !== m.id) return false;                    // another tab kept another file since
       const buf = kept.buf;
-      openResults(Object.assign(new File([buf], m.name), { dir: m.dir }), false, false); return true;
+      let t = null, n = null; try { t = sessionStorage.getItem(RUN_KEY); n = sessionStorage.getItem(NOTE_KEY); } catch (e) { /* */ }
+      openResults(Object.assign(new File([buf], m.name), { dir: m.dir }), false, false, [t && new File([t], 'status.json'), n != null && new File([n], 'note.txt')].filter(Boolean)); return true;
     } catch (e) { return false; }
   }
   // another file starts from fresh settings, without families nor zooms; the added formulas are kept, they are the
@@ -2585,7 +2628,7 @@
   const stamp = (f) => (f ? `${f.size} ${f.mtime || ''}` : '');
   function watch(path) {
     clearInterval(watchTimer); watchTimer = null;
-    if (!path || runOf(path) !== watchRun) runStatus = null;           // another run: its step not known yet
+    if (!path || runOf(path) !== watchRun) { runStatus = null; statusText = ''; noteText = null; }   // another run: its step not known yet
     watchRun = path ? runOf(path) : null;
     if (!path || !Oracle.served) return;
     const dir = path.replace(/\/[^/]*$/, ''), name = path.split('/').pop();
@@ -2596,10 +2639,16 @@
       try {
         const b = await Oracle.api(`api/browse?files=1&path=${encodeURIComponent(dir)}`), at = (n) => b.files.find((f) => f.name === n);
         const now = { main: stamp(at(name)), traces: stamp(at('traces.dat.gz')), final: !!at('results.dat.gz'), partial: !!at('results_partial.dat.gz') };
-        // the step of the run, in the note of a provisional file
-        if (name !== 'results.dat.gz' && at('status.json')) {
-          const j = JSON.parse(await (await Oracle.readPath(`${dir}/status.json`)).text()), rs = { phase: j.phase || null, steps: j.steps || {} };
-          if (JSON.stringify(rs) !== JSON.stringify(runStatus)) { runStatus = rs; if (S) renderFile(); }
+        // the run, in the fold of the file, and its step, in the note of a provisional file
+        const nt = at('note.txt') ? await (await Oracle.readPath(`${dir}/note.txt`)).text() : null;
+        if (nt !== noteText) setNote(nt, false);
+        if (at('status.json')) {
+          const t = await (await Oracle.readPath(`${dir}/status.json`)).text();
+          if (t !== statusText) {
+            const j = JSON.parse(t);
+            runStatus = name !== 'results.dat.gz' ? { phase: j.phase || null, steps: j.steps || {} } : null;
+            setRun(t, false);
+          }
         }
         // the traces opened: the provisional results instead as soon as they are there, or the final ones, which hold
         // the same traces with the orbits kept (at once on the first look)
@@ -2617,6 +2666,12 @@
   // quiet: the same run read again, the page kept as it is until the new orbits are there
   function openResults(file, keep = true, fresh = true, others = [], quiet = false) {
     if (worker) worker.terminate();
+    const sf = others.find((f) => f && f.name === 'status.json');
+    if (sf) sf.text().then((t) => setRun(t, !file.path)).catch(() => setRun('', true));
+    else if (!quiet) setRun('', true);                                   // with oracle serve, watch() reads it
+    const nf = others.find((f) => f && f.name === 'note.txt');
+    if (nf) nf.text().then((t) => setNote(t, !file.path)).catch(() => setNote(null, true));
+    else if (!quiet) setNote(null, true);
     reading = true; watch(file.path);
     if (trWorker) { trWorker.terminate(); trWorker = null; }
     TR = null; const token = ++trToken;
@@ -2723,10 +2778,15 @@
   }
 
   $('ctl').addEventListener('submit', (e) => e.preventDefault());
-  Oracle.dropZone($('drop'), (f) => openResults(f));
+  // several files dropped together: the results, with their traces and the status.json of the run
+  function openDropped(list) {
+    const main = list.find((f) => /^results(_partial)?\.dat(\.gz)?$/.test(f.name)) || list.find((f) => !['status.json', 'note.txt'].includes(f.name) && !isTraces(f.name)) || list.find((f) => isTraces(f.name));
+    if (main) openResults(main, true, true, list.filter((f) => f !== main));
+  }
+  Oracle.dropZone($('drop'), (f, all) => openDropped(all || [f]));
   // once a file is open the zone is gone: another one is dropped anywhere on the page
   document.addEventListener('dragover', (e) => { if (!document.querySelector('dialog[open]')) e.dataTransfer.dropEffect = 'copy'; });
-  document.addEventListener('drop', (e) => { const f = e.dataTransfer.files[0]; if (f && !$('drop').contains(e.target) && !document.querySelector('dialog[open]')) openResults(f); });
+  document.addEventListener('drop', (e) => { const all = [...e.dataTransfer.files]; if (all.length && !$('drop').contains(e.target) && !document.querySelector('dialog[open]')) openDropped(all); });
   // with oracle serve, the chooser of Oracle: a results file, or a run folder (its results are taken)
   const input = $('drop').querySelector('input[type=file]');
   const pickFile = (e) => {

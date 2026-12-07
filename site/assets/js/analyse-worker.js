@@ -116,7 +116,9 @@ function parseHeader(lines) {
   const l2 = nums(lines[c++]);
   const isData = l2.slice(0, 6).map(Math.round);
   const [gaiaJitter, gaiaColour] = isData.length >= 6 ? isData.slice(4, 6) : [0, 0];
-  const gaiaBeta = l2.slice(6);                // flux fraction of each companion (G014), absent from older files
+  // flux fraction of each companion (G014), absent from older files; then, when one is fitted (G024), the sigma of the
+  // normal law of each (0 fixed), the free ones being columns of the Gaia block
+  const gaiaBeta = l2.slice(6, 6 + NbPlanets), gaiaBetaSig = l2.slice(6 + NbPlanets, 6 + 2 * NbPlanets);
   // a 4th number, SIGPLX, when the parallax is fitted without Gaia (G018, G020 ; -1 without a prior on it): each orbit
   // then ends with a column of the parallax (mas)
   const l3 = nums(lines[c++]), [jdOffset, distPc, plxMas] = l3, plxFree = l3.length >= 4, sigPlx = plxFree ? l3[3] : null;
@@ -143,8 +145,9 @@ function parseHeader(lines) {
   const ranges = [];
   for (let q = 0; q < NbRanges; q++) ranges.push(nums(lines[c++]));
   const [NbOrbits, NbParams, NbBodies] = nums(lines[c++]).map(Math.round);
-  const gaiaNames = isData[3] ? ['dRA', 'dDec', 'pmRA', 'pmDec', 'plx'].concat(gaiaColour ? ['dnu'] : [], gaiaJitter ? ['JitGaia'] : []) : [];
-  return { header: true, universal: Univ === 2, jitter: !!JitterYN, isData, gaiaJitter, gaiaColour, gaiaBeta, jdOffset, shift, distPc, plxMas, plxFree, sigPlx,
+  const betaFree = gaiaBetaSig.map((x, j) => (x > 0 ? 'beta' + (j + 1) : null)).filter(Boolean);
+  const gaiaNames = isData[3] ? ['dRA', 'dDec', 'pmRA', 'pmDec', 'plx'].concat(gaiaColour ? ['dnu'] : [], betaFree, gaiaJitter ? ['JitGaia'] : []) : [];
+  return { header: true, universal: Univ === 2, jitter: !!JitterYN, isData, gaiaJitter, gaiaColour, gaiaBeta, gaiaBetaSig, jdOffset, shift, distPc, plxMas, plxFree, sigPlx,
     munit, priors, ranges, NbOrbits, NbParams, NbBodies, gaiaNames, trace, multipla,
     data: { rel, rv, rvp, gaia }, ndata: nGaia + nStarRV + 2 * nAstrom.reduce((a, b) => a + b, 0) + nRV.reduce((a, b) => a + b, 0) };
 }

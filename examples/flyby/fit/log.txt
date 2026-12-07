@@ -41,7 +41,7 @@
     4 = Fixed
  Enter mean and standard deviation + unit (ms or mj) 
  Random seed (ORACLE_SEED) =        12345
- Unbound orbits (ORACLE_FLYBY) : eps =    1.0000000000000000      , sigma (km/s) =    2.0000000000000000     
+ Unbound orbits (ORACLE_FLYBY) : eps =    1.0000000000000000      , sigma (km/s) =    20.000000000000000     
  Give reference time for data (JD) : 
 Enter initial orbital guess for each planet under the form
  mass unit: ms ou mj (solar or jupiter mass)
@@ -57,27 +57,24 @@ Enter initial orbital guess for each planet under the form
  Give input for planet #           1
  Range of periastra : (au)
  Range of eccentricities : 
- Initial chi2 =    16885.576162561738     
-         ---->    50.9883575      <----   9.99999975E-05
-         ---->    30.0553036      <----   9.99999975E-06
-         ---->    30.0347424      <----   9.99999997E-07
-         ---->    30.0347404      <----   1.00000001E-07
-         ---->    30.0347404      <----   9.99999994E-09
+ Initial chi2 =    17.565918471858037     
+         ---->    17.5656357      <----   9.99999975E-05
+         ---->    17.5656357      <----   9.99999975E-06
  End of Levenberg-Marquardt
- Chi2+Fmap =   30.0347404     Chi2 =   20.9747581     Fmap =   9.05998230    
+ Chi2+Fmap =   17.5656357     Chi2 =   20.8435822     Fmap =  -3.27794600    
  Orbit           1  : parametrisation Cart-g (type          50 )
- chi2init =    20.974758664472045      map =   -40.234554388289489     
- q   29.1054649    
- exc   1.83679533    
- i   53.7972374    
- tp   58730.8555    
- M*   1.32609367    
+ chi2init =    20.843581559438274      map =   -34.008898672020649     
+ q   28.9233494    
+ exc   4.35388947    
+ i   53.5863533    
+ tp   58742.1914    
+ M*   1.28523088    
  init_mcmc
  Linear parameters integrated :           1
  beta initiation successful ! 
- beta values =    6.89872503E-02   3.44894268E-02   2.64799094       5.14231724E-05   2.01338717E-05   2.17508728E-04   7.19460472E-02  0.500000000    
+ beta values =    7.23886713E-02   3.52649316E-02   2.60713458       3.59566511E-05   3.66340500E-05   2.37070955E-04  0.109684348      0.500000000    
  Starting MCMC...
-   28.2264671       204.438995       189.075256       128.767578       69.0869293       97.3556137       133.310684       93.0707779    
+   28.1484814       101.151176       82.8233185       67.5099106       153.654434       94.6710739       142.900391       70.8412094    
  ******************************************
  Changing directions :
 beta ok..  1  2  3  4  5  6  7  8  
@@ -88,33 +85,36 @@ beta ok..  1  2  3  4  5  6  7  8
 beta ok..  1  2  3  4  5  6  7  8  
  ******************************************
 Dump file created... ok
- Inference now, sampling probability =    77.736318407960198     
- Convergence reached, models refilled, sampling probability =    48.039969254419674     
- countok =           88
+ Inference now, sampling probability =    38.965087281795512     
+ Convergence reached, models refilled, sampling probability =    36.743092298647852     
+ countok =           11
+ countok =            2
+ countok =            2
+ countok =           63
  ******************************************
  Changing directions :
 beta ok..  1  2  3  4  5  6  7  8  
  ******************************************
- countok =          124
+ countok =          103
  modele         1000
- countok =          249
+ countok =          228
  modele         2000
- countok =          374
+ countok =          353
  modele         3000
- countok =          499
+ countok =          478
  modele         4000
- countok =          624
+ countok =          603
  modele         5000
-           1 ess   4339.82568    
-           2 ess   4702.03564    
-           3 ess   4582.08496    
-           4 ess   4840.82080    
-           5 ess   4727.30078    
-           6 ess   4532.99072    
-           7 ess   4590.67383    
-           8 ess   4265.85693    
- Effective sample size ok :    4265.85693    
- countok =          625
+           1 ess   4626.87793    
+           2 ess   4959.14893    
+           3 ess   4430.04053    
+           4 ess   4811.57129    
+           5 ess   4795.67041    
+           6 ess   4859.04150    
+           7 ess   4589.54834    
+           8 ess   4463.75684    
+ Effective sample size ok :    4430.04053    
+ countok =          604
  --------------------
  Computation finished
  --------------------

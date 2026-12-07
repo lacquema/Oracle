@@ -28,16 +28,14 @@
   </div>
 </header>
 <main>
+  <input type="file" id="pick-toml" aria-label="Choose a parameter file" accept=".toml" hidden>
   <div class="page-head">
-    <h1>Prepare</h1>
-    <button class="open-btn" type="button" id="open" title="Fill the form from a parameter file, fit or simulation"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 1.5 H9.5 L12.5 4.5 V14.5 H3.5 Z M9.5 1.5 V4.5 H12.5 M6 8.5 H10 M6 11 H10"/></svg><span>Open a parameter file</span></button>
-    <input type="file" id="pick-toml" aria-label="Choose a parameter file" accept=".toml" hidden>
+    <div class="tabs" id="mode" role="tablist" aria-label="Kind of run">
+      <button class="tab on" type="button" role="tab" data-mode="fit" aria-selected="true">Fit</button>
+      <button class="tab" type="button" role="tab" data-mode="simulate" aria-selected="false">Simulate</button>
+    </div>
   </div>
   <div id="open-note"></div>
-  <div class="tabs" id="mode" role="tablist" aria-label="Kind of run">
-    <button class="tab on" type="button" role="tab" data-mode="fit" aria-selected="true">Fit</button>
-    <button class="tab" type="button" role="tab" data-mode="simulate" aria-selected="false">Simulate</button>
-  </div>
 
   <div id="mode-fit">
   <p class="muted">Fit orbits to real data. The form writes the parameter file of the run in the Parameter file box.</p>
@@ -46,7 +44,7 @@
     <form id="form" autocomplete="off">
       <fieldset>
         <legend>Data</legend>
-        <p class="small muted sect-note">The type of each file is recognized from its columns, and the files are read in the browser, never uploaded (<a href="docs/index.html#data">data files</a>).</p>
+        <p class="small muted sect-note">The type of each file is recognized from its columns, and the files are read in the browser, never uploaded (<a href="docs/preparing.html#data">data files</a>).</p>
         <label class="drop compact" id="drop" tabindex="0">
           <input type="file" id="pick" aria-label="Choose data files" accept=".csv,text/csv,.toml,.gz" multiple>
           <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle class="ring" cx="12" cy="12" r="10.6"/><use href="#i-donnees"/></svg>
@@ -54,8 +52,13 @@
           <div class="muted small"><code>.csv</code> files, or click to choose them</div>
         </label>
         <div id="files"></div>
+      </fieldset>
+
+      <fieldset class="qf-box">
+        <legend>Quick fit</legend>
+        <p class="small muted sect-note">The data fitted at once in the browser, a starting point for the run (<a href="docs/preparing.html#quick-fit">quick fit</a>).</p>
         <div id="qf-state" class="qf-state" hidden>
-          <div class="qf-line"><span id="qf-label"></span><span id="qf-pct"></span></div>
+          <div class="qf-line"><span id="qf-label"></span><span class="qf-right"><span id="qf-pct"></span><button type="button" class="qf-stop" id="qf-stop" title="Stop the quick fit" aria-label="Stop the quick fit"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle class="ring" cx="12" cy="12" r="10.6"/><use href="#i-arreter"/></svg></button></span></div>
           <div class="progress-bar"><div class="fill" id="qf-bar"></div></div>
         </div>
         <div id="qf-done"></div>
@@ -63,7 +66,7 @@
 
       <fieldset>
         <legend>Priors</legend>
-        <p class="small muted sect-note">What is known of the system before the data, on the masses, the distance and the light of the companions (<a href="docs/index.html#priors">priors</a>).</p>
+        <p class="small muted sect-note">What is known of the system before the data, on the masses, the distance and the light of the companions (<a href="docs/method.html#priors">priors</a>).</p>
         <!-- the distance (docs, The distance): needed when the data use it without measuring it (relative astrometry
              without Gaia nor relative velocities), else an outer measurement added at will; none without astrometry -->
         <div class="prior-list">   <!-- the prior on the distance in the place where it was made (CSS order, prepare.js orderPriors) -->
@@ -88,7 +91,7 @@
 
       <fieldset>
         <legend>Allowed ranges</legend>
-        <p class="small muted sect-note">Strict bounds, the same for every orbit (<a href="docs/index.html#ranges">allowed ranges</a>).</p>
+        <p class="small muted sect-note">Strict bounds, the same for every orbit (<a href="docs/method.html#ranges">allowed ranges</a>).</p>
         <div class="field" id="prange"><label><em>P</em> <span class="unit">days</span></label><div class="range"><input id="pmin" aria-label="Smallest period" type="text" inputmode="decimal" value="1"><span>–</span><input id="pmax" aria-label="Largest period" type="text" inputmode="decimal" value="10000000"></div></div>
         <div class="field"><label id="alabel"><em>a</em> <span class="unit">au</span></label><div class="range"><input id="amin" aria-label="Smallest q or a" type="text" inputmode="decimal" value="0.01"><span>–</span><input id="amax" aria-label="Largest q or a" type="text" inputmode="decimal" value="10000"></div></div>
         <div class="field"><label><em>e</em></label><div class="range"><input id="emin" aria-label="Smallest eccentricity" type="text" inputmode="decimal" value="0"><span>–</span><input id="emax" aria-label="Largest eccentricity" type="text" inputmode="decimal" value="0.9"></div>
@@ -98,7 +101,7 @@
       <!-- the prior of the unbound orbits (M068, docs Bound or unbound): with universal variables, when e may reach 1 -->
       <fieldset id="unbound" hidden>
         <legend>Unbound orbits</legend>
-        <p class="small muted sect-note">The prior of the orbits whose <em>e</em> reaches 1 (<a href="docs/index.html#bound">bound or unbound</a>).</p>
+        <p class="small muted sect-note">The prior of the orbits whose <em>e</em> reaches 1 (<a href="docs/method.html#bound">bound or unbound</a>).</p>
         <div class="field"><label for="flyeps">Encounter rate</label>
           <input id="flyeps" aria-label="Encounter rate" type="text" inputmode="decimal" value="1" data-nonneg>
           <div class="hint">About 10<sup>−4</sup> in reality, which hides the unbound orbits.</div></div>
@@ -133,7 +136,7 @@
 
       <fieldset>
         <legend>Settings</legend>
-        <p class="small muted sect-note">How the run goes and what it writes (<a href="docs/index.html#parameters">parameter file</a>).</p>
+        <p class="small muted sect-note">How the run goes and what it writes (<a href="docs/preparing.html#parameters">parameter file</a>).</p>
         <div class="field"><label for="method">Method</label>
           <select id="method" aria-label="Method">
             <option value="lm+mcmc" selected>Levenberg-Marquardt, then MCMC</option>
@@ -231,7 +234,7 @@
           <label><input type="radio" name="g-sel" value="binarys"><span>Cleaned as in Binarys</span>
             <small>The detection CCD and the CCDs far from their transit (5 MAD) left out, so are blended transits and those of odd quality. Uncertainties raised by the TUWE above 1.1. Made for stars polluted by a neighbor.</small></label>
         </div>
-          <div class="hint">How each choice treats the measurements (<a href="docs/index.html#gaia-dr4" target="_blank" rel="noopener">Gaia DR4 data in the fit</a>).</div></div></div>
+          <div class="hint">How each choice treats the measurements (<a href="docs/preparing.html#gaia-kept" target="_blank" rel="noopener">measurements kept</a>).</div></div></div>
       <div class="field"><label>One line per</label>
         <div class="gchoice">
           <label><input type="radio" name="g-per" value="transit" checked><span>Transit</span>
@@ -274,7 +277,7 @@
         <ol class="run-steps">
           <li>Unzip it in the folder of the system. Keep your data files whole in a <code>data</code> folder there.</li>
           <li>In a terminal, in the folder of the system, run
-            <div class="file run-cmd"><pre><code>oracle run <span data-run-cmd>fit/fit.toml</span></code></pre></div></li>
+            <div class="file run-cmd"><pre><code>oracle run <span data-run-cmd>fit/parameters.toml</span></code></pre></div></li>
           <li>Follow its progress in <a href="follow.html">Follow</a>.</li>
         </ol>
       </div>

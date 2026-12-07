@@ -17,17 +17,20 @@ Other ways, what to do when it does not work, and how to change the code are in 
 ## Use in a terminal
 
 ```
-oracle run fit.toml        # start a fit
-oracle stop <run>          # save its state and stop it
-oracle continue <run>      # continue it
-oracle update              # install the last version
+oracle open                  # open the site in the browser, with your runs
+oracle run <file.toml>       # start a fit from a parameter file
+oracle stop <run>            # save its state and stop it
+oracle continue <run>        # continue it
+oracle update                # install the last version
 ```
 
-The files are described in the documentation, in [Parameter file](https://lacquema.github.io/Oracle/docs/index.html#parameters), [Data files](https://lacquema.github.io/Oracle/docs/index.html#data) and [Output files](https://lacquema.github.io/Oracle/docs/index.html#outputs). Seven finished runs to start from are in [examples](https://github.com/lacquema/Oracle/tree/main/examples).
+A word between `< >` stands for what you give: `<file.toml>` a parameter file, written by Prepare or by hand, and `<run>` the folder that `oracle run` makes for the fit, next to the parameter file. `oracle --help` lists the commands, and [Commands](https://lacquema.github.io/Oracle/docs/index.html#commands) describes them all.
+
+The files are described in the documentation, in [Parameter file](https://lacquema.github.io/Oracle/docs/preparing.html#parameters), [Data files](https://lacquema.github.io/Oracle/docs/preparing.html#data) and [Output files](https://lacquema.github.io/Oracle/docs/results.html#outputs). Eight finished runs to start from are in [examples](https://github.com/lacquema/Oracle/tree/main/examples), and open from the [documentation](https://lacquema.github.io/Oracle/docs/examples.html) in Prepare or Analyze.
 
 ## Cite
 
-If you use Oracle in a publication, please cite [Lacquement et al. (2026)](https://arxiv.org/abs/2609.17322).
+If you use Oracle in a publication, please cite [Lacquement et al. 2026, A&A 714, A247](https://doi.org/10.1051/0004-6361/202662146).
 
 ## License
 

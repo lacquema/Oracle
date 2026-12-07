@@ -1,0 +1,1 @@
+Example with two companions: a brown dwarf and a planet, with relative astrometry, radial velocities and Gaia.

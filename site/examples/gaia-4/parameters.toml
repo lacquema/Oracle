@@ -1,0 +1,44 @@
+[fit]
+method = "lm+mcmc"
+variables = "universal"
+parametrisation = "automatic"
+reference_epoch = 57936.375  # MJD
+threads = 4
+models = 5000
+seed = 20261130
+note = "Gaia-4 from the DR4 pre-release, Gaia alone, CCDs kept by Gaia's solution, averaged per transit."
+
+[data.gaia]
+file = "astrometry_gaia.csv"
+jitter = true
+jitter_guess = 0.017  # mas
+
+[system]
+parallax = 13.624105  # mas, first guess
+central_mass = { value = 0.64000063, unit = "Msun" }
+
+[ranges]
+q = [0.001, 10000]  # au
+e = [0, 0.99]
+
+[orbits.1]
+mass = { value = 10.79666, unit = "Mjup" }
+q = 0.70057083  # au
+e = 0.4048913
+i = 121.05623  # deg
+Omega = 174.53631  # deg
+omega = 33.46751  # deg
+tp = 57987.5939  # MJD
+
+[[priors.mass]]
+coefficients = [1, 0]
+law = "normal"
+mean = 0.64
+sigma = 0.03
+unit = "Msun"
+
+[[priors.flux]]
+source = 0
+body = 1
+law = "fixed"
+value = 0

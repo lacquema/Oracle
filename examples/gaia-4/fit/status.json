@@ -1,8 +1,7 @@
 {
  "name": "fit",
- "note": "Gaia-4 from the DR4 pre-release, Gaia alone, CCDs kept by Gaia's solution, averaged per transit.",
  "setup": {
-  "file": "fit.toml",
+  "file": "parameters.toml",
   "method": "lm+mcmc",
   "variables": "universal",
   "orbits": 1,
@@ -13,6 +12,9 @@
     "n": 93
    }
   },
+  "flux": [
+   0
+  ],
   "priors": [
    {
     "coefficients": [
@@ -30,11 +32,11 @@
   "threads": 4,
   "models": 5000,
   "unbound": {
-   "rate": 0.0001,
+   "rate": 1.0,
    "dispersion": 2.0
   },
   "distance": {
-   "value": 13.62,
+   "value": 13.624105,
    "unit": "mas",
    "law": "free",
    "uncertainty": null
@@ -51,31 +53,34 @@
   }
  },
  "phase": "done",
- "started": "2026-12-02T13:39:56",
- "updated": "2026-12-02T13:42:24",
- "elapsed_s": 148,
+ "started": "2026-12-07T13:40:18+01:00",
+ "updated": "2026-12-07T13:41:15+01:00",
+ "elapsed_s": 57,
  "seed": 20261130,
- "lm_chi2": 87.4780731,
+ "lm_chi2": 87.5433273,
  "iterations": null,
  "chi2_chains": null,
  "models": 5000,
  "models_max": 5000,
- "countok": 625,
+ "countok": 607,
  "message": null,
  "steps": {
-  "starting": "2026-12-02T13:39:56",
-  "levenberg-marquardt": "2026-12-02T13:39:56",
-  "burn-in": "2026-12-02T13:39:56",
-  "convergence": "2026-12-02T13:40:03",
-  "collection": "2026-12-02T13:40:07",
-  "writing results": "2026-12-02T13:42:24",
-  "done": "2026-12-02T13:42:24"
+  "starting": "2026-12-07T13:40:18+01:00",
+  "levenberg-marquardt": "2026-12-07T13:40:18+01:00",
+  "burn-in": "2026-12-07T13:40:19+01:00",
+  "convergence": "2026-12-07T13:40:22+01:00",
+  "collection": "2026-12-07T13:40:25+01:00",
+  "writing results": "2026-12-07T13:41:15+01:00",
+  "done": "2026-12-07T13:41:15+01:00"
  },
+ "host": "ipag-8122",
+ "pid": 21933,
+ "oracle_pid": 21928,
  "version": {
-  "oracle": "0.1.0b1",
-  "python": "2805f0e",
-  "fortran": "2805f0e",
-  "program": "b70e01f2dc54",
+  "oracle": "0.1.0b4",
+  "python": "6ff695f",
+  "fortran": "6ff695f",
+  "program": "aa9b907f0604",
   "stale": false
  },
  "ptyp": [

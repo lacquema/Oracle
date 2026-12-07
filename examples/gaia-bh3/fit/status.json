@@ -1,18 +1,21 @@
 {
  "name": "fit",
- "note": "Gaia BH3 from the DR4 pre-release, Gaia alone: 63 transits (CCDs kept by Gaia's solution, averaged per transit), star mass held at 0.76 Msun as in the ESA paper.",
  "setup": {
-  "file": "fit.toml",
+  "file": "parameters.toml",
   "method": "lm+mcmc",
-  "variables": "elliptic",
+  "variables": "universal",
   "orbits": 1,
-  "parametrisation": null,
+  "parametrisation": "automatic",
   "data": {
    "gaia": {
     "file": "astrometry_gaia.csv",
     "n": 63
    }
   },
+  "flux": [
+   0
+  ],
+  "flux_sigma": null,
   "priors": [
    {
     "coefficients": [
@@ -29,21 +32,20 @@
   "seed": 1768577476,
   "threads": 4,
   "models": 50000,
-  "unbound": null,
+  "unbound": {
+   "rate": 1.0,
+   "dispersion": 2.0
+  },
   "distance": {
-   "value": 1.66,
+   "value": 1.6621336,
    "unit": "mas",
    "law": "free",
    "uncertainty": null
   },
   "ranges": {
-   "period": [
-    100,
-    100000
-   ],
-   "a": [
-    0.1,
-    1000
+   "q": [
+    0.01,
+    10000
    ],
    "e": [
     0,
@@ -52,34 +54,40 @@
   }
  },
  "phase": "done",
- "started": "2026-12-02T13:39:56",
- "updated": "2026-12-02T13:52:18",
- "elapsed_s": 742,
+ "started": "2026-12-07T16:42:08+01:00",
+ "updated": "2026-12-07T16:47:17+01:00",
+ "elapsed_s": 310,
  "seed": 1768577476,
- "lm_chi2": 62.6999397,
+ "lm_chi2": 62.7012062,
  "iterations": 600001,
  "chi2_chains": [
-  47.3837624,
-  70.9939728
+  100.843254,
+  144.622437
  ],
  "models": 50000,
  "models_max": 50000,
  "countok": 6250,
  "message": null,
  "steps": {
-  "starting": "2026-12-02T13:39:56",
-  "levenberg-marquardt": "2026-12-02T13:39:57",
-  "burn-in": "2026-12-02T13:39:58",
-  "convergence": "2026-12-02T13:40:02",
-  "collection": "2026-12-02T13:40:39",
-  "writing results": "2026-12-02T13:52:18",
-  "done": "2026-12-02T13:52:18"
+  "starting": "2026-12-07T16:42:08+01:00",
+  "levenberg-marquardt": "2026-12-07T16:42:08+01:00",
+  "burn-in": "2026-12-07T16:42:08+01:00",
+  "convergence": "2026-12-07T16:42:10+01:00",
+  "collection": "2026-12-07T16:42:16+01:00",
+  "writing results": "2026-12-07T16:47:17+01:00",
+  "done": "2026-12-07T16:47:17+01:00"
  },
+ "host": "ipag-8122",
+ "pid": 44145,
+ "oracle_pid": 44136,
  "version": {
-  "oracle": "0.1.0b1",
-  "python": "2805f0e",
-  "fortran": "2805f0e",
-  "program": "f12d03ae8146",
+  "oracle": "0.1.0b4",
+  "python": "92004f8-modified",
+  "fortran": "92004f8-modified",
+  "program": "5fffac882b48",
   "stale": false
- }
+ },
+ "ptyp": [
+  111
+ ]
 }

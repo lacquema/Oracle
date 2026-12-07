@@ -28,13 +28,12 @@
 </header>
 <main>
   <div class="page-head">
-    <h1>Analyze</h1>
     <button class="open-btn" type="button" id="open-other" hidden><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 4 V13.5 H14.5 V5.5 H7.5 L6 4 Z"/></svg>Open other results</button>
   </div>
   <div id="start">
     <p class="muted">The results file of a run, also during the run. It is read in your browser and never uploaded.</p>
     <label class="drop" id="drop" tabindex="0">
-      <input type="file" aria-label="Choose a results file">
+      <input type="file" aria-label="Choose a results file" multiple>
       <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle class="ring" cx="12" cy="12" r="10.6"/><use href="#i-analyser"/></svg>
       <div class="big">Drop the results file here</div>
       <div class="muted small"><code>.dat</code> or <code>.dat.gz</code> file, or click to choose it</div>
@@ -76,6 +75,7 @@
 <pre id="check" hidden></pre>
 
 <script src="assets/js/layout.js"></script>
+<script src="assets/js/runfacts.js"></script>
 <script src="assets/js/analyse.js"></script>
 </body>
 </html>

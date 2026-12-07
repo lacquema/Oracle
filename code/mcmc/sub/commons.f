@@ -90,6 +90,14 @@ c>>> [MOD G012] Gaia : fraction du flux (bande G) de chaque compagnon,
 c    pour le photocentre (0 = compagnon sombre)
         REAL*8, DIMENSION(:), ALLOCATABLE :: GBETA ! F(i)/F(total)
 c<<< [MOD G012]
+c>>> [MOD G024] Gaia : fraction du flux libre, loi a priori gaussienne
+c    (GBETA0 moyenne ou valeur fixee, GBSIG ecart-type, 0 = fixee) ;
+c    les NBFREE fractions libres sont dans le bloc Gaia (gaia.f)
+        REAL*8, DIMENSION(:), ALLOCATABLE :: GBETA0 ! Mean or fixed value
+        REAL*8, DIMENSION(:), ALLOCATABLE :: GBSIG  ! Prior sigma (0 fixed)
+        INTEGER*4, DIMENSION(:), ALLOCATABLE :: IBFREE ! Companions, free
+        INTEGER*4 :: NBFREE = 0 ! # of free flux fractions
+c<<< [MOD G024]
 c>>> [MOD P001] Parametrisation du MCMC, orbite par orbite. 0 = celle
 c    d'avant la serie P (seule ecrite pour l'instant) ; les autres types
 c    arrivent avec P003 et P004

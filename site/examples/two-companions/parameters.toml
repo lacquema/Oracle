@@ -1,0 +1,61 @@
+[fit]
+method = "lm+mcmc"
+variables = "universal"
+parametrisation = "automatic"
+reference_epoch = 57936.375  # MJD
+precision = 7
+threads = 3
+models = 5000
+dump_every = 10000000  # iterations
+seed = 12345
+note = "Example with two companions: a brown dwarf and a planet, with relative astrometry, radial velocities and Gaia."
+
+[data.relative_astrometry]
+file = "astrometry_rel.csv"
+format = "radec"
+
+[data.absolute_rv]
+file = "rv.csv"
+offset_guess = -12.295  # km/s
+jitter = true
+jitter_guess = 0.0036  # km/s
+
+[data.relative_rv]
+file = "rv_rel.csv"
+
+[data.gaia]
+file = "astrometry_gaia.csv"
+jitter = true
+jitter_guess = 0.016  # mas
+
+[system]
+parallax = 20.005477  # mas, first guess
+central_mass = { value = 1.0003725, unit = "Msun" }
+
+[ranges]
+q = [0.01, 10000]  # au
+e = [0, 1.5]
+
+[orbits.1]
+mass = { value = 40.02373, unit = "Mjup" }
+q = 2.100397  # au
+e = 0.299945
+i = 59.96737  # deg
+Omega = 109.97192  # deg
+omega = 39.9633  # deg
+tp = 57199.7399  # MJD
+
+[orbits.2]
+mass = { value = 6.963396, unit = "Mjup" }
+q = 15.684165  # au
+e = 0.1636297
+i = 76.12772  # deg
+Omega = 28.6809  # deg
+omega = 232.64734  # deg
+tp = 51477.6378  # MJD
+
+[[priors.flux]]
+source = 0
+body = 1
+law = "fixed"
+value = 0
