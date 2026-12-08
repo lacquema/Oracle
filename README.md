@@ -2,9 +2,9 @@
 
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24968056.svg)](https://doi.org/10.5281/zenodo.24968056)
 
-Oracle (Hervé Beust and Antoine Lacquement) fits the orbits of stellar and planetary companions by Markov chain Monte Carlo. It combines relative astrometry from imaging, radial velocities of the star and of the companions, and the epoch astrometry of Gaia DR4, for one or several companions, bound or unbound.
+Oracle (Hervé Beust and Antoine Lacquement) fits the orbits of stellar and planetary companions with a Markov chain Monte Carlo sampler. It combines relative astrometry from imaging and interferometry, radial velocities of the central star and of the companions, and Gaia DR4 epoch astrometry, for one or several companions in hierarchical systems. Orbits are computed in universal variables, so bound and unbound trajectories are fitted on the same footing. A Levenberg-Marquardt fit gives the starting point, then parallel chains sample the orbital elements, the individual masses and the parallax, with priors on the masses, the distance and the flux of the companions. The core is written in Fortran with OpenMP and driven by a Python command line. A browser interface, running locally, prepares the fits, follows the runs and analyzes the results.
 
-The [website](https://lacquema.github.io/Oracle/) prepares, follows and analyzes fits in the browser. Only running one needs an installation. The [documentation](https://lacquema.github.io/Oracle/docs/index.html) has everything else. What follows is for those who stay in the terminal.
+The interface is also on the [website](https://lacquema.github.io/Oracle/), and only running a fit needs an installation. The [documentation](https://lacquema.github.io/Oracle/docs/index.html) has everything else. What follows is for those who stay in the terminal.
 
 ## Install
 

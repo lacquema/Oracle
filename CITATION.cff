@@ -5,21 +5,30 @@ type: software
 authors:
   - {family-names: Beust, given-names: Hervé, orcid: "https://orcid.org/0000-0002-8910-2163"}
   - {family-names: Lacquement, given-names: Antoine, orcid: "https://orcid.org/0009-0003-9153-4824"}
-version: 0.1.0b6
+version: 0.1.0b7
 date-released: 2026-12-08
 abstract: >-
-  Oracle fits the orbits of binary stars, planets and hierarchical systems with a
-  Markov chain Monte Carlo sampler, combining relative astrometry, radial velocities
-  and Gaia DR4 epoch astrometry, for bound or unbound orbits.
-  It runs from the command line and comes with a browser interface to prepare fits,
-  follow them and analyze the results.
+  Oracle fits the orbits of stellar and planetary companions with a Markov chain Monte
+  Carlo sampler. It combines relative astrometry from imaging and interferometry, radial
+  velocities of the central star and of the companions, and Gaia DR4 epoch astrometry,
+  for one or several companions in hierarchical systems. Orbits are computed in
+  universal variables, so bound and unbound trajectories are fitted on the same footing.
+  A Levenberg-Marquardt fit gives the starting point, then parallel chains sample the
+  orbital elements, the individual masses and the parallax, with priors on the masses,
+  the distance and the flux of the companions. The core is written in Fortran with
+  OpenMP and driven by a Python command line. A browser interface, running locally,
+  prepares the fits, follows the runs and analyzes the results.
 keywords:
   - orbit fitting
   - MCMC
-  - Gaia DR4
   - astrometry
   - radial velocity
+  - Gaia
+  - exoplanets
+  - binary stars
+  - astronomy
 license: BSD-3-Clause
+doi: 10.5281/zenodo.24968056
 repository-code: "https://github.com/lacquema/Oracle"
 url: "https://lacquema.github.io/Oracle/"
 preferred-citation:

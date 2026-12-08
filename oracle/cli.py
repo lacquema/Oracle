@@ -9,7 +9,7 @@ from . import __version__, runner
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(prog="oracle", description="Orbital fits with Oracle.")
+    ap = argparse.ArgumentParser(prog="oracle", description="Oracle, orbit fitting of stellar and planetary companions by MCMC.")
     ap.add_argument("--version", action="version", version=f"oracle {__version__}")
     sub = ap.add_subparsers(dest="command", required=True, metavar="{run,continue,stop,open,update,serve}")
     r = sub.add_parser("run", help="run a parameter file written by the Prepare page")

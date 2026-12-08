@@ -1,7 +1,7 @@
 {
   "name": "Oracle",
   "short_name": "Oracle",
-  "description": "Bayesian orbit fitting: prepare, follow, and analyze Oracle simulations.",
+  "description": "Orbit fitting of stellar and planetary companions by MCMC",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",

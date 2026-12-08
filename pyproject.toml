@@ -4,13 +4,31 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "oracle-orbits"
-version = "0.1.0b6"
-description = "Orbital fits by MCMC (Hervé Beust and Antoine Lacquement): prepares and follows the Fortran"
+version = "0.1.0b7"
+description = "Orbit fitting of stellar and planetary companions by MCMC"
 license = "BSD-3-Clause AND OFL-1.1 AND LicenseRef-Oracle-Artwork"
 license-files = ["LICENSE", "site/assets/fonts/OFL-*.txt", "site/assets/LICENSE-ARTWORK.txt"]
 readme = "README.md"
 requires-python = ">=3.11"
+authors = [{ name = "Hervé Beust" }, { name = "Antoine Lacquement" }]
+keywords = ["orbit fitting", "MCMC", "astrometry", "radial velocity", "Gaia", "exoplanets", "binary stars", "astronomy"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Science/Research",
+    "Topic :: Scientific/Engineering :: Astronomy",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Fortran",
+    "Operating System :: MacOS",
+    "Operating System :: POSIX :: Linux",
+]
 dependencies = []
+
+[project.urls]
+Homepage = "https://lacquema.github.io/Oracle/"
+Documentation = "https://lacquema.github.io/Oracle/docs/index.html"
+Source = "https://github.com/lacquema/Oracle"
+DOI = "https://doi.org/10.5281/zenodo.24968056"
+Issues = "https://github.com/lacquema/Oracle/issues"
 
 [project.scripts]
 oracle = "oracle.cli:main"
