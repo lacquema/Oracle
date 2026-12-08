@@ -38,6 +38,7 @@
       <a class="toc-sec" href="#reading">Reading the results</a>
       <a class="toc-sec" href="#outputs">Output files</a>
       <a class="toc-sec" href="#reproducibility">Reproducibility</a>
+      <a class="toc-sec" href="#questions">Questions</a>
       <a class="toc-group" href="about.html">About</a>
     </nav>
 
@@ -55,25 +56,61 @@
           <tr><td>Prediction</td><td>Where a companion is on a given date</td></tr>
           <tr><td>Traces</td><td>Where each chain went since the start of the MCMC, for any quantity, with the start of the collection marked (from <code>traces.dat.gz</code>, beside the results)</td></tr>
         </table>
-        <details class="more">
-          <summary>Reading the traces</summary>
-        <p>Chains that wander apart, one that stays stuck, or one that jumps to another mode show there. The traces come from <code>traces.dat.gz</code>, beside the results. Before the collection, <span class="ui">Analyze so far</span> in Follow opens them, since no orbit is kept yet.</p>
-        </details>
         <h3 id="selection">Reference solutions and selection</h3>
         <p><strong>Two reference solutions.</strong> The best fit (solid) has the lowest χ² of the whole file. The starting solution (dashed) is the one the MCMC started from, the result of the L-M, or the first guess in a run without L-M. Both take the color of their body.</p>
-        <details class="more">
-          <summary>The priors behind the histograms</summary>
-        <p><span class="ui">Histogram</span>, and <span class="ui">Corner</span> on its diagonal, can show the prior of a quantity in gray behind it, scaled to the number of orbits in the range shown. This is the <a href="method.html#default-prior">default prior</a> of the elements in their ranges and of the global parameters, or the prior given on a mass, on the total mass <em>M</em><sub><em>j</em></sub>, or on the parallax in its place. A prior on another sum of masses gets a quantity of its own in the <span class="ui">Derived</span> group. Where the histogram follows its prior, the data say little about that quantity. Each factor is shown alone, while the orbits follow the product of all of them.</p>
-        </details>
         <p><strong>One selection.</strong> Every plot follows the same selection. Drag across a histogram or draw around points to keep part of the orbits, or add conditions, including a measurement made elsewhere that weighs the orbits. Up to three families of orbits can be compared. Each family has one median and one interval, never modes guessed from the shape of a distribution. When an orbit has both bound and unbound solutions, a button of the <span class="ui">Selection</span> makes them two families, <em>e</em> &lt; 1 and <em>e</em> ≥ 1. Any formula of the parameters becomes a quantity of its own (<a href="#formulas">added formulas</a>).</p>
         <h3 id="plots">Plots</h3>
+        <h3 id="derived">Derived quantities</h3>
+        <p><a href="../analyse.html">Analyze</a> computes, for every orbit of the sample, a few quantities from the parameters, in the <span class="ui">Derived</span> group, orbit after orbit, then what joins two orbits, then the system. For each orbit come the periastron and apoastron distances, the angular semi-major axis <em>a</em><sub><em>j</em></sub>ϖ when the distance is known, the total mass <em>M</em><sub><em>j</em></sub> that drives it, the minimum mass, the mass ratio, and the semi-amplitude <em>K</em><sub><em>j</em></sub> of the radial velocity of the central body due to it. Then come the mutual inclination and the period ratio of two successive orbits, the distance <em>d</em> = 1000/ϖ in pc when the parallax is fitted, and the reduced χ². Each one is written as a formula, shown next to its name, and can be called by that name in a formula of your own. With one orbit and no data of the central body, the run fits only the total mass, so Analyze shows it alone, as <em>M</em><sub>tot</sub>, without the masses apart nor the barycenter.</p>
+      </section>
+
+      <section id="reading">
+        <h2>Reading the results</h2>
+        <ul>
+          <li><strong>Eccentricity is slightly overestimated.</strong> An eccentricity is the length of a vector, (<em>e</em> cos ω, <em>e</em> sin ω), so measurement noise lengthens it more often than it shortens it. Noisy data give a larger <em>e</em> than the true one, all the more as <em>e</em> is small compared with its uncertainty (Lucy &amp; Sweeney 1971). A small <em>e</em> with a posterior that reaches 0 is compatible with a circular orbit. On simulated systems with <em>e</em> = 0.3, the true value fell below the 68% interval in about a third of the runs and above it in less than a tenth.</li>
+          <li><strong>Masses close to zero.</strong> Masses are kept positive. When the data barely constrain a mass (for example the outer companion of a hierarchical system with relative astrometry only), its posterior is cut at 0 and its median is pushed up, so read its upper limit rather than its median.</li>
+        </ul>
+      </section>
+
+      <section id="outputs">
+        <h2>Output files</h2>
+        <p>A run writes everything in its own folder.</p>
+        <table>
+          <tr><th>File</th><th>What it holds</th></tr>
+          <tr><td><code>results.dat.gz</code></td><td>The orbits drawn by the MCMC, for <a href="../analyse.html">Analyze</a></td></tr>
+          <tr><td><code>status.json</code></td><td>What the run is and where it is, rewritten every few seconds, for <a href="../follow.html">Follow</a></td></tr>
+          <tr><td><code>note.txt</code></td><td>The note of the run, to be changed at any time, by hand or in <a href="../follow.html">Follow</a></td></tr>
+          <tr><td><code>log.txt</code></td><td>What the run says, with what the Fortran writes</td></tr>
+          <tr><td><code>results_partial.dat.gz</code></td><td>The orbits kept so far, in the same format as the results, once the MCMC keeps orbits (rewritten when 5% of them are new, removed at the end)</td></tr>
+          <tr><td><code>traces.dat.gz</code></td><td>Where each chain went, from the start, in the same format as the results (the first 10 000 sweeps in full, then at most 1000 points per chain over the whole run), rewritten while the MCMC runs and kept</td></tr>
+          <tr><td><code>work/</code></td><td>What only the Fortran reads, the data (<code>data.dat</code>) and the answers given to it (<code>input.txt</code>), and the state of the chains, to continue the run (<code>dump.dat</code>)</td></tr>
+        </table>
+      </section>
+
+      <section id="reproducibility">
+        <h2>Reproducibility</h2>
+        <p><a href="../prepare.html">Prepare</a> draws a random seed and writes it in the parameter file, so running the same parameter file again, with the same data and the same number of threads, repeats the run exactly. The seed is also in the <code>log.txt</code> of the run. A parameter file without a seed gets one drawn by the run.</p>
+        <pre class="file"><code>[fit]
+seed = 123456789</code></pre>
+      </section>
+
+      <section id="questions">
+        <h2>Questions</h2>
         <details class="more">
-          <summary>Moving in a plot, and downloads</summary>
+          <summary><span>How do I read the traces?</span></summary>
+        <p>Chains that wander apart, one that stays stuck, or one that jumps to another mode show there. The traces come from <code>traces.dat.gz</code>, beside the results. Before the collection, <span class="ui">Analyze so far</span> in Follow opens them, since no orbit is kept yet.</p>
+        </details>
+        <details class="more">
+          <summary><span>What are the priors behind the histograms?</span></summary>
+        <p><span class="ui">Histogram</span>, and <span class="ui">Corner</span> on its diagonal, can show the prior of a quantity in gray behind it, scaled to the number of orbits in the range shown. This is the <a href="method.html#default-prior">default prior</a> of the elements in their ranges and of the global parameters, or the prior given on a mass, on the total mass <em>M</em><sub><em>j</em></sub>, or on the parallax in its place. A prior on another sum of masses gets a quantity of its own in the <span class="ui">Derived</span> group. Where the histogram follows its prior, the data say little about that quantity. Each factor is shown alone, while the orbits follow the product of all of them.</p>
+        </details>
+        <details class="more">
+          <summary><span>How do I move in a plot, and download it?</span></summary>
         <p><strong>Moving in a plot.</strong> Pinching zooms in and out, as does the wheel once you click in the plot or under <span class="ui">Zoom</span>. A click elsewhere gives the wheel back to the page.</p>
         <p><strong>Downloads.</strong> Every plot downloads as SVG (vector) or PNG (four times the screen size), always in day colors on white. For LaTeX, use the PNG with <code>pdflatex</code>, or turn the SVG into a PDF with Inkscape (<code>inkscape plot.svg --export-type=pdf</code>) or the <code>svg</code> package. The orbits download as a CSV file, with the unit of each quantity in its name (<a href="#outputs">output files</a>).</p>
         </details>
         <details class="more" id="frames">
-          <summary>Reference frames on the sky</summary>
+          <summary><span>In which frames on the sky can the orbits be seen?</span></summary>
         <p>The orbits can be seen from the central body or around the barycenter, the center of mass of the whole system. The same orbits look different in the two frames, and with several companions each frame shows its own kind of wobble.</p>
         <p><strong>From the central body.</strong> This is what relative astrometry and relative radial velocities measure, so the data are shown as they are. The central body stays at the origin. An outer companion is seen from a central body that itself goes around the inner companions, so its orbit wobbles with the inner ones. In Jacobi coordinates, companion <em>k</em> goes around the center of mass of the bodies 0 to <em>k</em> − 1, and the central body moves around that point.</p>
         <p><strong>Around the barycenter.</strong> Every body, the central one included, moves around the center of mass of the system. The outermost companion goes around the center of mass of all the other bodies, which goes the opposite way around the barycenter, so its orbit is a plain Keplerian ellipse, without wobble. The wobble moves to the inner bodies instead. An inner pair drifts as a whole under the outer orbits.</p>
@@ -98,42 +135,17 @@
         <p>The barycentric frame shows the geometry of the system. To judge a fit, look at the data where they are measured, from the central body for the relative data, and in <span class="ui">Time</span> along the scan for Gaia.</p>
         <p><strong>The masses.</strong> The barycentric frame needs the mass of each body, not only their sum. Without Gaia or absolute radial velocities, nothing measures the place of the barycenter itself. Each orbit gives the total mass inside it. With one companion, how this mass is shared comes from the priors. With several, the outer orbits also give the mass of the outer companions, and the wobble of the inner pair gives its mass ratio, but a poorly covered orbit leaves these masses to the priors. The drawn orbits then spread with the barycenter, so the fit is better judged from the central body (<a href="method.html#masses">what fixes the masses</a>).</p>
         </details>
-        <h3 id="derived">Derived quantities</h3>
-        <p><a href="../analyse.html">Analyze</a> computes, for every orbit of the sample, a few quantities from the parameters, in the <span class="ui">Derived</span> group, orbit after orbit, then what joins two orbits, then the system. For each orbit come the periastron and apoastron distances, the angular semi-major axis <em>a</em><sub><em>j</em></sub>ϖ when the distance is known, the total mass <em>M</em><sub><em>j</em></sub> that drives it, the minimum mass, the mass ratio, and the semi-amplitude <em>K</em><sub><em>j</em></sub> of the radial velocity of the central body due to it. Then come the mutual inclination and the period ratio of two successive orbits, the distance <em>d</em> = 1000/ϖ in pc when the parallax is fitted, and the reduced χ². Each one is written as a formula, shown next to its name, and can be called by that name in a formula of your own. With one orbit and no data of the central body, the run fits only the total mass, so Analyze shows it alone, as <em>M</em><sub>tot</sub>, without the masses apart nor the barycenter.</p>
         <details class="more">
-          <summary>Added formulas</summary>
+          <summary><span>How do I add a formula of the parameters?</span></summary>
         <p id="formulas">Any formula of the parameters becomes a quantity of its own, in the <span class="ui">Added</span> group of every menu. <span class="ui">Formulas…</span>, in the menus and in the settings of <span class="ui">Summary</span> (with the <span class="ui">Added</span> group), opens the window where they are added, changed, and removed. A formula may hold several lines. Each line but the last names a step with <code>=</code>, the last gives the value, and <code>#</code> starts a comment. <code>if(condition, a, b)</code> gives <code>a</code> where the condition holds and <code>b</code> elsewhere. <code>nan</code> (not a number) leaves an orbit out of the quantity, as does any value that does not exist, such as the square root of a negative number. It can call the derived quantities and the other added formulas by their name. Angles are in degrees, and <code>-x^2</code> is −(<em>x</em><sup>2</sup>).</p>
         <p>The added formulas are kept in the browser, so they outlive the page and a restart, and, when the page comes from <code>oracle serve</code>, in <code>~/.oracle/formulas.json</code> on that computer (or under <code>ORACLE_HOME</code>), so that every browser of the computer finds them. That file is outside the code, so an update of <span class="oracle">Oracle</span> never touches it. When the two lists differ, the one changed last wins.</p>
         </details>
-      </section>
-
-      <section id="reading">
-        <h2>Reading the results</h2>
-        <ul>
-          <li><strong>Eccentricity is slightly overestimated.</strong> An eccentricity is the length of a vector, (<em>e</em> cos ω, <em>e</em> sin ω), so measurement noise lengthens it more often than it shortens it. Noisy data give a larger <em>e</em> than the true one, all the more as <em>e</em> is small compared with its uncertainty (Lucy &amp; Sweeney 1971). A small <em>e</em> with a posterior that reaches 0 is compatible with a circular orbit. On simulated systems with <em>e</em> = 0.3, the true value fell below the 68% interval in about a third of the runs and above it in less than a tenth.</li>
-          <li><strong>Masses close to zero.</strong> Masses are kept positive. When the data barely constrain a mass (for example the outer companion of a hierarchical system with relative astrometry only), its posterior is cut at 0 and its median is pushed up, so read its upper limit rather than its median.</li>
-        </ul>
-      </section>
-
-      <section id="outputs">
-        <h2>Output files</h2>
-        <p>A run writes everything in its own folder.</p>
-        <table>
-          <tr><th>File</th><th>What it holds</th></tr>
-          <tr><td><code>results.dat.gz</code></td><td>The orbits drawn by the MCMC, for <a href="../analyse.html">Analyze</a></td></tr>
-          <tr><td><code>status.json</code></td><td>What the run is and where it is, rewritten every few seconds, for <a href="../follow.html">Follow</a></td></tr>
-          <tr><td><code>note.txt</code></td><td>The note of the run, to be changed at any time, by hand or in <a href="../follow.html">Follow</a></td></tr>
-          <tr><td><code>log.txt</code></td><td>What the run says, with what the Fortran writes</td></tr>
-          <tr><td><code>results_partial.dat.gz</code></td><td>The orbits kept so far, in the same format as the results, once the MCMC keeps orbits (rewritten when 5% of them are new, removed at the end)</td></tr>
-          <tr><td><code>traces.dat.gz</code></td><td>Where each chain went, from the start, in the same format as the results (the first 10 000 sweeps in full, then at most 1000 points per chain over the whole run), rewritten while the MCMC runs and kept</td></tr>
-          <tr><td><code>work/</code></td><td>What only the Fortran reads, the data (<code>data.dat</code>) and the answers given to it (<code>input.txt</code>), and the state of the chains, to continue the run (<code>dump.dat</code>)</td></tr>
-        </table>
         <details class="more" id="outputs-csv">
-          <summary>To work on the orbits elsewhere</summary>
+          <summary><span>How do I work on the orbits elsewhere?</span></summary>
         <p>Take the CSV file of Analyze (the download button of <span class="ui">All orbits</span>). It holds one row per orbit of the sample, then the best fit (<code>best</code>) and the starting solution (<code>lm</code>), told apart by the column <code>kind</code>. Each column has its unit in its name, angles are in degrees and dates in MJD. It is plain, and it stays the same when the results file changes.</p>
         </details>
         <details class="more" id="outputs-results">
-          <summary>The format of the results file</summary>
+          <summary><span>What is the format of the results file?</span></summary>
         <p><code>results.dat.gz</code> is a compressed text file, in the units of the Fortran. It may change from one version to the next. Numbers are separated by spaces.</p>
         <table>
           <tr><th>Lines</th><th>What they hold</th></tr>
@@ -157,13 +169,6 @@
           <tr><td>The parallax, when it is fitted without Gaia</td><td>mas</td></tr>
         </table>
         </details>
-      </section>
-
-      <section id="reproducibility">
-        <h2>Reproducibility</h2>
-        <p><a href="../prepare.html">Prepare</a> draws a random seed and writes it in the parameter file, so running the same parameter file again, with the same data and the same number of threads, repeats the run exactly. The seed is also in the <code>log.txt</code> of the run. A parameter file without a seed gets one drawn by the run.</p>
-        <pre class="file"><code>[fit]
-seed = 123456789</code></pre>
       </section>
       <div class="doc-pager"><a class="prev" href="method.html"><span>Previous</span>Method</a><a class="next" href="about.html"><span>Next</span>About</a></div>
     </article>

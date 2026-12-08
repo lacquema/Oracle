@@ -34,6 +34,7 @@
       <a class="toc-sec" href="#install">Installation</a>
       <a class="toc-sec" href="#workflow">Workflow</a>
       <a class="toc-sec" href="#commands">Commands</a>
+      <a class="toc-sec" href="#questions">Questions</a>
       <a class="toc-group" href="examples.html">Examples</a>
       <a class="toc-group" href="preparing.html">Prepare a fit</a>
       <a class="toc-group" href="method.html">Method</a>
@@ -66,102 +67,6 @@
 oracle serve start --login           # the server of the pages, now and at each login
 oracle open                          # the pages in your browser</code></pre>
         <p id="install-check">Without the second line, <code>oracle open</code> starts <a href="#install-serve"><code>oracle serve</code></a> until the computer stops. <code>oracle --version</code> tells the version installed.</p>
-        <details class="more" id="install-pipx">
-          <summary>With pipx, by system</summary>
-        <p><a href="https://pipx.pypa.io">pipx</a> installs a Python program in an environment of its own, apart from the Python of the system, and makes its command work in any terminal. It is the simplest way to install <span class="oracle">Oracle</span>. Each block below is for one system, once. You need neither the code nor a compiler on most systems.</p>
-        <p><strong>macOS</strong>, with <a href="https://brew.sh">Homebrew</a></p>
-        <pre class="sh"><code>brew install pipx
-pipx ensurepath                # then open a new terminal
-pipx install oracle-orbits</code></pre>
-        <p><strong>Linux</strong> (Debian, Ubuntu; on Fedora, <code>sudo dnf install pipx</code>)</p>
-        <pre class="sh"><code>sudo apt install pipx
-pipx ensurepath                # then open a new terminal
-pipx install oracle-orbits</code></pre>
-        <p><strong>Windows.</strong> <span class="oracle">Oracle</span> runs in WSL, the Linux of Windows. In PowerShell, once, <code>wsl --install</code>, then restart the computer, open Ubuntu from the Start menu, and follow the lines of Linux there. The browser of Windows opens <code>http://localhost:8765</code> as usual.</p>
-        <p><code>pipx ensurepath</code> tells your terminal where the commands of pipx are. It counts from the next terminal, so open a new one before <code>oracle</code>.</p>
-        <p><strong>Precompiled versions</strong> come for macOS 15 or later (Intel and Apple Silicon) and for Linux with glibc 2.28 or later (x86_64 and arm64). Elsewhere, pip compiles the Fortran itself, in about a minute, with gfortran and make.</p>
-        </details>
-        <details class="more" id="install-venv">
-          <summary>Without pipx</summary>
-        <p>In a Python environment of your own, on macOS or Linux. It also suits other Python packages next to <span class="oracle">Oracle</span>. Most systems refuse a <code>pip install</code> outside an environment.</p>
-        <pre class="sh"><code>python3 -m venv ~/oracle-env
-source ~/oracle-env/bin/activate     # in each new terminal, before using oracle
-pip install oracle-orbits</code></pre>
-        </details>
-        <details class="more" id="install-server">
-          <summary>On a computing server</summary>
-        <p>Install <span class="oracle">Oracle</span> there in a Python environment of your own, as <a href="#install-venv">without pipx</a>. Prepare the run on your computer, then copy its folder to the server, or unzip there the <code>&lt;run&gt;.zip</code> that <span class="ui">Download</span> gives. A run folder holds all it needs.</p>
-        <p>In a batch job (Slurm, OAR, PBS, LSF), <code>oracle run</code> stays in the foreground by itself, so that the job lasts as long as the run. When the queue stops the job at its time limit, the run saves its state, if the queue gives some seconds between its stop signal and the kill (Slurm gives 30&nbsp;s by default). A Slurm script, for instance</p>
-        <pre class="file"><code>#!/bin/bash
-#SBATCH --time=48:00:00
-#SBATCH --cpus-per-task=8
-# the stop signal 2 min before the limit, for more margin
-#SBATCH --signal=B:TERM@120
-# exec, so that the signal reaches it
-exec oracle run &lt;run&gt;/parameters.toml</code></pre>
-        <p>Then <code>oracle continue &lt;run&gt;</code>, in another job, takes it up again. To follow and analyze the run, copy its folder back to your computer.</p>
-        </details>
-        <details class="more" id="install-trouble">
-          <summary>If it does not work</summary>
-        <table>
-          <tr><th>What you see</th><th>What to do</th></tr>
-          <tr><td><code>pipx: command not found</code></td><td>Install pipx first, with the line of your system (<a href="#install-pipx">with pipx</a>).</td></tr>
-          <tr><td><code>oracle: command not found</code></td><td>With pipx, run <code>pipx ensurepath</code> and open a new terminal. Without it, activate the environment (<code>source ~/oracle-env/bin/activate</code>).</td></tr>
-          <tr><td><code>No matching distribution found</code>, or <code>requires a different Python</code></td><td>Python is too old. <code>python3 --version</code> must say 3.11 or later. On macOS, <code>brew install python</code>. Then make the environment with it, or give it to pipx, <code>pipx install --python python3.12 oracle-orbits</code>.</td></tr>
-          <tr><td><code>externally-managed-environment</code></td><td>The system refuses <code>pip install</code> outside an environment. Use pipx, or an environment of your own.</td></tr>
-          <tr><td><code>gfortran is needed to compile the Fortran</code></td><td>No precompiled version fits your computer (<a href="#install-pipx">with pipx</a>). Install gfortran and make, on macOS <code>brew install gcc</code>, on Debian or Ubuntu <code>sudo apt install gfortran make</code>, and try again.</td></tr>
-        </table>
-        </details>
-        <details class="more" id="install-serve">
-          <summary><code>oracle serve</code></summary>
-        <p><code>oracle serve</code> is a small server on your own computer. It shows the pages of <span class="oracle">Oracle</span> in your browser, and lets them read your folders and start your runs, which a site online may not do. It is not needed to fit. The same pages are <a href="https://lacquema.github.io/Oracle/">online</a>, and <code>oracle run</code> works in a terminal.</p>
-        <table>
-          <tr><th></th><th>With <code>oracle serve</code></th><th>Online, without it</th></tr>
-          <tr><td>Prepare</td><td>starts the fit</td><td>gives a folder to download, then <code>oracle run</code> in a terminal</td></tr>
-          <tr><td>Follow</td><td>keeps your folders, stops and continues the runs</td><td>reads a folder you choose, which only Chrome and Edge keep</td></tr>
-          <tr><td>Analyze</td><td>opens the results from your runs</td><td>opens a results file you choose</td></tr>
-          <tr><td>New version</td><td>an <strong>Update</strong> button</td><td>always the last pages, the program with <code>oracle update</code></td></tr>
-        </table>
-        <p><strong>Start and stop.</strong> It runs only if you start it, in the background, without a terminal.</p>
-        <table>
-          <tr><th>To have it</th><th>Do</th></tr>
-          <tr><td>now and at each login</td><td><code>oracle serve start --login</code>, or <span class="ui">Start it at each login</span> on Follow, or yes to the question of your first <code>oracle open</code> or <code>oracle run</code></td></tr>
-          <tr><td>until the computer stops</td><td><code>oracle open</code>, which also opens the pages, or <code>oracle serve start</code></td></tr>
-          <tr><td>stopped</td><td><code>oracle serve stop</code>, and <code>oracle serve stop --login</code> for good</td></tr>
-          <tr><td>checked</td><td><code>oracle serve status</code></td></tr>
-        </table>
-        <p>Your runs go on when it stops.</p>
-        <p><strong>What it may read.</strong> It answers only on its own computer. It can read the folders you add on Follow and the files of your home folder, except the hidden ones, so that the chooser can show them. Nothing is uploaded. On Linux, where several people often share a computer, it answers only to your own programs. On macOS it cannot tell the users apart, so do not leave it running on a Mac that others are logged in to.</p>
-        <p><strong>What it keeps.</strong> The folders you add are kept by their path in <code>~/.oracle</code>, with its log (<code>serve.log</code>). To keep them elsewhere, set <code>ORACLE_HOME</code> before you start it.</p>
-        <p><strong>The port.</strong> Its address is <code>http://localhost:8765</code>. If the port 8765 is taken, by another program or by another user of a shared computer, it takes the next free one, says so, and keeps it. <code>oracle open</code> always finds it. To choose one yourself, <code>oracle serve start --port 8766</code>. Bookmarks and the installed app belong to their port, so make them again after a change.</p>
-        <p><strong>What it may change.</strong> It writes the runs that Prepare starts, in new folders, and the notes of the runs. It deletes nothing but a run that you move to the Trash on Follow, a folder holding a <code>status.json</code>, and it goes to the Trash of the computer, where it can be put back. Without a Trash, as on most computing servers, it refuses.</p>
-        </details>
-        <details class="more" id="install-update">
-          <summary>Update and remove</summary>
-        <pre class="sh"><code>oracle update                        # the last version, pipx or not
-pipx uninstall oracle-orbits         # remove it (without pipx, delete ~/oracle-env)</code></pre>
-        <p>Before removing it, run <code>oracle serve stop --login</code>. Your runs stay, since they are in your own folders.</p>
-        <p><strong>New versions.</strong> <code>oracle serve</code> asks PyPI for the last version of <span class="oracle">Oracle</span>, once a day at most, and the header of the pages it serves gets an <span class="ui">Update</span> button when there is a newer one. Nothing is installed by itself. This button, or <code>oracle update</code> in a terminal, installs the program and the pages together.</p>
-        <p>Once it is installed, reload the page. While a run goes on this computer, nothing is installed, since its programs would change under it. Without <code>oracle serve</code>, nothing tells you about a new version, and <code>oracle update</code> looks for it. Nothing about you or your data is sent. To never ask, set <code>ORACLE_NO_UPDATE_CHECK=1</code> before <code>oracle serve start</code>.</p>
-        </details>
-        <details class="more" id="install-clone">
-          <summary>From a clone</summary>
-        <p>Only to change the code. The clone holds the same version as PyPI. It needs git, gfortran, and make. In a Python environment (<a href="#install-venv">without pipx</a>),</p>
-        <pre class="sh"><code>git clone https://github.com/lacquema/Oracle.git
-cd Oracle
-pip install -e .                     # the command oracle, linked to this folder
-make compile                         # the Fortran programs</code></pre>
-        <p>The clone alone only brings the files. <code>pip install</code> adds the command <code>oracle</code>, which then works from any folder. The dot means this folder, so <span class="oracle">Oracle</span> comes from the clone and not from PyPI. The option <code>-e</code> (editable) makes a link to the clone instead of a copy of it.</p>
-        <p>The <span class="ui">Update</span> button only says that there is a newer version. <code>git pull</code> is left to you, since it meets your own changes.</p>
-        </details>
-        <details class="more" id="app">
-          <summary>As an app</summary>
-        <p>This site works offline and can be installed like an application, with its own window and its icon in the Dock or the Start menu. Install it from <code>http://localhost:8765</code>, the address of <code>oracle serve</code>, so that the app finds your runs. Have <code>oracle serve</code> start at each login (<a href="#install-serve">oracle serve</a>). Otherwise, once the computer is restarted, the app still opens but no longer finds your runs, until <code>oracle open</code>.</p>
-        <ul>
-          <li><strong>Safari</strong> on macOS, <span class="ui">File</span> › <span class="ui">Add to Dock</span>.</li>
-          <li><strong>Chrome</strong> or <strong>Edge</strong>, the install icon at the right of the address bar, or menu › <span class="ui">Install Oracle</span>.</li>
-        </ul>
-        </details>
 
       </section>
 
@@ -169,39 +74,12 @@ make compile                         # the Fortran programs</code></pre>
         <h2>Workflow</h2>
         <ol>
           <li><span class="ui">Prepare</span> a fit or a simulation on the <a href="../prepare.html">Prepare</a> page. Each run gets a folder of its own in the folder of the system, named after the run (<code>fit_&lt;date&gt;/</code> by default), with its parameter file and a copy of the measurements it uses.
-            <details class="more">
-              <summary>Folders of a system and its runs</summary>
-          <p>Your data files stay whole in a <code>data</code> folder of the system.</p>
-          <pre class="tree"><code>&lt;system&gt;/
-  data/                  your data files, whole
-    astrometry_rel.csv
-    rv.csv
-  &lt;run&gt;/                 a run
-    parameters.toml      its parameter file
-    astrometry_rel.csv   the measurements it uses
-    rv.csv
-    status.json, results.dat.gz, …  written by the run</code></pre>
-          <p>To try a variant of a run, open its parameter file with <span class="ui ui-ic" role="img" title="Open a parameter file" aria-label="Open a parameter file"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4M7 9l5-5 5 5M5 19.5h14"/></svg></span>. The form is filled as it was, with the same seed and the run name <code>&lt;run&gt;_2</code>.</p>
-            </details>
           </li>
           <li><span class="ui">Run</span> it. With <code>oracle serve</code>, the <span class="ui">Run</span> button of Prepare starts the fit in the background and opens Follow. Otherwise, <span class="ui">Download</span> gives <code>&lt;run&gt;.zip</code>, the folder of the run. Unzip it in the folder of the system and run it there.
             <pre class="sh"><code>oracle run &lt;run&gt;/parameters.toml</code></pre>
             The results go into the folder of the run.
-            <details class="more">
-              <summary>Runs in the background, stopped</summary>
-          <p>The <span class="ui">Run</span> button asks for the folder of the system and the name of the run, and shows what it will write there. It writes your data files whole in the <code>data</code> folder (never over a different file of the same name) and the folder of the run.</p>
-          <ul>
-              <li><strong>Never overwritten.</strong> Running the same parameter file again makes <code>&lt;run&gt;_2/</code>, with a copy of the parameter file and of the measurements. A parameter file next to its data files works too. Its run goes into a new folder of its name, with a copy of both. The folder of a run, or one above it, can be renamed or moved while it runs.</li>
-              <li><strong>In the background.</strong> From a terminal, <code>oracle run</code> gives the terminal back as soon as the folder of the run is made, and closing the terminal, or leaving an ssh session, does not stop the run. What it says goes into <code>log.txt</code>, with what the Fortran writes. <code>--foreground</code> keeps the terminal until the run ends.</li>
-              <li><strong>Stop and continue.</strong> <code>oracle stop &lt;run&gt;</code> stops a run from any terminal that sees its folder, and <code>oracle continue &lt;run&gt;</code> continues it whenever you want. Past its burn-in, a few seconds after the start of the MCMC, a run saves its state as it stops (<code>dump.dat</code>), so nothing is computed twice. Asked earlier, <code>oracle stop</code> waits for the end of the burn-in. Stopped otherwise during the Levenberg-Marquardt, a run has nothing to save and can only be run again.</li>
-          </ul>
-            </details>
           </li>
           <li><span class="ui">Follow</span> it on the <a href="../follow.html">Follow</a> page. Add the folder of the system, or a folder holding several systems.
-            <details class="more">
-              <summary>What Follow shows</summary>
-          <p>Each run shows its note, its setup, its steps, and the version of the code it ran with, and opens in Analyze or in Prepare. A run that has said nothing for 2&nbsp;min while under way is shown as having no news (for instance the computer slept, or the job was stopped). Times are in the time zone of your browser. With <code>oracle serve</code>, <span class="ui">Stop the run</span> stops a run under way on that computer (as <code>oracle stop</code> would), and <span class="ui">Continue the run</span> continues a stopped run that has saved its state. Otherwise they give the command to type. The trash icon moves the folder of a run to the Trash of that computer, where it can be put back. A run under way is stopped first. With <code>oracle serve</code>, the note of a run can be changed in its box. It is kept in <code>note.txt</code> of the run, which <code>oracle run</code> makes from the note of the parameter file, and which can also be changed by hand.</p>
-            </details>
           </li>
           <li><span class="ui">Analyze</span> the results, from Follow or by dropping <code>results.dat.gz</code> on <a href="../analyse.html">Analyze</a> (<a href="results.html#analyze">the Analyze page</a>).</li>
         </ol>
@@ -233,6 +111,133 @@ make compile                         # the Fortran programs</code></pre>
           <tr><td><code>--port &lt;port&gt;</code></td><td>With <code>serve start</code>, another port for <span class="oracle">Oracle</span>, kept from then on (<a href="#install">the port</a>).</td></tr>
           <tr><td><code>--version</code></td><td>The version of <span class="oracle">Oracle</span>.</td></tr>
         </table>
+      </section>
+
+      <section id="questions">
+        <h2>Questions</h2>
+        <details class="more" id="install-pipx">
+                  <summary><span>How do I install pipx on my system?</span></summary>
+                <p><a href="https://pipx.pypa.io">pipx</a> installs a Python program in an environment of its own, apart from the Python of the system, and makes its command work in any terminal. It is the simplest way to install <span class="oracle">Oracle</span>. Each block below is for one system, once. You need neither the code nor a compiler on most systems.</p>
+                <p><strong>macOS</strong>, with <a href="https://brew.sh">Homebrew</a></p>
+                <pre class="sh"><code>brew install pipx
+        pipx ensurepath                # then open a new terminal
+        pipx install oracle-orbits</code></pre>
+                <p><strong>Linux</strong> (Debian, Ubuntu; on Fedora, <code>sudo dnf install pipx</code>)</p>
+                <pre class="sh"><code>sudo apt install pipx
+        pipx ensurepath                # then open a new terminal
+        pipx install oracle-orbits</code></pre>
+                <p><strong>Windows.</strong> <span class="oracle">Oracle</span> runs in WSL, the Linux of Windows. In PowerShell, once, <code>wsl --install</code>, then restart the computer, open Ubuntu from the Start menu, and follow the lines of Linux there. The browser of Windows opens <code>http://localhost:8765</code> as usual.</p>
+                <p><code>pipx ensurepath</code> tells your terminal where the commands of pipx are. It counts from the next terminal, so open a new one before <code>oracle</code>.</p>
+                <p><strong>Precompiled versions</strong> come for macOS 15 or later (Intel and Apple Silicon) and for Linux with glibc 2.28 or later (x86_64 and arm64). Elsewhere, pip compiles the Fortran itself, in about a minute, with gfortran and make.</p>
+                </details>
+        <details class="more" id="install-venv">
+                  <summary><span>How do I install Oracle without pipx?</span></summary>
+                <p>In a Python environment of your own, on macOS or Linux. It also suits other Python packages next to <span class="oracle">Oracle</span>. Most systems refuse a <code>pip install</code> outside an environment.</p>
+                <pre class="sh"><code>python3 -m venv ~/oracle-env
+        source ~/oracle-env/bin/activate     # in each new terminal, before using oracle
+        pip install oracle-orbits</code></pre>
+                </details>
+        <details class="more" id="install-server">
+                  <summary><span>How do I run Oracle on a computing server?</span></summary>
+                <p>Install <span class="oracle">Oracle</span> there in a Python environment of your own, as <a href="#install-venv">without pipx</a>. Prepare the run on your computer, then copy its folder to the server, or unzip there the <code>&lt;run&gt;.zip</code> that <span class="ui">Download</span> gives. A run folder holds all it needs.</p>
+                <p>In a batch job (Slurm, OAR, PBS, LSF), <code>oracle run</code> stays in the foreground by itself, so that the job lasts as long as the run. When the queue stops the job at its time limit, the run saves its state, if the queue gives some seconds between its stop signal and the kill (Slurm gives 30&nbsp;s by default). A Slurm script, for instance</p>
+                <pre class="file"><code>#!/bin/bash
+        #SBATCH --time=48:00:00
+        #SBATCH --cpus-per-task=8
+        # the stop signal 2 min before the limit, for more margin
+        #SBATCH --signal=B:TERM@120
+        # exec, so that the signal reaches it
+        exec oracle run &lt;run&gt;/parameters.toml</code></pre>
+                <p>Then <code>oracle continue &lt;run&gt;</code>, in another job, takes it up again. To follow and analyze the run, copy its folder back to your computer.</p>
+                </details>
+        <details class="more" id="install-trouble">
+          <summary><span>What if the installation does not work?</span></summary>
+        <table>
+          <tr><th>What you see</th><th>What to do</th></tr>
+          <tr><td><code>pipx: command not found</code></td><td>Install pipx first, with the line of your system (<a href="#install-pipx">with pipx</a>).</td></tr>
+          <tr><td><code>oracle: command not found</code></td><td>With pipx, run <code>pipx ensurepath</code> and open a new terminal. Without it, activate the environment (<code>source ~/oracle-env/bin/activate</code>).</td></tr>
+          <tr><td><code>No matching distribution found</code>, or <code>requires a different Python</code></td><td>Python is too old. <code>python3 --version</code> must say 3.11 or later. On macOS, <code>brew install python</code>. Then make the environment with it, or give it to pipx, <code>pipx install --python python3.12 oracle-orbits</code>.</td></tr>
+          <tr><td><code>externally-managed-environment</code></td><td>The system refuses <code>pip install</code> outside an environment. Use pipx, or an environment of your own.</td></tr>
+          <tr><td><code>gfortran is needed to compile the Fortran</code></td><td>No precompiled version fits your computer (<a href="#install-pipx">with pipx</a>). Install gfortran and make, on macOS <code>brew install gcc</code>, on Debian or Ubuntu <code>sudo apt install gfortran make</code>, and try again.</td></tr>
+        </table>
+        </details>
+        <details class="more" id="install-serve">
+          <summary><span>What does <code>oracle serve</code> do?</span></summary>
+        <p><code>oracle serve</code> is a small server on your own computer. It shows the pages of <span class="oracle">Oracle</span> in your browser, and lets them read your folders and start your runs, which a site online may not do. It is not needed to fit. The same pages are <a href="https://lacquema.github.io/Oracle/">online</a>, and <code>oracle run</code> works in a terminal.</p>
+        <table>
+          <tr><th></th><th>With <code>oracle serve</code></th><th>Online, without it</th></tr>
+          <tr><td>Prepare</td><td>starts the fit</td><td>gives a folder to download, then <code>oracle run</code> in a terminal</td></tr>
+          <tr><td>Follow</td><td>keeps your folders, stops and continues the runs</td><td>reads a folder you choose, which only Chrome and Edge keep</td></tr>
+          <tr><td>Analyze</td><td>opens the results from your runs</td><td>opens a results file you choose</td></tr>
+          <tr><td>New version</td><td>an <strong>Update</strong> button</td><td>always the last pages, the program with <code>oracle update</code></td></tr>
+        </table>
+        <p><strong>Start and stop.</strong> It runs only if you start it, in the background, without a terminal.</p>
+        <table>
+          <tr><th>To have it</th><th>Do</th></tr>
+          <tr><td>now and at each login</td><td><code>oracle serve start --login</code>, or <span class="ui">Start it at each login</span> on Follow, or yes to the question of your first <code>oracle open</code> or <code>oracle run</code></td></tr>
+          <tr><td>until the computer stops</td><td><code>oracle open</code>, which also opens the pages, or <code>oracle serve start</code></td></tr>
+          <tr><td>stopped</td><td><code>oracle serve stop</code>, and <code>oracle serve stop --login</code> for good</td></tr>
+          <tr><td>checked</td><td><code>oracle serve status</code></td></tr>
+        </table>
+        <p>Your runs go on when it stops.</p>
+        <p><strong>What it may read.</strong> It answers only on its own computer. It can read the folders you add on Follow and the files of your home folder, except the hidden ones, so that the chooser can show them. Nothing is uploaded. On Linux, where several people often share a computer, it answers only to your own programs. On macOS it cannot tell the users apart, so do not leave it running on a Mac that others are logged in to.</p>
+        <p><strong>What it keeps.</strong> The folders you add are kept by their path in <code>~/.oracle</code>, with its log (<code>serve.log</code>). To keep them elsewhere, set <code>ORACLE_HOME</code> before you start it.</p>
+        <p><strong>The port.</strong> Its address is <code>http://localhost:8765</code>. If the port 8765 is taken, by another program or by another user of a shared computer, it takes the next free one, says so, and keeps it. <code>oracle open</code> always finds it. To choose one yourself, <code>oracle serve start --port 8766</code>. Bookmarks and the installed app belong to their port, so make them again after a change.</p>
+        <p><strong>What it may change.</strong> It writes the runs that Prepare starts, in new folders, and the notes of the runs. It deletes nothing but a run that you move to the Trash on Follow, a folder holding a <code>status.json</code>, and it goes to the Trash of the computer, where it can be put back. Without a Trash, as on most computing servers, it refuses.</p>
+        </details>
+        <details class="more" id="install-update">
+                  <summary><span>How do I update or remove Oracle?</span></summary>
+                <pre class="sh"><code>oracle update                        # the last version, pipx or not
+        pipx uninstall oracle-orbits         # remove it (without pipx, delete ~/oracle-env)</code></pre>
+                <p>Before removing it, run <code>oracle serve stop --login</code>. Your runs stay, since they are in your own folders.</p>
+                <p><strong>New versions.</strong> <code>oracle serve</code> asks PyPI for the last version of <span class="oracle">Oracle</span>, once a day at most, and the header of the pages it serves gets an <span class="ui">Update</span> button when there is a newer one. Nothing is installed by itself. This button, or <code>oracle update</code> in a terminal, installs the program and the pages together.</p>
+                <p>Once it is installed, reload the page. While a run goes on this computer, nothing is installed, since its programs would change under it. Without <code>oracle serve</code>, nothing tells you about a new version, and <code>oracle update</code> looks for it. Nothing about you or your data is sent. To never ask, set <code>ORACLE_NO_UPDATE_CHECK=1</code> before <code>oracle serve start</code>.</p>
+                </details>
+        <details class="more" id="install-clone">
+                  <summary><span>How do I install Oracle from a clone of its code?</span></summary>
+                <p>Only to change the code. The clone holds the same version as PyPI. It needs git, gfortran, and make. In a Python environment (<a href="#install-venv">without pipx</a>),</p>
+                <pre class="sh"><code>git clone https://github.com/lacquema/Oracle.git
+        cd Oracle
+        pip install -e .                     # the command oracle, linked to this folder
+        make compile                         # the Fortran programs</code></pre>
+                <p>The clone alone only brings the files. <code>pip install</code> adds the command <code>oracle</code>, which then works from any folder. The dot means this folder, so <span class="oracle">Oracle</span> comes from the clone and not from PyPI. The option <code>-e</code> (editable) makes a link to the clone instead of a copy of it.</p>
+                <p>The <span class="ui">Update</span> button only says that there is a newer version. <code>git pull</code> is left to you, since it meets your own changes.</p>
+                </details>
+        <details class="more" id="app">
+          <summary><span>Can Oracle run as an app?</span></summary>
+        <p>This site works offline and can be installed like an application, with its own window and its icon in the Dock or the Start menu. Install it from <code>http://localhost:8765</code>, the address of <code>oracle serve</code>, so that the app finds your runs. Have <code>oracle serve</code> start at each login (<a href="#install-serve">oracle serve</a>). Otherwise, once the computer is restarted, the app still opens but no longer finds your runs, until <code>oracle open</code>.</p>
+        <ul>
+          <li><strong>Safari</strong> on macOS, <span class="ui">File</span> › <span class="ui">Add to Dock</span>.</li>
+          <li><strong>Chrome</strong> or <strong>Edge</strong>, the install icon at the right of the address bar, or menu › <span class="ui">Install Oracle</span>.</li>
+        </ul>
+        </details>
+        <details class="more">
+                    <summary><span>How are the folders of a system and its runs laid out?</span></summary>
+                <p>Your data files stay whole in a <code>data</code> folder of the system.</p>
+                <pre class="tree"><code>&lt;system&gt;/
+        data/                  your data files, whole
+          astrometry_rel.csv
+          rv.csv
+        &lt;run&gt;/                 a run
+          parameters.toml      its parameter file
+          astrometry_rel.csv   the measurements it uses
+          rv.csv
+          status.json, results.dat.gz, …  written by the run</code></pre>
+                <p>To try a variant of a run, open its parameter file with <span class="ui ui-ic" role="img" title="Open a parameter file" aria-label="Open a parameter file"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4M7 9l5-5 5 5M5 19.5h14"/></svg></span>. The form is filled as it was, with the same seed and the run name <code>&lt;run&gt;_2</code>.</p>
+                  </details>
+        <details class="more">
+            <summary><span>How does a run go on in the background, and stop?</span></summary>
+        <p>The <span class="ui">Run</span> button asks for the folder of the system and the name of the run, and shows what it will write there. It writes your data files whole in the <code>data</code> folder (never over a different file of the same name) and the folder of the run.</p>
+        <ul>
+            <li><strong>Never overwritten.</strong> Running the same parameter file again makes <code>&lt;run&gt;_2/</code>, with a copy of the parameter file and of the measurements. A parameter file next to its data files works too. Its run goes into a new folder of its name, with a copy of both. The folder of a run, or one above it, can be renamed or moved while it runs.</li>
+            <li><strong>In the background.</strong> From a terminal, <code>oracle run</code> gives the terminal back as soon as the folder of the run is made, and closing the terminal, or leaving an ssh session, does not stop the run. What it says goes into <code>log.txt</code>, with what the Fortran writes. <code>--foreground</code> keeps the terminal until the run ends.</li>
+            <li><strong>Stop and continue.</strong> <code>oracle stop &lt;run&gt;</code> stops a run from any terminal that sees its folder, and <code>oracle continue &lt;run&gt;</code> continues it whenever you want. Past its burn-in, a few seconds after the start of the MCMC, a run saves its state as it stops (<code>dump.dat</code>), so nothing is computed twice. Asked earlier, <code>oracle stop</code> waits for the end of the burn-in. Stopped otherwise during the Levenberg-Marquardt, a run has nothing to save and can only be run again.</li>
+        </ul>
+          </details>
+        <details class="more">
+            <summary><span>What does Follow show?</span></summary>
+        <p>Each run shows its note, its setup, its steps, and the version of the code it ran with, and opens in Analyze or in Prepare. A run that has said nothing for 2&nbsp;min while under way is shown as having no news (for instance the computer slept, or the job was stopped). Times are in the time zone of your browser. With <code>oracle serve</code>, <span class="ui">Stop the run</span> stops a run under way on that computer (as <code>oracle stop</code> would), and <span class="ui">Continue the run</span> continues a stopped run that has saved its state. Otherwise they give the command to type. The trash icon moves the folder of a run to the Trash of that computer, where it can be put back. A run under way is stopped first. With <code>oracle serve</code>, the note of a run can be changed in its box. It is kept in <code>note.txt</code> of the run, which <code>oracle run</code> makes from the note of the parameter file, and which can also be changed by hand.</p>
+          </details>
       </section>
       <div class="doc-pager"><a class="next" href="examples.html"><span>Next</span>Examples</a></div>
     </article>

@@ -36,6 +36,7 @@
       <a class="toc-sec" href="#gaia">Gaia epoch astrometry</a>
       <a class="toc-sec" href="#quick-fit">Quick fit</a>
       <a class="toc-sec" href="#parameters">Parameter file</a>
+      <a class="toc-sec" href="#questions">Questions</a>
       <a class="toc-group" href="method.html">Method</a>
       <a class="toc-group" href="results.html">Results</a>
       <a class="toc-group" href="about.html">About</a>
@@ -46,11 +47,6 @@
         <h2>Data files</h2>
         <p>The data are in CSV files (values separated by commas), which any spreadsheet opens and writes, one or more for each type of data, for instance one per instrument. The first line names the columns, with their unit in the name, and the columns can come in any order. Other columns, such as the source, are ignored by the fit, and so are lines starting with <code>#</code>.</p>
         <p>An <code>instrument</code> column, if there is one, lets Prepare keep or leave out the measurements of each instrument. Files saved by a spreadsheet with semicolons or tabs between the values are read too, and relative astrometry may come in (Sep, PA) and in (Dec, RA) in one run, each file in its own. A name with accents or other signs is written without them, its first name kept at the top of the copy. Dates are in MJD everywhere (<a href="#mjd-tool">date to MJD</a>).</p>
-        <details class="more">
-          <summary>Choosing the measurements</summary>
-        <p>In Prepare, a line under each file says how many of its measurements are kept, and opens on a choice by companion, by instrument (with an <code>instrument</code> column) and by dates. In the plots, hovering a measurement tells its file and instrument and how far it is from the quick fit, in error bars, and a click leaves it out of the fit (a gray ring) or takes it back.</p>
-        <p>Only what is kept is fitted. The folder of the run gets each file whole, the lines of the measurements left out turned into comments by a <code>#</code>, under a line saying what was left out. The run tells what it was made with, and needs no other file. Prepare, opening the run again, reads the copy with the same choice, ready to take a measurement back. A second file of the same name and other contents is numbered, <code>astrometry_rel_2.csv</code>.</p>
-        </details>
         <p>Absolute radial velocities from several instruments need an offset each, which the fit does not have yet, so Prepare keeps those of one instrument only for now (<a href="about.html#planned">planned</a>).</p>
         <p>The <code>index</code> column gives the body of each measurement, 0 for the central body, then 1, 2, … for the companions as in the parameter file (<a href="method.html#model">model</a>). Without it, every line is of the central body for absolute radial velocities and Gaia, and of companion 1 for relative data.</p>
         <table>
@@ -61,10 +57,6 @@
           <tr><td>Relative radial velocities, of each companion with respect to the central body</td><td><code>index</code>, <code>mjd</code>, <code>rv_rel_kms</code>, <code>drv_rel_kms</code></td></tr>
           <tr><td>Gaia epoch astrometry</td><td><code>index</code>, <code>mjd</code>, <code>w_mas</code>, <code>dw_mas</code>, <code>psi_deg</code>, <code>fplx</code>, and <code>color</code> for the color term (written by Prepare from the epoch astrometry of Gaia DR4, <a href="#gaia-dr4">making the file</a>), with index 0 for the central body, those of resolved companions being <a href="about.html#planned">planned</a></td></tr>
         </table>
-        <details class="more">
-          <summary>Errors in (Sep, PA)</summary>
-        <p>The fit works in (Dec, RA). Errors given in (Sep, PA), with their correlation if any, are turned into errors in (Dec, RA) with the correlation that this rotation gives them, to first order, so nothing is lost for errors small compared with the separation. Analyze does the same the other way to show separations and position angles.</p>
-        </details>
         <p>For instance, relative astrometry in (Sep, PA)</p>
         <pre class="file"><code>index, mjd, sep_mas, pa_deg, dsep_mas, dpa_deg, source
 1, 55912.5, 31.2, 203.4, 2.0, 3.5, NIRC2
@@ -100,24 +92,6 @@
           <li><span class="ui">Download</span> the epoch astrometry of your star from the Gaia archive, one file per star, in CSV. The files of DR4 have the same columns as those of the pre-release. The <code>source_id</code> of a star may have changed since DR3, so search it by position. A file holding several stars works too, and Prepare then asks which one.</li>
           <li><span class="ui">Drop it</span> in the <span class="ui">Data</span> box of <a href="../prepare.html">Prepare</a>, as any data file, compressed (<code>.gz</code>) or not. Nothing is uploaded, the file is read in your browser. The measurements without a parallax factor or an uncertainty are left out.</li>
           <li><span class="ui">Choose</span> the measurements to keep, in the window that opens. It says at once how many lines the choice gives.
-            <details class="more" id="gaia-kept">
-              <summary>Measurements kept, and corrections</summary>
-            <p>Each time Gaia scans a star (a transit), it measures it on 8 or 9 CCDs. The window decides which measurements are kept, and whether they are averaged per transit.</p>
-            <table>
-              <tr><th>Measurements kept</th><th></th></tr>
-              <tr><td>As Gaia’s own solution</td><td>The CCDs used by the astrometric solution of Gaia (<code>used_by_agis_al</code>), with their uncertainties, as in the notebook of the ESA for Gaia BH3. The simple choice, which suits an isolated star.</td></tr>
-              <tr><td>Cleaned as in Binarys</td><td>The cleaning of the Gaia epoch astrometry in the code Binarys (C. Babusiaux and collaborators). <a href="https://gricad-gitlab.univ-grenoble-alpes.fr/ipag-public/gaia/binarys">Binarys</a> is described by <a href="https://doi.org/10.1051/0004-6361/202244144">Leclerc et al. (2023)</a>. The cleaning is not yet in its public version nor in a paper, and is used here with the agreement of its authors. In each transit, the detection CCD and the CCDs more than 5 MAD from the median are left out, and the uncertainties are multiplied by the TUWE (the scatter of the transit, in units of its uncertainties) when it is above 1.1. Transits before the start of DR4, blended transits, and transits of odd TUWE are left out. Made for stars polluted by a neighbor.</td></tr>
-              <tr><th>One line per</th><th></th></tr>
-              <tr><td>Transit (recommended)</td><td>The CCDs of a transit averaged, weighted by <math><mrow><mn>1</mn><mo lspace="0" rspace="0">/</mo><msup><mi mathvariant="normal">σ</mi><mn>2</mn></msup></mrow></math>, with the uncertainty <math><mrow><mn>1</mn><mo lspace="0" rspace="0">/</mo><msqrt><mrow><mi mathvariant="normal">Σ</mi><mn>1</mn><mo lspace="0" rspace="0">/</mo><msup><mi mathvariant="normal">σ</mi><mn>2</mn></msup></mrow></msqrt></mrow></math>. The CCDs of a transit share part of their errors, so a transit counts as one measurement.</td></tr>
-              <tr><td>CCD</td><td>Every measurement on its own.</td></tr>
-            </table>
-            <p>Two corrections are offered, for some stars only.</p>
-            <ul>
-              <li><strong>Perspective acceleration</strong>, given the radial velocity of the system (km/s, from spectroscopy, which the Gaia catalog or SIMBAD give for most bright stars) and its parallax (mas, a rounded value is enough, and left empty, the one of the measurements themselves is taken). The model of Gaia divides <em>w</em> by 1&nbsp;+&nbsp;μ<sub>r</sub>&nbsp;<em>t</em>, with μ<sub>r</sub> the radial proper motion. The effect reaches 0.4 mas for ε Indi and 5 mas for Barnard’s star, but stays below 0.01 mas for most targets (0.0007 mas for Gaia BH3).</li>
-              <li><strong>Parallax zero point</strong>, the bias ϖ<sub>Gaia</sub> − ϖ<sub>true</sub> in mas, estimated in the catalog for each star (a few hundredths of a mas, depending on its magnitude, color and position). Check the sign in the description of the column of the catalog. It cannot be fitted, being fully degenerate with ϖ, so it is removed from the measurements so that the fitted parallax is the true one. Its relative effect on the parallax is the bias over the parallax, about 0.1 % at 50 mas and 1 % at 7 mas, and about three times that on the masses.</li>
-            </ul>
-            <p>For Gaia BH3 in the pre-release of DR4, 63 of its 77 transits are kept either way, from 558 CCDs as Gaia’s own solution and 549 cleaned as in Binarys.</p>
-            </details>
           </li>
           <li><span class="ui">Make astrometry_gaia.csv</span>. It joins the data files of the page, with a line saying where it comes from and how it was made. With <code>oracle serve</code>, Run writes it in the <code>data</code> folder of the system, and in the folder of the run what is kept of it. Otherwise, it comes in the zip of the run, and <span class="ui">Download it</span> gives the whole file, to keep in the <code>data</code> folder.</li>
         </ol>
@@ -133,33 +107,14 @@
         <p>In <a href="../prepare.html">Prepare</a>, all the measurements kept are fitted together as soon as they are read. This quick fit runs in your browser, in a few seconds, up to a minute with Gaia data. It is a starting point for the L-M of <code>oracle run</code>, not the <span class="oracle">Oracle</span> fit. On simulated systems, the L-M started from it reached the best fit every time.</p>
         <h3 id="quick-fit-what">What it fits</h3>
         <p>There is one orbit per companion of the data, the highest index of the relative data kept (one with data of the central body alone). The <span class="ui">+</span> under the table adds one for a companion seen only through the motion of another body.</p>
-        <details class="more">
-          <summary>How it searches, and the jitter</summary>
-        <p>It fits Keplerian orbits in Jacobi coordinates, with the priors of the form (<a href="method.html#masses">what fixes the masses</a>). It writes the orbits as the run does, in universal variables, by the periastron distance <em>q</em> and <em>e</em>. It searches each orbit on a grid of periods set by the dates of the data, from twice the shortest gap between them to 100 times their time span, and, when the range of <em>e</em> goes beyond 1, on a grid of unbound orbits too. It then ends with an L-M on all the data, where the correlations of the positions count as in the run and the orbits pass freely from bound to unbound. The factor in <em>e</em> of the <a href="method.html#default-prior">default prior</a> counts there, (1 − <em>e</em>)<sup>1.5</sup> for a bound orbit and that of a passing star for an unbound one, with its rate, so that an orbit poorly covered, whose χ² hardly changes with <em>e</em>, does not end at a bound of <em>e</em>. The L-M of the run counts the same factor, so both look for the same orbit. The range of <em>q</em> does not bound it, a solution near or beyond a bound is pointed out instead. Only implausible values stop it, a mass below 10<sup>−7</sup>&nbsp;M<sub>sun</sub> or above 1000&nbsp;M<sub>sun</sub>, or an orbit faster than about a tenth of a day. With fewer measurements than parameters, many orbits fit them as well, and Prepare says so. With elliptic elements, from older parameter files, it keeps to bound orbits and to the range of periods, without the factor in <em>e</em>, the prior being uniform in <em>e</em> there. With Gaia data, it counts the <a href="method.html#flux-priors">flux fractions</a> and waits for β<sub>1</sub>.</p>
-        <p><strong>Jitter.</strong> Where the run fits a jitter for Gaia or the absolute radial velocities, each type gets its own, the one that makes the residuals agree with their errors (0 when they already do). It is added to these errors in the fit, and gives the first guess of the run. Relative data have none.</p>
-        </details>
         <h3 id="quick-fit-fills">What it fills</h3>
         <ul>
           <li><strong>The first guess</strong>, with its orbits. Each mass has its unit beside it, Msun above 0.08&nbsp;M<sub>sun</sub>, else Mjup, which you may change. The run gives the masses of its results in these units.</li>
           <li><strong>The offset and the jitters</strong> of the radial velocities and of Gaia, from the scatter of the residuals around the error bars, unless you typed them yourself.</li>
           <li><strong>The reference epoch</strong>, the middle of the data, in lapis too, as soon as the data are read, without the fit.</li>
         </ul>
-        <details class="more" id="quick-fit-masses">
-          <summary>Masses and parallax of the first guess</summary>
-        <ul>
-          <li><strong>The central mass</strong> of the first guess comes from a prior on it when there is one, else from the data.</li>
-          <li><strong>With the data of the central body alone</strong>, the quick fit needs a prior on a mass (or a central mass you type). It fits the central mass too when the prior bears on another mass, and the companion mass follows from the motion of the star.</li>
-          <li><strong>With relative astrometry and a prior on a mass that fixes its scale</strong>, it fits the parallax, the dynamical parallax, and fills the parallax of <span class="ui">First guess</span>.</li>
-          <li><strong>With radial velocities alone</strong>, it starts from <em>i</em> = 60°, which they cannot correct.</li>
-          <li><strong>With one orbit in relative data alone</strong>, where only the total mass is fitted, <span class="ui">First guess</span> asks for the total mass instead of the central mass. Prepare writes the companion at 1&nbsp;M<sub>Jup</sub> and the central mass as the rest, since the run still reads a mass for each body but uses only the sum.</li>
-        </ul>
-        </details>
         <h3 id="quick-fit-plots">The plots</h3>
         <p>The <span class="ui">Plot</span> button of each type of data shows the measurements, the curves of the fit, and the residuals (data minus fit) under them. The curves are solid between the first and the last measurement and dashed beyond, over the rest of one period for an orbit on the sky, so that you see whether the data cover a whole turn. A rectangle drawn on a plot zooms on it, and a double-click shows everything again.</p>
-        <details class="more">
-          <summary>The plot of Gaia</summary>
-        <p>With Gaia, the plot shows the central body on the sky around the center of mass, once the parallax and the proper motion are taken out. Each transit is moved from the fitted position by its residual along the scan, since Gaia measures one direction at a time. With one companion, the orbit closes over one period. With several, the central body circles the inner companions while it moves around the outer ones, so the curve only goes a little beyond the data.</p>
-        </details>
         <h3 id="quick-fit-solutions">Several solutions</h3>
         <p>When several orbits fit about as well, <span class="ui">Choose another orbit</span> opens a table of them, with only the elements that tell them apart, the χ² of each, and a small curve of each when the curves differ. The first agrees with the priors, the others follow by χ² counted with the prior in <em>e</em>, and a line under each says why it comes after. Choosing another one only changes where the run starts.</p>
         <ul>
@@ -169,25 +124,6 @@
         <h3 id="weigh">What the data and the priors weigh</h3>
         <p>In <a href="../prepare.html">Prepare</a>, <span class="ui">What the data and the priors weigh</span>, under the state of the quick fit, opens on its χ², then for each orbit its period, its size, and its eccentricity, which tell whether the data cover it, and the masses and the parallax, each with the uncertainty that the data and the priors give it, in its unit and relative in parentheses, for instance <em>m</em><sub>1</sub> 45 ± 22&nbsp;Mjup (49%). It tells, before any run, which masses the data fix, which ones a prior would help, and what a prior on the distance or on a mass is worth.</p>
         <p>An orbit whose period or eccentricity the data hardly constrain is said to be covered in part, without the uncertainties of its elements, which mean little there (another minimum may fit as well). Its mass is still given when the data weigh it, since the motion of the central body or a prior can weigh it all the same.</p>
-        <details class="more">
-          <summary>How it is computed and checked</summary>
-        <p><strong>How.</strong> At the best orbit of the quick fit, the derivatives of every residual (each measurement minus the model, over its uncertainty, and each prior as a residual too) with respect to the parameters give the curvature of the χ². Its inverse is the covariance of the parameters, the Laplace approximation, the same as the errors that the Levenberg-Marquardt fit of the run prints.</p>
-        <p>The masses and a fitted parallax are fitted in logarithm, so their standard deviation is directly a relative uncertainty. With relative data of one orbit alone, only the total mass is fitted, and it is the one given. A prior on the distance counts as in the run, the parallax fitted and held by it, so that a normal law passes its uncertainty on to the masses (three times larger, the masses going as the cube of the distance) and a fixed one passes none.</p>
-        <p><strong>Checked against the run.</strong> On the examples of this site, the uncertainties of the quick fit and of the L-M of <code>oracle run</code> agree.</p>
-        <table>
-          <tr><th>Data</th><th>Quantity</th><th>Quick fit</th><th>L-M of the run</th></tr>
-          <tr><td rowspan="3">Two orbits, relative astrometry, the distance fixed</td><td><em>m</em><sub>0</sub></td><td>±2.2%</td><td>±2.2%</td></tr>
-          <tr><td><em>m</em><sub>1</sub></td><td>±49%</td><td>±48%</td></tr>
-          <tr><td><em>m</em><sub>2</sub></td><td>not weighed</td><td>not weighed</td></tr>
-          <tr><td>The same with the radial velocities of the central body</td><td><em>m</em><sub>0</sub>, <em>m</em><sub>1</sub></td><td>±0.28%, ±0.29%</td><td>±0.28%</td></tr>
-          <tr><td rowspan="2">Gaia with a prior of 10% on <em>m</em><sub>0</sub></td><td><em>m</em><sub>1</sub></td><td>±6.8%</td><td>±7.0%</td></tr>
-          <tr><td>ϖ</td><td>±0.06%</td><td>±0.06%</td></tr>
-          <tr><td rowspan="2">One orbit with a prior on the total mass</td><td>total mass</td><td>±4.1%</td><td>±4.1%</td></tr>
-          <tr><td>ϖ</td><td>±1.4%</td><td>±1.4%</td></tr>
-          <tr><td rowspan="2">The same orbit with the distance at 30 ± 1&nbsp;pc instead</td><td>total mass</td><td>±10.0%</td><td>±10.0%</td></tr>
-          <tr><td>ϖ</td><td>±3.3%</td><td>±3.3%</td></tr>
-        </table>
-        </details>
         <p><strong>Its limits.</strong> It is local, so it says nothing of other solutions (the window of the solutions does) and is only roughly right when the posterior is far from Gaussian. Beyond some ±70% it no longer tells how loosely a mass is weighed, and Prepare says only that it is hardly constrained. Its jitter is held, and absent for relative data, so the uncertainties of the run may be larger. The MCMC of the run gives the real ones.</p>
       </section>
 
@@ -241,12 +177,81 @@ tp = 55000.0                # MJD</code></pre>
           <tr><td><code>note</code></td><td>Why the run was made, shown again in <a href="../follow.html">Follow</a></td></tr>
         </table>
         <p><strong>Orbits.</strong> Each orbit is a table numbered from 1, <code>[orbits.1]</code>, <code>[orbits.2]</code>…, the innermost first. The number is the index of its companion in the data files and its place in the coefficients of the priors. The former form, a list of tables <code>[[orbits]]</code> in the order of the file, is still read.</p>
-        <details class="more">
-          <summary>How many orbits to keep</summary>
-        <p>Each chain keeps at most one orbit every 100 iterations, nearly independent of the one before, so 50&#8239;000 give about as many independent samples, plenty for the distributions and their tails. The chains usually converge in minutes, and collecting the orbits takes most of the run, in proportion to their number.</p>
-        </details>
         <p><strong>Priors.</strong> <code>[[priors.mass]]</code> for the <a href="method.html#mass-priors">masses</a>, <code>[priors.distance]</code> for the <a href="method.html#distance">distance</a>, <code>[[priors.flux]]</code> for the <a href="method.html#flux-priors">flux fractions</a>, <code>[priors.unbound]</code> for the <a href="method.html#bound">unbound orbits</a>.</p>
         <p><strong>Data files.</strong> Those of each type are named in its own table, by their place from the parameter file, and stay next to it. Several files of one type go in a list, <code>file = ["naco.csv", "sphere.csv"]</code>, and are read as one, in that order, each in its own format.</p>
+      </section>
+
+      <section id="questions">
+        <h2>Questions</h2>
+        <details class="more">
+          <summary><span>How do I choose the measurements to fit?</span></summary>
+        <p>In Prepare, a line under each file says how many of its measurements are kept, and opens on a choice by companion, by instrument (with an <code>instrument</code> column) and by dates. In the plots, hovering a measurement tells its file and instrument and how far it is from the quick fit, in error bars, and a click leaves it out of the fit (a gray ring) or takes it back.</p>
+        <p>Only what is kept is fitted. The folder of the run gets each file whole, the lines of the measurements left out turned into comments by a <code>#</code>, under a line saying what was left out. The run tells what it was made with, and needs no other file. Prepare, opening the run again, reads the copy with the same choice, ready to take a measurement back. A second file of the same name and other contents is numbered, <code>astrometry_rel_2.csv</code>.</p>
+        </details>
+        <details class="more">
+          <summary><span>How are errors given in (Sep, PA) handled?</span></summary>
+        <p>The fit works in (Dec, RA). Errors given in (Sep, PA), with their correlation if any, are turned into errors in (Dec, RA) with the correlation that this rotation gives them, to first order, so nothing is lost for errors small compared with the separation. Analyze does the same the other way to show separations and position angles.</p>
+        </details>
+        <details class="more" id="gaia-kept">
+          <summary><span>Which Gaia measurements are kept, and how are they corrected?</span></summary>
+        <p>Each time Gaia scans a star (a transit), it measures it on 8 or 9 CCDs. The window decides which measurements are kept, and whether they are averaged per transit.</p>
+        <table>
+          <tr><th>Measurements kept</th><th></th></tr>
+          <tr><td>As Gaia’s own solution</td><td>The CCDs used by the astrometric solution of Gaia (<code>used_by_agis_al</code>), with their uncertainties, as in the notebook of the ESA for Gaia BH3. The simple choice, which suits an isolated star.</td></tr>
+          <tr><td>Cleaned as in Binarys</td><td>The cleaning of the Gaia epoch astrometry in the code Binarys (C. Babusiaux and collaborators). <a href="https://gricad-gitlab.univ-grenoble-alpes.fr/ipag-public/gaia/binarys">Binarys</a> is described by <a href="https://doi.org/10.1051/0004-6361/202244144">Leclerc et al. (2023)</a>. The cleaning is not yet in its public version nor in a paper, and is used here with the agreement of its authors. In each transit, the detection CCD and the CCDs more than 5 MAD from the median are left out, and the uncertainties are multiplied by the TUWE (the scatter of the transit, in units of its uncertainties) when it is above 1.1. Transits before the start of DR4, blended transits, and transits of odd TUWE are left out. Made for stars polluted by a neighbor.</td></tr>
+          <tr><th>One line per</th><th></th></tr>
+          <tr><td>Transit (recommended)</td><td>The CCDs of a transit averaged, weighted by <math><mrow><mn>1</mn><mo lspace="0" rspace="0">/</mo><msup><mi mathvariant="normal">σ</mi><mn>2</mn></msup></mrow></math>, with the uncertainty <math><mrow><mn>1</mn><mo lspace="0" rspace="0">/</mo><msqrt><mrow><mi mathvariant="normal">Σ</mi><mn>1</mn><mo lspace="0" rspace="0">/</mo><msup><mi mathvariant="normal">σ</mi><mn>2</mn></msup></mrow></msqrt></mrow></math>. The CCDs of a transit share part of their errors, so a transit counts as one measurement.</td></tr>
+          <tr><td>CCD</td><td>Every measurement on its own.</td></tr>
+        </table>
+        <p>Two corrections are offered, for some stars only.</p>
+        <ul>
+          <li><strong>Perspective acceleration</strong>, given the radial velocity of the system (km/s, from spectroscopy, which the Gaia catalog or SIMBAD give for most bright stars) and its parallax (mas, a rounded value is enough, and left empty, the one of the measurements themselves is taken). The model of Gaia divides <em>w</em> by 1&nbsp;+&nbsp;μ<sub>r</sub>&nbsp;<em>t</em>, with μ<sub>r</sub> the radial proper motion. The effect reaches 0.4 mas for ε Indi and 5 mas for Barnard’s star, but stays below 0.01 mas for most targets (0.0007 mas for Gaia BH3).</li>
+          <li><strong>Parallax zero point</strong>, the bias ϖ<sub>Gaia</sub> − ϖ<sub>true</sub> in mas, estimated in the catalog for each star (a few hundredths of a mas, depending on its magnitude, color and position). Check the sign in the description of the column of the catalog. It cannot be fitted, being fully degenerate with ϖ, so it is removed from the measurements so that the fitted parallax is the true one. Its relative effect on the parallax is the bias over the parallax, about 0.1 % at 50 mas and 1 % at 7 mas, and about three times that on the masses.</li>
+        </ul>
+        <p>For Gaia BH3 in the pre-release of DR4, 63 of its 77 transits are kept either way, from 558 CCDs as Gaia’s own solution and 549 cleaned as in Binarys.</p>
+        </details>
+        <details class="more">
+          <summary><span>How does the quick fit search, and what does it do with the jitter?</span></summary>
+        <p>It fits Keplerian orbits in Jacobi coordinates, with the priors of the form (<a href="method.html#masses">what fixes the masses</a>). It writes the orbits as the run does, in universal variables, by the periastron distance <em>q</em> and <em>e</em>. It searches each orbit on a grid of periods set by the dates of the data, from twice the shortest gap between them to 100 times their time span, and, when the range of <em>e</em> goes beyond 1, on a grid of unbound orbits too. It then ends with an L-M on all the data, where the correlations of the positions count as in the run and the orbits pass freely from bound to unbound. The factor in <em>e</em> of the <a href="method.html#default-prior">default prior</a> counts there, (1 − <em>e</em>)<sup>1.5</sup> for a bound orbit and that of a passing star for an unbound one, with its rate, so that an orbit poorly covered, whose χ² hardly changes with <em>e</em>, does not end at a bound of <em>e</em>. The L-M of the run counts the same factor, so both look for the same orbit. The range of <em>q</em> does not bound it, a solution near or beyond a bound is pointed out instead. Only implausible values stop it, a mass below 10<sup>−7</sup>&nbsp;M<sub>sun</sub> or above 1000&nbsp;M<sub>sun</sub>, or an orbit faster than about a tenth of a day. With fewer measurements than parameters, many orbits fit them as well, and Prepare says so. With elliptic elements, from older parameter files, it keeps to bound orbits and to the range of periods, without the factor in <em>e</em>, the prior being uniform in <em>e</em> there. With Gaia data, it counts the <a href="method.html#flux-priors">flux fractions</a> and waits for β<sub>1</sub>.</p>
+        <p><strong>Jitter.</strong> Where the run fits a jitter for Gaia or the absolute radial velocities, each type gets its own, the one that makes the residuals agree with their errors (0 when they already do). It is added to these errors in the fit, and gives the first guess of the run. Relative data have none.</p>
+        </details>
+        <details class="more" id="quick-fit-masses">
+          <summary><span>Where do the masses and the parallax of the first guess come from?</span></summary>
+        <ul>
+          <li><strong>The central mass</strong> of the first guess comes from a prior on it when there is one, else from the data.</li>
+          <li><strong>With the data of the central body alone</strong>, the quick fit needs a prior on a mass (or a central mass you type). It fits the central mass too when the prior bears on another mass, and the companion mass follows from the motion of the star.</li>
+          <li><strong>With relative astrometry and a prior on a mass that fixes its scale</strong>, it fits the parallax, the dynamical parallax, and fills the parallax of <span class="ui">First guess</span>.</li>
+          <li><strong>With radial velocities alone</strong>, it starts from <em>i</em> = 60°, which they cannot correct.</li>
+          <li><strong>With one orbit in relative data alone</strong>, where only the total mass is fitted, <span class="ui">First guess</span> asks for the total mass instead of the central mass. Prepare writes the companion at 1&nbsp;M<sub>Jup</sub> and the central mass as the rest, since the run still reads a mass for each body but uses only the sum.</li>
+        </ul>
+        </details>
+        <details class="more">
+          <summary><span>What does the plot of Gaia show?</span></summary>
+        <p>With Gaia, the plot shows the central body on the sky around the center of mass, once the parallax and the proper motion are taken out. Each transit is moved from the fitted position by its residual along the scan, since Gaia measures one direction at a time. With one companion, the orbit closes over one period. With several, the central body circles the inner companions while it moves around the outer ones, so the curve only goes a little beyond the data.</p>
+        </details>
+        <details class="more">
+          <summary><span>How is the quick fit computed and checked?</span></summary>
+        <p><strong>How.</strong> At the best orbit of the quick fit, the derivatives of every residual (each measurement minus the model, over its uncertainty, and each prior as a residual too) with respect to the parameters give the curvature of the χ². Its inverse is the covariance of the parameters, the Laplace approximation, the same as the errors that the Levenberg-Marquardt fit of the run prints.</p>
+        <p>The masses and a fitted parallax are fitted in logarithm, so their standard deviation is directly a relative uncertainty. With relative data of one orbit alone, only the total mass is fitted, and it is the one given. A prior on the distance counts as in the run, the parallax fitted and held by it, so that a normal law passes its uncertainty on to the masses (three times larger, the masses going as the cube of the distance) and a fixed one passes none.</p>
+        <p><strong>Checked against the run.</strong> On the examples of this site, the uncertainties of the quick fit and of the L-M of <code>oracle run</code> agree.</p>
+        <table>
+          <tr><th>Data</th><th>Quantity</th><th>Quick fit</th><th>L-M of the run</th></tr>
+          <tr><td rowspan="3">Two orbits, relative astrometry, the distance fixed</td><td><em>m</em><sub>0</sub></td><td>±2.2%</td><td>±2.2%</td></tr>
+          <tr><td><em>m</em><sub>1</sub></td><td>±49%</td><td>±48%</td></tr>
+          <tr><td><em>m</em><sub>2</sub></td><td>not weighed</td><td>not weighed</td></tr>
+          <tr><td>The same with the radial velocities of the central body</td><td><em>m</em><sub>0</sub>, <em>m</em><sub>1</sub></td><td>±0.28%, ±0.29%</td><td>±0.28%</td></tr>
+          <tr><td rowspan="2">Gaia with a prior of 10% on <em>m</em><sub>0</sub></td><td><em>m</em><sub>1</sub></td><td>±6.8%</td><td>±7.0%</td></tr>
+          <tr><td>ϖ</td><td>±0.06%</td><td>±0.06%</td></tr>
+          <tr><td rowspan="2">One orbit with a prior on the total mass</td><td>total mass</td><td>±4.1%</td><td>±4.1%</td></tr>
+          <tr><td>ϖ</td><td>±1.4%</td><td>±1.4%</td></tr>
+          <tr><td rowspan="2">The same orbit with the distance at 30 ± 1&nbsp;pc instead</td><td>total mass</td><td>±10.0%</td><td>±10.0%</td></tr>
+          <tr><td>ϖ</td><td>±3.3%</td><td>±3.3%</td></tr>
+        </table>
+        </details>
+        <details class="more">
+          <summary><span>How many orbits should a run keep?</span></summary>
+        <p>Each chain keeps at most one orbit every 100 iterations, nearly independent of the one before, so 50&#8239;000 give about as many independent samples, plenty for the distributions and their tails. The chains usually converge in minutes, and collecting the orbits takes most of the run, in proportion to their number.</p>
+        </details>
       </section>
       <div class="doc-pager"><a class="prev" href="examples.html"><span>Previous</span>Examples</a><a class="next" href="method.html"><span>Next</span>Method</a></div>
     </article>

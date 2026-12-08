@@ -111,11 +111,8 @@
           <tr><th>Index</th><th><em>m</em> (M<sub>sun</sub>)</th><th><em>q</em> (au)</th><th><em>e</em></th><th><em>i</em></th><th>Ω</th><th>ω</th><th><em>t</em><sub>p</sub> (MJD)</th></tr>
           <tr><td>1</td><td>0.3</td><td>30</td><td>4.5</td><td>55°</td><td>60°</td><td>120°</td><td>58800</td></tr>
         </table>
-        <details class="more">
-          <summary>What the fit finds, and why</summary>
         <p>The motion on the sky alone exceeds the escape velocity at the projected separation, so no bound orbit goes through the positions at this mass and distance, and every orbit of the run is unbound, with <em>e</em> of 4.41, between 4.10 and 4.77, and <em>q</em> = 28.8 ± 1.1&nbsp;au. The result holds for a total mass known to 0.3&nbsp;M<sub>sun</sub> only, or without the radial velocities.</p>
         <p>Relative data weigh only the total mass, and the arc alone fixes neither it nor the distance well. Without the prior on the mass, a bound orbit around a system of about 9&nbsp;M<sub>sun</sub> fits the same data, and without the parallax, a bound orbit at about 50&nbsp;mas, the star being then closer and the velocity smaller. Both come from elsewhere for a real star, the total mass from the spectral types and the parallax from Gaia. The <a href="method.html#bound">prior of the unbound orbits</a> takes the dispersion of the field, 20&nbsp;km/s. With the 2&nbsp;km/s of a young association, it holds this fast passage back, and <em>e</em> comes out at 4.2.</p>
-        </details>
       </section>
 
       <section id="binary-star">
@@ -133,10 +130,7 @@
           <tr><td>1</td><td>0.3</td><td>3.5</td><td>0.45</td><td>150°</td><td>125°</td><td>80°</td><td>58400</td><td>7.3 years</td></tr>
         </table>
         <p>The central mass is 0.5&nbsp;M<sub>sun</sub>. For Gaia, the parallax is 16.67&nbsp;mas, the proper motion (−112, 38)&nbsp;mas/yr and the offsets (−0.15, 0.4)&nbsp;mas, at MJD&nbsp;57936.375 (J2017.5). The star is placed where Gaia-4 is, and its Gaia transits are those of Gaia-4 in Gaia DR4, with their dates, scan angles, parallax factors, and uncertainties.</p>
-        <details class="more">
-          <summary>What the fit finds, and why</summary>
         <p>The masses come out at 0.500 and 0.300&nbsp;M<sub>sun</sub>, to 0.3%. The relative orbit and the parallax give the total mass. The photocenter moves by about <em>m</em>/(<em>m</em><sub>0</sub> + <em>m</em>) − β times the relative orbit, 0.375 − 0.15 here (<a href="method.html#flux-priors">flux fractions</a>), and this splits the total. The data measure only that difference, never β itself. Given as 0 by mistake, β leaves the fit as good, with the same χ², but the companion comes out at 0.180&nbsp;M<sub>sun</sub> and the primary at 0.620. So β must come from the brightness of the two stars.</p>
-        </details>
       </section>
 
       <section id="pz-tel">
@@ -147,10 +141,7 @@
           <tr><td><a href="../examples/pz-tel/astrometry_rel.csv" download><code>astrometry_rel.csv</code></a></td><td>Relative astrometry in (Sep, PA), 13 dates from 2007 to 2012 gathered in table 2 of Beust et al. 2016, and one in 2022 from <a href="https://doi.org/10.3847/1538-3881/acca18">Franson and Bowler 2023</a>, at 0.1 to 10&nbsp;mas and 0.1 to 1°, the <code>instrument</code> column naming the paper of each</td><td>The path on the sky, almost radial, and over 15 years a slight bend</td></tr>
           <tr><td><a href="../examples/pz-tel/parameters.toml" download><code>parameters.toml</code></a></td><td>The parameter file, with priors of 1.13 ± 0.2&nbsp;M<sub>sun</sub> on the total mass and 21.162 ± 0.022&nbsp;mas on the parallax, from Gaia DR3</td><td>Opens in Prepare with the data file, or runs as it is with <code>oracle run parameters.toml</code></td></tr>
         </table>
-        <details class="more">
-          <summary>What the fit finds</summary>
         <p>Bound and unbound orbits fit the data equally well, so the <a href="method.html#bound">prior of the unbound orbits</a> decides. With the rate <em>ε</em> of 1 of the parameter file, 98% of the orbits are bound, with <em>e</em> of 0.55, between 0.43 and 0.69, and <em>a</em> of 31&nbsp;au, between 23 and 46, as Franson and Bowler found with the acceleration of the star between Hipparcos and Gaia. The other 2% pass by with <em>e</em> of 1.3. With <em>ε</em> of 10<sup>−4</sup>, every orbit is bound. With <em>σ</em> = 0, the unbound orbits are 78%. Without the point of 2022, the data alone pile up at <em>e</em> = 1, as Beust et al. found, and the prior then cuts them at 1. The positions do not all agree within their errors, with a χ² near 62 for 28 measurements, so the intervals are somewhat too narrow.</p>
-        </details>
       </section>
       <section id="gg-tau">
         <h2>GG Tau A, a hierarchical triple</h2>
@@ -160,10 +151,7 @@
           <tr><td><a href="../examples/gg-tau/astrometry_rel.csv" download><code>astrometry_rel.csv</code></a></td><td>Relative astrometry in (Dec, RA). Ab2 seen from Ab1 at 7 dates from 2011 to 2019, with NIRC2 and PIONIER (Duchêne et al. 2024). Aa seen from Ab1 at 26 dates from 1990 to 2024, from Toci et al. 2024 brought to Ab1 in the paper, with one new SPHERE epoch</td><td>The two orbits, and with the distance the masses inside them</td></tr>
           <tr><td><a href="../examples/gg-tau/parameters.toml" download><code>parameters.toml</code></a></td><td>The parameter file, with a distance of 145&nbsp;pc and a prior of 1.41 ± 0.08&nbsp;M<sub>sun</sub> on the total mass, from the rotation of the disk</td><td>Opens in Prepare with the data file, or runs as it is with <code>oracle run parameters.toml</code></td></tr>
         </table>
-        <details class="more">
-          <summary>What the fit finds</summary>
         <p>The orbits are those of the paper, within a fraction of their uncertainties. The inner pair turns in 8.06 ± 0.09&nbsp;years with <em>e</em> of 0.45, and Aa in 245&nbsp;years, between 185 and 424, with <em>e</em> of 0.24 and <em>i</em> of 138°. The masses come out at 0.51&nbsp;M<sub>sun</sub> for Ab1, 0.104 for Ab2, and 0.78 for Aa, where the paper gives 0.56, 0.115, and 0.73, within its uncertainties. The prior on the masses was corrected after the paper, and these values are close to its Case B, which adds the center of the ring.</p>
-        </details>
       </section>
       <div class="doc-pager"><a class="prev" href="index.html"><span>Previous</span>Get started</a><a class="next" href="preparing.html"><span>Next</span>Prepare a fit</a></div>
     </article>

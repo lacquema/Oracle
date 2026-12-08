@@ -5,8 +5,8 @@ type: software
 authors:
   - {family-names: Beust, given-names: Hervé, orcid: "https://orcid.org/0000-0002-8910-2163"}
   - {family-names: Lacquement, given-names: Antoine, orcid: "https://orcid.org/0009-0003-9153-4824"}
-version: 0.1.0b5
-date-released: 2026-12-07
+version: 0.1.0b6
+date-released: 2026-12-08
 abstract: >-
   Oracle fits the orbits of binary stars, planets and hierarchical systems with a
   Markov chain Monte Carlo sampler, combining relative astrometry, radial velocities
