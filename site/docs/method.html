@@ -182,10 +182,10 @@
                 <p>When the data measure the distance, the parallax of <span class="ui">First guess</span>, filled by the quick fit, is only where the run starts. When they do not use it, the prior does not change the fit and gives the distance of the results. A prior added to Gaia must come from elsewhere (a cluster, another catalog), since a parallax of Gaia itself would count the same measurements twice.</p>
                 <p><strong>In the parameter file</strong>, the prior is a table of its own, in pc or mas.</p>
                 <pre class="file"><code>[priors.distance]
-        law = "normal"              # or "fixed", with value = …
-        mean = 30
-        sigma = 0.3
-        unit = "pc"</code></pre>
+law = "normal"              # or "fixed", with value = …
+mean = 30
+sigma = 0.3
+unit = "pc"</code></pre>
                 <p>When the data measure the distance, or a prior on a mass fixes it, <code>[system]</code> gives the parallax to start from, <code>parallax = 33.2  # mas</code>. Without astrometry, nothing is needed. The former key <code>[system] distance = { value = 30, unit = "pc", uncertainty = 0.3 }</code> is still read. A prior given where the data do not use the distance does not change the fit, and <code>log.txt</code> says so.</p>
                 </details>
         <details class="more">
@@ -195,10 +195,10 @@
         <details class="more">
                   <summary><span>How are the priors written in the parameter file?</span></summary>
                 <pre class="file"><code>[[priors.flux]]
-        source = 0
-        body = 1
-        law = "fixed"
-        value = 0.16</code></pre>
+source = 0
+body = 1
+law = "fixed"
+value = 0.16</code></pre>
                 <p><code>source</code> is the index of the Gaia measurements (0, the central body, the only one read for now), <code>body</code> the companion. A fitted β takes <code>law = "normal"</code> with <code>mean</code> and <code>sigma</code> in place of <code>value</code>. The former form, <code>beta</code> in each orbit, is still read.</p>
                 </details>
         <details class="more">

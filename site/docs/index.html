@@ -120,34 +120,35 @@ oracle open                          # the pages in your browser</code></pre>
                 <p><a href="https://pipx.pypa.io">pipx</a> installs a Python program in an environment of its own, apart from the Python of the system, and makes its command work in any terminal. It is the simplest way to install <span class="oracle">Oracle</span>. Each block below is for one system, once. You need neither the code nor a compiler on most systems.</p>
                 <p><strong>macOS</strong>, with <a href="https://brew.sh">Homebrew</a></p>
                 <pre class="sh"><code>brew install pipx
-        pipx ensurepath                # then open a new terminal
-        pipx install oracle-orbits</code></pre>
+pipx ensurepath                # then open a new terminal
+pipx install oracle-orbits</code></pre>
                 <p><strong>Linux</strong> (Debian, Ubuntu; on Fedora, <code>sudo dnf install pipx</code>)</p>
                 <pre class="sh"><code>sudo apt install pipx
-        pipx ensurepath                # then open a new terminal
-        pipx install oracle-orbits</code></pre>
+pipx ensurepath                # then open a new terminal
+pipx install oracle-orbits</code></pre>
                 <p><strong>Windows.</strong> <span class="oracle">Oracle</span> runs in WSL, the Linux of Windows. In PowerShell, once, <code>wsl --install</code>, then restart the computer, open Ubuntu from the Start menu, and follow the lines of Linux there. The browser of Windows opens <code>http://localhost:8765</code> as usual.</p>
                 <p><code>pipx ensurepath</code> tells your terminal where the commands of pipx are. It counts from the next terminal, so open a new one before <code>oracle</code>.</p>
                 <p><strong>Precompiled versions</strong> come for macOS 15 or later (Intel and Apple Silicon) and for Linux with glibc 2.28 or later (x86_64 and arm64). Elsewhere, pip compiles the Fortran itself, in about a minute, with gfortran and make.</p>
                 </details>
         <details class="more" id="install-venv">
                   <summary><span>How do I install Oracle without pipx?</span></summary>
-                <p>In a Python environment of your own, on macOS or Linux. It also suits other Python packages next to <span class="oracle">Oracle</span>. Most systems refuse a <code>pip install</code> outside an environment.</p>
+                <p>With conda, or any Python where pip installs freely, <code>pip install oracle-orbits</code> is enough, since <span class="oracle">Oracle</span> needs no other package.</p>
+                <p>Otherwise, in a Python environment of your own, on macOS or Linux. Recent systems refuse a <code>pip install</code> in their own Python, outside an environment.</p>
                 <pre class="sh"><code>python3 -m venv ~/oracle-env
-        source ~/oracle-env/bin/activate     # in each new terminal, before using oracle
-        pip install oracle-orbits</code></pre>
+source ~/oracle-env/bin/activate     # in each new terminal, before using oracle
+pip install oracle-orbits</code></pre>
                 </details>
         <details class="more" id="install-server">
                   <summary><span>How do I run Oracle on a computing server?</span></summary>
                 <p>Install <span class="oracle">Oracle</span> there in a Python environment of your own, as <a href="#install-venv">without pipx</a>. Prepare the run on your computer, then copy its folder to the server, or unzip there the <code>&lt;run&gt;.zip</code> that <span class="ui">Download</span> gives. A run folder holds all it needs.</p>
                 <p>In a batch job (Slurm, OAR, PBS, LSF), <code>oracle run</code> stays in the foreground by itself, so that the job lasts as long as the run. When the queue stops the job at its time limit, the run saves its state, if the queue gives some seconds between its stop signal and the kill (Slurm gives 30&nbsp;s by default). A Slurm script, for instance</p>
                 <pre class="file"><code>#!/bin/bash
-        #SBATCH --time=48:00:00
-        #SBATCH --cpus-per-task=8
-        # the stop signal 2 min before the limit, for more margin
-        #SBATCH --signal=B:TERM@120
-        # exec, so that the signal reaches it
-        exec oracle run &lt;run&gt;/parameters.toml</code></pre>
+#SBATCH --time=48:00:00
+#SBATCH --cpus-per-task=8
+# the stop signal 2 min before the limit, for more margin
+#SBATCH --signal=B:TERM@120
+# exec, so that the signal reaches it
+exec oracle run &lt;run&gt;/parameters.toml</code></pre>
                 <p>Then <code>oracle continue &lt;run&gt;</code>, in another job, takes it up again. To follow and analyze the run, copy its folder back to your computer.</p>
                 </details>
         <details class="more" id="install-trouble">
@@ -188,7 +189,7 @@ oracle open                          # the pages in your browser</code></pre>
         <details class="more" id="install-update">
                   <summary><span>How do I update or remove Oracle?</span></summary>
                 <pre class="sh"><code>oracle update                        # the last version, pipx or not
-        pipx uninstall oracle-orbits         # remove it (without pipx, delete ~/oracle-env)</code></pre>
+pipx uninstall oracle-orbits         # remove it (without pipx, delete ~/oracle-env)</code></pre>
                 <p>Before removing it, run <code>oracle serve stop --login</code>. Your runs stay, since they are in your own folders.</p>
                 <p><strong>New versions.</strong> <code>oracle serve</code> asks PyPI for the last version of <span class="oracle">Oracle</span>, once a day at most, and the header of the pages it serves gets an <span class="ui">Update</span> button when there is a newer one. Nothing is installed by itself. This button, or <code>oracle update</code> in a terminal, installs the program and the pages together.</p>
                 <p>Once it is installed, reload the page. While a run goes on this computer, nothing is installed, since its programs would change under it. Without <code>oracle serve</code>, nothing tells you about a new version, and <code>oracle update</code> looks for it. Nothing about you or your data is sent. To never ask, set <code>ORACLE_NO_UPDATE_CHECK=1</code> before <code>oracle serve start</code>.</p>
@@ -197,9 +198,9 @@ oracle open                          # the pages in your browser</code></pre>
                   <summary><span>How do I install Oracle from a clone of its code?</span></summary>
                 <p>Only to change the code. The clone holds the same version as PyPI. It needs git, gfortran, and make. In a Python environment (<a href="#install-venv">without pipx</a>),</p>
                 <pre class="sh"><code>git clone https://github.com/lacquema/Oracle.git
-        cd Oracle
-        pip install -e .                     # the command oracle, linked to this folder
-        make compile                         # the Fortran programs</code></pre>
+cd Oracle
+pip install -e .                     # the command oracle, linked to this folder
+make compile                         # the Fortran programs</code></pre>
                 <p>The clone alone only brings the files. <code>pip install</code> adds the command <code>oracle</code>, which then works from any folder. The dot means this folder, so <span class="oracle">Oracle</span> comes from the clone and not from PyPI. The option <code>-e</code> (editable) makes a link to the clone instead of a copy of it.</p>
                 <p>The <span class="ui">Update</span> button only says that there is a newer version. <code>git pull</code> is left to you, since it meets your own changes.</p>
                 </details>
@@ -215,14 +216,14 @@ oracle open                          # the pages in your browser</code></pre>
                     <summary><span>How are the folders of a system and its runs laid out?</span></summary>
                 <p>Your data files stay whole in a <code>data</code> folder of the system.</p>
                 <pre class="tree"><code>&lt;system&gt;/
-        data/                  your data files, whole
-          astrometry_rel.csv
-          rv.csv
-        &lt;run&gt;/                 a run
-          parameters.toml      its parameter file
-          astrometry_rel.csv   the measurements it uses
-          rv.csv
-          status.json, results.dat.gz, …  written by the run</code></pre>
+  data/                  your data files, whole
+    astrometry_rel.csv
+    rv.csv
+  &lt;run&gt;/                 a run
+    parameters.toml      its parameter file
+    astrometry_rel.csv   the measurements it uses
+    rv.csv
+    status.json, results.dat.gz, …  written by the run</code></pre>
                 <p>To try a variant of a run, open its parameter file with <span class="ui ui-ic" role="img" title="Open a parameter file" aria-label="Open a parameter file"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4M7 9l5-5 5 5M5 19.5h14"/></svg></span>. The form is filled as it was, with the same seed and the run name <code>&lt;run&gt;_2</code>.</p>
                   </details>
         <details class="more">
