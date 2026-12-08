@@ -1,5 +1,7 @@
 # Oracle
 
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24968056.svg)](https://doi.org/10.5281/zenodo.24968056)
+
 Oracle (Hervé Beust and Antoine Lacquement) fits the orbits of stellar and planetary companions by Markov chain Monte Carlo. It combines relative astrometry from imaging, radial velocities of the star and of the companions, and the epoch astrometry of Gaia DR4, for one or several companions, bound or unbound.
 
 The [website](https://lacquema.github.io/Oracle/) prepares, follows and analyzes fits in the browser. Only running one needs an installation. The [documentation](https://lacquema.github.io/Oracle/docs/index.html) has everything else. What follows is for those who stay in the terminal.
@@ -30,7 +32,7 @@ The files are described in the documentation, in [Parameter file](https://lacque
 
 ## Cite
 
-If you use Oracle in a publication, please cite [Lacquement et al. 2026, A&A 714, A247](https://doi.org/10.1051/0004-6361/202662146).
+If you use Oracle in a publication, please cite [Lacquement et al. 2026, A&A 714, A247](https://doi.org/10.1051/0004-6361/202662146). The code itself has a DOI on Zenodo, [10.5281/zenodo.24968056](https://doi.org/10.5281/zenodo.24968056), for all its versions, and Zenodo gives each version its own.
 
 ## License
 
