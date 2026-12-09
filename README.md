@@ -30,7 +30,7 @@ oracle continue <run>        # continue it
 oracle update                # install the last version
 ```
 
-A word between `< >` stands for what you give: `<file.toml>` a parameter file, written by Prepare or by hand, and `<run>` the folder that `oracle run` makes for the fit, next to the parameter file. `oracle --help` lists the commands, and [Commands](https://lacquema.github.io/Oracle/docs/index.html#commands) describes them all.
+`<file.toml>` is a parameter file, written by Prepare or by hand, and `<run>` the folder of a run, in that of its system. `oracle stop` and `oracle continue` also take the parameter file of the run. The [names](https://lacquema.github.io/Oracle/docs/index.html#names) are those of the documentation. `oracle --help` lists the commands, and [Commands](https://lacquema.github.io/Oracle/docs/index.html#commands) describes them all.
 
 The files are described in the documentation, in [Parameter file](https://lacquema.github.io/Oracle/docs/preparing.html#parameters), [Data files](https://lacquema.github.io/Oracle/docs/preparing.html#data) and [Output files](https://lacquema.github.io/Oracle/docs/results.html#outputs). Eight finished runs to start from are in [examples](https://github.com/lacquema/Oracle/tree/main/examples), and open from the [documentation](https://lacquema.github.io/Oracle/docs/examples.html) in Prepare or Analyze.
 

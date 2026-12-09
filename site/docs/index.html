@@ -55,6 +55,14 @@
           <tr><td><span class="ui">Analyze</span></td><td><a href="../analyse.html">Analyze</a></td><td>shows the orbits and their distributions (<a href="results.html#analyze">the Analyze page</a>)</td></tr>
         </table>
         <p>The orbits are computed in universal variables, suited to very eccentric, poorly covered, or unbound orbits, and each orbit is sampled in the <a href="method.html#parametrisation">parametrization</a> that suits its data.</p>
+        <p id="names">The documentation names the folders and files of a fit this way.</p>
+        <table>
+          <tr><th>Name</th><th>What it stands for</th></tr>
+          <tr><td><code>&lt;system&gt;/</code></td><td>the folder of a system, with your data files in <code>data/</code> and a folder for each of its runs</td></tr>
+          <tr><td><code>&lt;run&gt;/</code></td><td>the folder of a run, in that of its system, named after the run.</td></tr>
+          <tr><td><code>&lt;run&gt;/parameters.toml</code></td><td>the parameter file of a run</td></tr>
+          <tr><td><code>&lt;file.toml&gt;</code></td><td>any parameter file, that of a run or one next to its data files</td></tr>
+        </table>
         <p>To start, <a href="#install">install <span class="oracle">Oracle</span></a>, then try <a href="examples.html#example">an example</a>.</p>
       </section>
 
@@ -73,7 +81,7 @@ oracle open                          # the pages in your browser</code></pre>
       <section id="workflow">
         <h2>Workflow</h2>
         <ol>
-          <li><span class="ui">Prepare</span> a fit or a simulation on the <a href="../prepare.html">Prepare</a> page. Each run gets a folder of its own in the folder of the system, named after the run (<code>fit_&lt;date&gt;/</code> by default), with its parameter file and a copy of the measurements it uses.
+          <li><span class="ui">Prepare</span> a fit or a simulation on the <a href="../prepare.html">Prepare</a> page. Each run gets a folder of its own, <code>&lt;run&gt;/</code>, in the folder of the system, with its parameter file and a copy of the measurements it uses.
           </li>
           <li><span class="ui">Run</span> it. With <code>oracle serve</code>, the <span class="ui">Run</span> button of Prepare starts the fit in the background and opens Follow. Otherwise, <span class="ui">Download</span> gives <code>&lt;run&gt;.zip</code>, the folder of the run. Unzip it in the folder of the system and run it there.
             <pre class="sh"><code>oracle run &lt;run&gt;/parameters.toml</code></pre>
@@ -87,11 +95,11 @@ oracle open                          # the pages in your browser</code></pre>
 
       <section id="commands">
         <h2>Commands</h2>
-        <p>All the commands of <code>oracle</code>, in a terminal. <code>oracle --help</code>, or <code>oracle serve --help</code> and the like, says the same. A word between <code>&lt; &gt;</code> stands for what you give, <code>&lt;run&gt;</code> for the folder of a run (or its parameter file), <code>&lt;file.toml&gt;</code> for a parameter file.</p>
+        <p>All the commands of <code>oracle</code>, in a terminal. <code>oracle --help</code>, or <code>oracle serve --help</code> and the like, says the same. The <a href="#names">names</a> are those of the whole documentation. Where <code>&lt;run&gt;</code> is asked, the parameter file of the run works too.</p>
         <table class="commands">
           <tr><th>Command</th><th>What it does</th></tr>
           <tr><td colspan="2"><strong>Runs</strong></td></tr>
-          <tr><td><code>oracle run &lt;file.toml&gt;</code></td><td>Runs a parameter file, in a folder of the run (<a href="#workflow">workflow</a>). From a terminal it gives the terminal back at once and goes on in the background, even once the terminal is closed. In a batch job (Slurm, OAR, PBS, LSF) it stays in the foreground.</td></tr>
+          <tr><td><code>oracle run &lt;file.toml&gt;</code></td><td>Runs a parameter file, each time in a new folder of the run (<a href="#workflow">workflow</a>). From a terminal it gives the terminal back at once and goes on in the background, even once the terminal is closed. In a batch job (Slurm, OAR, PBS, LSF) it stays in the foreground.</td></tr>
           <tr><td><code>oracle stop &lt;run&gt;</code></td><td>Stops a run, from any terminal that sees its folder. Past its burn-in, it saves its state first.</td></tr>
           <tr><td><code>oracle continue &lt;run&gt;</code></td><td>Continues a stopped run from its last save, whenever you want.</td></tr>
           <tr><td colspan="2"><strong>The pages</strong></td></tr>
