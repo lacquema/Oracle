@@ -1,6 +1,8 @@
 // Oracle site: Gaia DR4 epoch astrometry -> the Gaia data file of Oracle (astrometry_gaia.csv), in the browser.
 // A translation of dr4_vers_oracle.py (a script of the authors, checked against it on Gaia BH3).
-// The raw file has one line per transit, the values of its CCDs written "(a, b, ...)". Two selections:
+// The raw file has one line per transit, the values of its CCDs written "(a, b, ...)". The same table saved by pandas
+// (to_pandas then to_csv, as after the ESA notebook) is read too, its values written "[a b ...]" over several lines,
+// True and False, and -- when masked. Two selections:
 //  - 'esa': the CCDs used by the astrometric solution of Gaia (used_by_agis_al), as the ESA notebook for Gaia BH3;
 //  - 'binarys': the cleaning of Binarys (getGaiaFullEpochAstroBinarysInput, team of C. Babusiaux): detection CCD
 //    out, CCDs at more than 5 MAD from the median of their transit out, transits before DR4 and blended ones out,
@@ -16,7 +18,29 @@
   const NEED = ['source_id', 'transit_id', 'obs_time_tcb', 'obs_time_bary_corr', 'scan_pos_angle', 'parallax_factor_al',
     'colour_factor_al', 'centroid_pos_al', 'centroid_pos_error_al', 'used_by_agis_al'];
 
-  // one line of CSV: fields between quotes may hold commas (the values of the CCDs)
+  // the lines of a CSV text: fields between quotes may hold commas and line breaks (the values of the CCDs)
+  function records(text) {
+    const out = [];
+    let row = [], cur = '', q = false;
+    for (let i = 0; i < text.length; i++) {
+      const c = text[i];
+      if (q) {
+        if (c === '"') { if (text[i + 1] === '"') { cur += '"'; i++; } else q = false; }
+        else cur += c;
+      } else if (c === '"') q = true;
+      else if (c === ',') { row.push(cur); cur = ''; }
+      else if (c === '\n' || c === '\r') {
+        if (c === '\r' && text[i + 1] === '\n') i++;
+        row.push(cur); cur = '';
+        if (row.some((x) => x.trim())) out.push(row);
+        row = [];
+      } else cur += c;
+    }
+    row.push(cur);
+    if (row.some((x) => x.trim())) out.push(row);
+    return out;
+  }
+  // one line of CSV (the header)
   function cells(line) {
     const out = [];
     let cur = '', q = false;
@@ -29,9 +53,11 @@
     out.push(cur);
     return out;
   }
-  const MISSING = new Set(['', 'nan', 'NaN', 'None', 'NA']);
+  const MISSING = new Set(['', 'nan', 'NaN', 'None', 'NA', '--']);
   const num = (x) => (MISSING.has(String(x).trim()) ? NaN : Number(x));
-  const split = (v) => String(v).trim().replace(/^\(|\)$/g, '').split(',').map((x) => x.trim());
+  // the values of the CCDs, "(a, b, ...)" or "[a b ...]"
+  const split = (v) => { const s = String(v).trim().replace(/^[([]|[)\]]$/g, '').trim(); return s ? s.split(/\s*,\s*|\s+/) : ['']; };
+  const yes = (x) => String(x).trim().toLowerCase() === 'true';
   const median = (a) => { const s = [...a].sort((x, y) => x - y), n = s.length; return n % 2 ? s[(n - 1) / 2] : (s[n / 2 - 1] + s[n / 2]) / 2; };
   const mad = (a) => { const m = median(a); return 1.4826 * median(a.map((x) => Math.abs(x - m))); };   // as mad() of R
 
@@ -42,9 +68,9 @@
   }
   // the transits of the file, by source
   function parse(text) {
-    const lines = String(text).replace(/^﻿/, '').split(/\r?\n/).filter((l) => l.trim());
-    const head = cells(lines[0]).map((c) => c.trim());
-    const rows = lines.slice(1).map((l) => { const c = cells(l), r = {}; head.forEach((h, j) => { r[h] = c[j] === undefined ? '' : c[j]; }); return r; });
+    const lines = records(String(text).replace(/^﻿/, ''));
+    const head = lines[0].map((c) => c.trim());
+    const rows = lines.slice(1).map((c) => { const r = {}; head.forEach((h, j) => { if (h) r[h] = c[j] === undefined ? '' : c[j]; }); return r; });
     const sources = [];
     rows.forEach((r) => { let s = sources.find((x) => x.id === r.source_id); if (!s) sources.push(s = { id: r.source_id, transits: 0 }); s.transits++; });
     return { rows, sources };
@@ -58,7 +84,7 @@
       const t = split(tr.obs_time_tcb), w = split(tr.centroid_pos_al), s = split(tr.centroid_pos_error_al),
         psi = split(tr.scan_pos_angle), col = split(tr.colour_factor_al), used = split(tr.used_by_agis_al);
       for (let k = 0; k < Math.min(t.length, w.length, s.length, psi.length, col.length, used.length); k++) {
-        if (used[k] !== 'true' || ['', 'nan', 'None', 'NaN'].includes(w[k])) continue;
+        if (!yes(used[k]) || MISSING.has(w[k])) continue;
         const days = (Number(t[k]) + num(tr.obs_time_bary_corr)) / 1e9 / 86400;
         out.push([JD_J2010 + days, Number(w[k]), Number(s[k]), Number(psi[k]), num(tr.parallax_factor_al), Number(col[k]), kept]);
       }
@@ -70,7 +96,7 @@
 
   function binarys(rows) {                         // read_source_binarys (cleanTUWEsigma = 5, applyTUWE)
     let transits = [];
-    rows.filter((tr) => String(tr.blended).trim() !== 'true' && !Number.isNaN(num(tr.parallax_factor_al))).forEach((tr) => {
+    rows.filter((tr) => !yes(tr.blended) && !Number.isNaN(num(tr.parallax_factor_al))).forEach((tr) => {
       const days = split(tr.obs_time_tcb).map((x) => (num(x) + num(tr.obs_time_bary_corr)) / 1e9 / 86400);
       const w = split(tr.centroid_pos_al).map(num), psi = split(tr.scan_pos_angle).map(num), col = split(tr.colour_factor_al).map(num);
       let sig = split(tr.centroid_pos_error_al).map(num);

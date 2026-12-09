@@ -4,7 +4,7 @@
 (function () {
   const root = document.documentElement.dataset.root || './';
   const page = document.body.dataset.page || '';
-  const VERSION = '0.1.0b7';                          // of Oracle, written by publier.sh version
+  const VERSION = '0.1.0b8';                          // of Oracle, written by publier.sh version
 
   // ----- Width of a classic scrollbar (0 with overlay scrollbars), so full-width pieces reach the edge exactly -----
   const setSbw = () => document.documentElement.style.setProperty('--sbw', (window.innerWidth - document.documentElement.clientWidth) + 'px');

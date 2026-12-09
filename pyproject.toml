@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "oracle-orbits"
-version = "0.1.0b7"
+version = "0.1.0b8"
 description = "Orbit fitting of stellar and planetary companions by MCMC"
 license = "BSD-3-Clause AND OFL-1.1 AND LicenseRef-Oracle-Artwork"
 license-files = ["LICENSE", "site/assets/fonts/OFL-*.txt", "site/assets/LICENSE-ARTWORK.txt"]

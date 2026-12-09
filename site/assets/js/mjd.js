@@ -1,4 +1,65 @@
-// Oracle site, documentation: date <-> MJD converter (Gregorian calendar; Meeus, Astronomical Algorithms, ch. 7).
+// Oracle site, documentation: date <-> MJD converter (Gregorian calendar; Meeus, Astronomical Algorithms, ch. 7),
+// and the link to the epoch astrometry of a Gaia DR4 source in the archive.
+(function () {
+  const id = document.getElementById('gg-id'), go = document.getElementById('gg-go'), msg = document.getElementById('gg-msg');
+  if (!id || !go) return;
+  // the archive allows no request from another site: with oracle serve, Search asks it through oracle serve, says what
+  // it found, and Download saves the file under its name; online, Search is off and Download is a link to the archive
+  const look = document.getElementById('gg-look');
+  const ARCHIVE = (s) => `https://gea.esac.esa.int/data-server/data?RETRIEVAL_TYPE=EPOCH_ASTROMETRY&ID=Gaia+DR4+${s}&FORMAT=csv&DATA_STRUCTURE=DATAMODEL_GAIA&RELEASE=Gaia+DR4`;
+  // the comment under the field, with the icon of Prepare: found (ok), none (err), not checked (warn)
+  const ICON = (n) => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle class="ring" cx="12" cy="12" r="10.6"/><use href="#i-${n}"/></svg>`;
+  const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const say = (t, kind) => {
+    msg.className = 'msg small' + (kind ? ' ' + kind : ' muted');
+    msg.innerHTML = t ? (kind ? ICON({ ok: 'valide', err: 'invalide', warn: 'attention' }[kind]) : '') + `<span>${esc(t)}</span>` : '';
+  };
+  const looking = () => { say(''); msg.innerHTML = '<span>Looking in the Gaia archive<span class="dots"><i>.</i><i>.</i><i>.</i></span></span>'; };
+  const can = (ok) => go.setAttribute('aria-disabled', ok ? 'false' : 'true');
+  let got = null, asked = 0, served = false;
+  const sid = () => { const s = id.value.replace(/\s/g, ''); return /^\d{1,20}$/.test(s) ? s : ''; };
+  // typed or changed: what was said of the former source_id goes
+  function set() {
+    const s = sid();
+    asked++; got = null; say('');
+    look.disabled = !served || !s;
+    if (served || !s) { go.removeAttribute('href'); can(false); }
+    else { go.href = ARCHIVE(s); can(true); }                         // online: the link, not checked
+  }
+  async function search() {
+    const s = sid(), n = ++asked;
+    if (!served || !s) return;
+    got = null; go.removeAttribute('href'); can(false);
+    look.disabled = true;                                            // one request at a time
+    looking();
+    let r;
+    try { r = await Oracle.api('api/gaia?source_id=' + s); } catch (e) { r = { error: e.message }; }
+    if (n !== asked) return;                                         // typed over meanwhile (Search is on again)
+    look.disabled = false;
+    if (r.error) { say(`Not checked, ${r.error}.`, 'warn'); go.href = ARCHIVE(s); can(true); return; }
+    if (!r.transits) return say('No epoch astrometry under this source_id, which may differ from DR3.', 'err');
+    got = r;
+    say(`${r.transits} transits of epoch astrometry in Gaia DR4.`, 'ok');
+    can(true);
+  }
+  go.addEventListener('click', (e) => {
+    if (!got) return;                                                // the link to the archive
+    e.preventDefault();
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([got.csv], { type: 'text/csv' }));
+    a.download = `gaia_dr4_epoch_astrometry_${got.source_id}.csv`;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  });
+  look.addEventListener('click', search);
+  id.addEventListener('input', set);
+  id.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter') return;
+    if (!look.disabled) search(); else if (go.getAttribute('aria-disabled') === 'false') go.click();
+  });
+  set();
+  Oracle.ready.then((ok) => { served = !!ok; set(); });
+})();
 (function () {
   const $ = (id) => document.getElementById(id);
   if (!$('mjd-tool')) return;

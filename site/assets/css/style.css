@@ -622,6 +622,20 @@ main:has(.scene-hero) { padding-top: 0; }
 .tool-row label { display: grid; gap: 2px; text-align: center; font-family: var(--serif); font-style: italic; color: var(--ink-soft); font-size: .85rem; }
 .tool-row input { font-family: var(--sans); font-style: normal; }
 .tool-eq { padding-bottom: 6px; color: var(--muted); }
+.tool-row.one { grid-template-columns: minmax(0, 1fr) auto auto; }   /* one field and its buttons */
+.tool-row.one label { display: flex; align-items: center; gap: 10px; }   /* its name on its left, as the fields of Prepare */
+.tool-row.one label span { white-space: nowrap; font-family: var(--sans); font-style: normal; font-size: .9rem; color: var(--ink-soft); }
+.docs article .tool p { margin: 8px 0 0; }   /* not the space under a paragraph of the doc: the box ends with its text */
+.tool .msg { min-height: 1lh; text-align: left; }   /* one line, empty until something is said: the box keeps its height */
+/* Looking in the Gaia archive..., the dots appearing one after the other */
+.dots i { font-style: normal; opacity: 0; animation: 1.2s steps(1, end) infinite; }
+.dots i:nth-child(1) { animation-name: dot1; } .dots i:nth-child(2) { animation-name: dot2; } .dots i:nth-child(3) { animation-name: dot3; }
+@keyframes dot1 { 25% { opacity: 1; } }
+@keyframes dot2 { 50% { opacity: 1; } }
+@keyframes dot3 { 75% { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .dots i { animation: none; opacity: 1; } }
+.tool-row .tool-btn { height: 31px; padding: 0 12px; font-size: .8rem; color: var(--ink); text-decoration: none; display: inline-flex; align-items: center; }   /* as high as the field */
+.tool-row .tool-btn[aria-disabled="true"], .tool-row .tool-btn:disabled { opacity: .4; cursor: default; pointer-events: none; }
 .tool p { margin: 8px 0 0; }
 /* Data files in Prepare: a small drop zone, then one box per type of data (in the order they were added), with its file inside as
    an object (framed like config.toml, with what was read in it), then the settings of the type, outside the file */
@@ -1256,7 +1270,7 @@ details.weigh[open] > summary .chev { transform: rotate(90deg); }
 
 /* On paper: the text, without what is only for the screen */
 @media print {
-  .site-header, .site-footer, .docs nav, .tool, .theme-toggle { display: none !important; }
+  .site-header, .site-footer, .docs nav, .tool, .tool-h, .theme-toggle { display: none !important; }
   .docs { display: block; }
   .docs article { max-width: none; }
   pre { white-space: pre-wrap; }

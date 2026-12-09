@@ -132,7 +132,11 @@
         </ul>
         <p>The prior on the distance, given or fitted, is described in <a href="#distance">what fixes the distance</a>.</p>
         <h3 id="flux-priors">Flux fractions</h3>
-        <p>Gaia sees one point of light for the central body and the companions too close to it to be separated, the photocenter. Seen from the central body, it is moved toward each of these companions by β times its position, where β is the part of the G-band light of the whole source that comes from that companion.</p>
+        <p>Gaia sees one point of light for the central body and the companions too close to it to be separated, the photocenter. Seen from the central body, it is moved toward each of these companions by β times its position, where β is the part of the G-band light of the whole source that comes from that companion,</p>
+        <div class="eq"><math display="block"><mrow><msub><mi>β</mi><mi>k</mi></msub><mo>=</mo><mfrac><msub><mi>F</mi><mi>k</mi></msub><mrow><msub><mi>F</mi><mn>0</mn></msub><mo>+</mo><munder><mo>∑</mo><mi>j</mi></munder><msub><mi>F</mi><mi>j</mi></msub></mrow></mfrac></mrow></math></div>
+        <p>with <em>F</em><sub>0</sub> the G-band flux of the central body and <em>F</em><sub><em>j</em></sub> those of the companions that Gaia does not separate from it. It is a share of the whole light, not the flux of the companion over that of the central body. With one companion, from that flux ratio <em>r</em>, as Gaia gives it in its tables of binaries, or from the magnitude difference Δ<em>G</em> of the companion and the central body,</p>
+        <div class="eq"><math display="block"><mrow><mi>β</mi><mo>=</mo><mfrac><mi>r</mi><mrow><mn>1</mn><mo>+</mo><mi>r</mi></mrow></mfrac><mo>=</mo><mfrac><mn>1</mn><mrow><mn>1</mn><mo>+</mo><msup><mn>10</mn><mrow><mn>0.4</mn><mspace width="0.17em"/><mi mathvariant="normal">Δ</mi><mi>G</mi></mrow></msup></mrow></mfrac></mrow></math></div>
+        <p>so that Δ<em>G</em> of 1.8 gives β of 0.16, and two equal stars β of 0.5.</p>
         <ul>
           <li>A dark companion, or one that Gaia sees as another source, has β = 0.</li>
           <li>With Gaia data, β<sub>1</sub> is needed, 0 included. The β of the other companions are 0 unless given. Several companions may share the light, as long as their β add up to less than 1.</li>

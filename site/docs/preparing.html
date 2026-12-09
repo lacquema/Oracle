@@ -62,8 +62,8 @@
 1, 55912.5, 31.2, 203.4, 2.0, 3.5, NIRC2
 1, 56620.0, 33.0, 207.9, 1.5, 2.6, SPHERE</code></pre>
 
-        <div class="tool" id="mjd-tool">
-          <h3 class="box-title">Date to MJD</h3>
+        <h3 class="tool-h" id="mjd-tool">Date to MJD</h3>
+        <div class="tool">
           <div class="tool-row">
             <label><span>Day</span><input type="text" inputmode="decimal" id="cv-d" value="1"></label>
             <label><span>Month</span><input type="text" inputmode="numeric" id="cv-m" value="1"></label>
@@ -89,7 +89,21 @@
         </table>
         <h3 id="gaia-dr4">Making the file</h3>
         <ol>
-          <li><span class="ui">Download</span> the epoch astrometry of your star from the Gaia archive, one file per star, in CSV. The files of DR4 have the same columns as those of the pre-release. The <code>source_id</code> of a star may have changed since DR3, so search it by position. A file holding several stars works too, and Prepare then asks which one.</li>
+          <li><span class="ui">Download</span> the epoch astrometry of your star from the Gaia archive, one file per star, in CSV. The files of DR4 have the same columns as those of the pre-release. The <code>source_id</code> of a star may have changed since DR3, so search it by position. A file holding several stars works too, and Prepare then asks which one.
+            <div class="tool" id="gaia-get">
+              <div class="tool-row one">
+                <label><span>source_id</span><input type="text" inputmode="numeric" id="gg-id" spellcheck="false"></label>
+                <button type="button" class="tool-btn" id="gg-look" disabled>Search</button>
+                <a class="tool-btn" id="gg-go" target="_blank" rel="noopener" aria-disabled="true">Download</a>
+              </div>
+              <p class="msg small muted" id="gg-msg" aria-live="polite"></p>
+            </div>
+            From Python, with astroquery, the file of the archive comes in a zip.
+            <pre class="file"><code>from astroquery.gaia import Gaia
+Gaia.load_data(ids=[source_id], data_release='Gaia DR4',
+               retrieval_type='EPOCH_ASTROMETRY', data_structure='DATAMODEL_GAIA',
+               format='csv', dump_to_file=True)</code></pre>
+            A table of the <a href="https://github.com/esa/gaia-jupyter-notebooks/blob/main/data-release-4-tutorials/Gaia-DR4_Epoch_Astrometry.ipynb">ESA notebook</a> saved by pandas with <code>to_csv</code> is read too.</li>
           <li><span class="ui">Drop it</span> in the <span class="ui">Data</span> box of <a href="../prepare.html">Prepare</a>, as any data file, compressed (<code>.gz</code>) or not. Nothing is uploaded, the file is read in your browser. The measurements without a parallax factor or an uncertainty are left out.</li>
           <li><span class="ui">Choose</span> the measurements to keep, in the window that opens. It says at once how many lines the choice gives.
           </li>

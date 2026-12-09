@@ -369,6 +369,35 @@ def make_dir(path, name):
     return dict(path=full)
 
 
+GAIA_EPOCH = ("https://gea.esac.esa.int/data-server/data?RETRIEVAL_TYPE=EPOCH_ASTROMETRY&ID=Gaia+DR4+{}"
+              "&FORMAT=csv&DATA_STRUCTURE=DATAMODEL_GAIA&RELEASE=Gaia+DR4")
+GAIA_CACHE = {}                                   # source_id -> the CSV of the archive, for the download that follows
+
+
+def gaia_epoch(source_id):
+    """The epoch astrometry of a Gaia DR4 source, as the archive gives it (the pages cannot ask the archive themselves,
+    it allows no other site). An unknown source gives an empty answer; an empty or odd answer is not taken as final."""
+    import urllib.request
+    import urllib.error
+    if not re.fullmatch(r"\d{1,20}", source_id or ""):
+        raise ValueError("A source_id is a number.")
+    if source_id not in GAIA_CACHE:
+        try:
+            with urllib.request.urlopen(GAIA_EPOCH.format(source_id), timeout=60) as r:
+                text = r.read().decode("utf-8")
+        except urllib.error.HTTPError as e:
+            return dict(error=f"the archive answered {e.code}")
+        except (urllib.error.URLError, OSError) as e:
+            return dict(error="the archive cannot be reached" + (f" ({e.reason})" if getattr(e, "reason", None) else ""))
+        if text.strip() and not text.startswith("solution_id,"):
+            return dict(error="the archive gave an answer that is not a file of epoch astrometry")
+        if not text.strip():                          # unknown, or a failure of the archive: asked again next time
+            return dict(source_id=source_id, transits=0)
+        GAIA_CACHE[source_id] = text
+    text = GAIA_CACHE[source_id]
+    return dict(source_id=source_id, transits=sum(1 for line in text.splitlines()[1:] if line.strip()), csv=text)
+
+
 def find_named(name):
     """The folders of that name under the home: Spotlight on macOS (instant), else a walk of a few levels."""
     name = os.path.basename(name.strip())
@@ -693,7 +722,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(load_formulas() or dict(version=1, t=0, formulas=[], none=True))
         if u.path == "/api/folders":
             return self.reply([public(x) for x in load()])
-        if u.path in ("/api/browse", "/api/find") and self.headers.get("X-Oracle") != "1":
+        if u.path in ("/api/browse", "/api/find", "/api/gaia") and self.headers.get("X-Oracle") != "1":
             return self.send_error(403, "From the Oracle pages only")
         if u.path == "/api/browse":
             try:
@@ -709,6 +738,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.reply(dict(error=str(e)), 404)
         if u.path == "/api/find":
             return self.reply(dict(paths=find_named(q.get("name", ""))))
+        if u.path == "/api/gaia":                                     # the epoch astrometry of a Gaia DR4 source
+            return self.reply(gaia_epoch(q.get("source_id", "")))
         if u.path in ("/api/list", "/api/file"):
             x = find(q.get("folder", ""))
             if not x or not os.path.isdir(x["path"]):
