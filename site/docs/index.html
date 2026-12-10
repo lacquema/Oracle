@@ -168,6 +168,7 @@ exec oracle run &lt;run&gt;/parameters.toml</code></pre>
           <tr><td><code>No matching distribution found</code>, or <code>requires a different Python</code></td><td>Python is too old. <code>python3 --version</code> must say 3.11 or later. On macOS, <code>brew install python</code>. Then make the environment with it, or give it to pipx, <code>pipx install --python python3.12 oracle-orbits</code>.</td></tr>
           <tr><td><code>externally-managed-environment</code></td><td>The system refuses <code>pip install</code> outside an environment. Use pipx, or an environment of your own.</td></tr>
           <tr><td><code>gfortran is needed to compile the Fortran</code></td><td>No precompiled version fits your computer (<a href="#install-pipx">with pipx</a>). Install gfortran and make, on macOS <code>brew install gcc</code>, on Debian or Ubuntu <code>sudo apt install gfortran make</code>, and try again.</td></tr>
+          <tr><td>Something else</td><td>Open an <a href="https://github.com/lacquema/Oracle/issues">issue</a> on GitHub with the command and what it printed.</td></tr>
         </table>
         </details>
         <details class="more" id="install-serve">

@@ -1,6 +1,6 @@
 // Oracle site: offline support. Network first (always the latest version when online),
 // cached copy when offline. Bump VERSION to drop old caches.
-const VERSION = 'oracle-v920';
+const VERSION = 'oracle-v920.1';
 const BASE = new URL('./', self.location).pathname;       // the cache holds this site only: the origin may hold others
 const SHELL = [
   './', './index.html', './prepare.html', './follow.html', './analyse.html', './docs/index.html', './docs/examples.html', './docs/preparing.html', './docs/method.html', './docs/results.html', './docs/about.html', 

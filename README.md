@@ -34,6 +34,8 @@ oracle update                # install the last version
 
 The files are described in the documentation, in [Parameter file](https://lacquema.github.io/Oracle/docs/preparing.html#parameters), [Data files](https://lacquema.github.io/Oracle/docs/preparing.html#data) and [Output files](https://lacquema.github.io/Oracle/docs/results.html#outputs). Eight finished runs to start from are in [examples](https://github.com/lacquema/Oracle/tree/main/examples), and open from the [documentation](https://lacquema.github.io/Oracle/docs/examples.html) in Prepare or Analyze.
 
+Problems and questions are welcome in the [issues](https://github.com/lacquema/Oracle/issues).
+
 ## Cite
 
 If you use Oracle in a publication, please cite [Lacquement et al. 2026, A&A 714, A247](https://doi.org/10.1051/0004-6361/202662146). The code itself has a DOI on Zenodo, [10.5281/zenodo.24968056](https://doi.org/10.5281/zenodo.24968056), for all its versions, and Zenodo gives each version its own.
